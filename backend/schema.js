@@ -776,6 +776,21 @@ syllabusSchema.index(
 
 const Syllabus = mongoose.models.Syllabus || mongoose.model('Syllabus', syllabusSchema)
 
+// Term dates set by Academics. Used to work out "this week" on the Syllabus
+// pages and whether a class is behind its weekly plan. One row per term.
+const termCalendarSchema = new mongoose.Schema({
+  academicYear: { type: String, required: true },
+  term:         { type: String, required: true, enum: ['Term 1','Term 2','Term 3'] },
+  startDate:    { type: Date, required: true },
+  endDate:      { type: Date, required: true },
+  updatedBy:    { type: String },
+}, { timestamps: true })
+
+termCalendarSchema.index({ academicYear: 1, term: 1 }, { unique: true })
+termCalendarSchema.index({ startDate: 1 })
+
+const TermCalendar = mongoose.models.TermCalendar || mongoose.model('TermCalendar', termCalendarSchema)
+
 // ─────────────────────────────────────────────────────────────────────────────
 // 18. CHAPEL RECORDS
 // ─────────────────────────────────────────────────────────────────────────────
@@ -1283,7 +1298,7 @@ const models = {
   Product, Order, ShopBanner,
   Assessment, Attendance, Achievement, Clearance,
   House, Club, Announcement, Message, Report,
-  LibraryResource, LibraryBorrowRequest, DigitalResource, Syllabus, Chapel,
+  LibraryResource, LibraryBorrowRequest, DigitalResource, Syllabus, TermCalendar, Chapel,
   Infrastructure, MapLocation,
   SchoolProfile, Conference,
   // Teacher Portal models

@@ -88,3 +88,38 @@
 .sv-card__actions { display: flex; flex-wrap: wrap; gap: 0.4rem; margin-top: 0.2rem; }
 .sv-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 0.75rem; }
 @media (max-width: 480px) { .sv-grid { grid-template-columns: 1fr; } }
+
+/* ── Calendar-aware bits (this week, expected progress) ── */
+.sv-progress__track { position: relative; }
+.sv-progress__mark {
+  position: absolute; top: -3px; bottom: -3px; width: 2px; margin-left: -1px;
+  border-radius: 2px; background: var(--color-text-secondary); opacity: 0.7;
+}
+.sv-progress small { display: inline-flex; align-items: center; gap: 0.3rem; }
+.sv-progress.is-behind small { color: var(--color-warning); font-weight: 600; }
+.sv-progress.is-behind .sv-progress__track span { background: var(--color-warning); }
+
+.sv-week.is-now {
+  border-left-color: var(--color-accent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--color-accent) 30%, transparent);
+}
+.sv-week.is-late { border-left-color: var(--color-warning); }
+.sv-week__now {
+  padding: 0.15rem 0.5rem; border-radius: 999px;
+  background: var(--color-accent); color: var(--color-accent-fg, #fff);
+  font-size: 0.7rem; font-weight: 700; white-space: nowrap;
+}
+
+.sv-editor__heading { margin: 0.25rem 0 0; font-size: 0.95rem; color: var(--color-text-primary); }
+.sv-attachments__row { display: flex; gap: 0.4rem; align-items: center; }
+.sv-attachments__row a { flex: 1; min-width: 0; }
+
+.sv-card.is-behind { border-color: color-mix(in srgb, var(--color-warning) 45%, var(--border-color)); }
+.sv-card__head { display: flex; justify-content: space-between; gap: 0.5rem; align-items: flex-start; }
+.sv-card__focus {
+  display: grid; gap: 0.1rem; padding: 0.5rem 0.65rem; border-radius: var(--radius-md);
+  background: var(--background-hover); font-size: 0.82rem; color: var(--color-text-primary);
+}
+.sv-card__focus small { font-size: 0.68rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--color-text-muted); }
+.sv-card__overview { margin: 0; color: var(--color-text-secondary); font-size: 0.84rem; line-height: 1.5; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.sv-behind { display: inline-flex; align-items: center; gap: 0.3rem; color: var(--color-warning); font-size: 0.76rem; font-weight: 600; }

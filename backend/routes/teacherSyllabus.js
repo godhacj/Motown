@@ -7,7 +7,7 @@
  * Identity follows the rest of the Teacher Portal: teacherId in query/body,
  * checked against the Teacher collection and the syllabus owner.
  *
- * GET    /?teacherId=                 — my syllabi (live + draft state)
+ * GET    /?teacherId=                 — my syllabi (live + draft state) + current term/week
  * POST   /                            — create a new syllabus (as a draft)
  * PATCH  /:id                         — edit draft content / details
  * POST   /:id/submit                  — send draft to Academics for review
@@ -18,7 +18,7 @@
 
 const express  = require('express')
 const mongoose = require('mongoose')
-const { Syllabus, Teacher, Approval } = require('../schema')
+const { Syllabus, Teacher, Approval, TermCalendar } = require('../schema')
 
 const router = express.Router()
 const { requireUser, mustBeSelf } = require('../middleware/auth')
@@ -26,43 +26,7 @@ const { requireUser, mustBeSelf } = require('../middleware/auth')
 // Signed-in teacher only; teacherId in query/body must be the caller's own.
 router.use(requireUser('teacher'), mustBeSelf({ query: ['teacherId'], body: ['teacherId'] }))
 
-const FORMS = ['SHS 1', 'SHS 2', 'SHS 3']
-const TERMS = ['Term 1', 'Term 2', 'Term 3']
-const PROGRAMS = ['General Science', 'General Arts', 'Home Economics', 'Visual Arts', 'Agriculture', 'All']
-const ATTACH_TYPES = new Set(['pdf', 'image', 'doc', 'link', 'video', 'audio'])
-
-const strList = (v) => (Array.isArray(v) ? v : String(v || '').split('\n'))
-  .map((s) => String(s).trim()).filter(Boolean).slice(0, 40)
-
-function cleanTopics(topics) {
-  if (!Array.isArray(topics)) return []
-  return topics.slice(0, 60).map((t, i) => ({
-    weekNumber: Number.isFinite(Number(t.weekNumber)) && Number(t.weekNumber) > 0 ? Number(t.weekNumber) : i + 1,
-    topicTitle: String(t.topicTitle || '').trim().slice(0, 200),
-    subtopics:  strList(t.subtopics),
-    objectives: strList(t.objectives),
-    resources:  strList(t.resources),
-    completed:  !!t.completed,
-    completedAt: t.completed ? (t.completedAt || new Date()) : undefined,
-  })).filter((t) => t.topicTitle)
-}
-
-function cleanAttachments(list) {
-  if (!Array.isArray(list)) return []
-  return list.slice(0, 20)
-    .filter((a) => a && /^https?:\/\//.test(a.url || ''))
-    .map((a) => ({ name: String(a.name || 'Attachment').slice(0, 120), url: a.url, type: ATTACH_TYPES.has(a.type) ? a.type : 'link' }))
-}
-
-function sendError(res, err) {
-  if (err.status) return res.status(err.status).json({ error: err.message })
-  if (err.code === 11000) return res.status(409).json({ error: 'A syllabus for that subject, form, term, year and programme already exists' })
-  if (err.name === 'ValidationError' || err.name === 'CastError') return res.status(400).json({ error: err.message })
-  console.error(err)
-  res.status(500).json({ error: err.message })
-}
-
-const fail = (status, message) => Object.assign(new Error(message), { status })
+const { cleanTopics, cleanAttachments, cleanDetails, sendError, fail, termContext } = require('../utils/syllabus')
 
 async function teacherFrom(req) {
   const id = req.query.teacherId || req.body?.teacherId
@@ -88,6 +52,7 @@ function withStatus(doc) {
   if (o.draft?.state === 'pending') status = 'pending'
   else if (o.draft?.state === 'rejected') status = 'rejected'
   else if (o.draft) status = o.isPublished ? 'editing' : 'draft'
+  else if (o.isPublished === false) status = 'hidden'   // approved content Academics has taken down / not yet published
   return { ...o, status }
 }
 
@@ -95,8 +60,11 @@ function withStatus(doc) {
 router.get('/', async (req, res) => {
   try {
     const teacher = await teacherFrom(req)
-    const docs = await Syllabus.find({ teacherId: teacher._id }).sort({ updatedAt: -1 }).lean()
-    res.json({ count: docs.length, items: docs.map(withStatus) })
+    const [docs, term] = await Promise.all([
+      Syllabus.find({ teacherId: teacher._id }).sort({ updatedAt: -1 }).lean(),
+      termContext(TermCalendar),
+    ])
+    res.json({ count: docs.length, items: docs.map(withStatus), term })
   } catch (err) { sendError(res, err) }
 })
 
@@ -104,15 +72,10 @@ router.get('/', async (req, res) => {
 router.post('/', async (req, res) => {
   try {
     const teacher = await teacherFrom(req)
-    const { subject, form, term, academicYear, program = 'All' } = req.body
-    if (!String(subject || '').trim()) throw fail(400, 'Subject is required')
-    if (!FORMS.includes(form)) throw fail(400, 'Choose a form')
-    if (!TERMS.includes(term)) throw fail(400, 'Choose a term')
-    if (!/^\d{4}\/\d{2,4}$/.test(String(academicYear || ''))) throw fail(400, 'Academic year looks like 2025/26')
-    if (!PROGRAMS.includes(program)) throw fail(400, 'Choose a programme')
+    const details = cleanDetails(req.body)
 
     const doc = await Syllabus.create({
-      subject: String(subject).trim(), form, term, academicYear, program,
+      ...details,
       teacherId: teacher._id,
       teacherName: `${teacher.firstName} ${teacher.lastName}`,
       isPublished: false,
@@ -136,9 +99,7 @@ router.patch('/:id', async (req, res) => {
 
     // Details that identify the syllabus can only change before first publish.
     if (!doc.isPublished) {
-      for (const k of ['subject', 'form', 'term', 'academicYear', 'program']) {
-        if (req.body[k] !== undefined) doc[k] = typeof req.body[k] === 'string' ? req.body[k].trim() : req.body[k]
-      }
+      Object.assign(doc, cleanDetails(req.body, { partial: true }))
     }
 
     // Start a draft from the live version if there isn't one yet.
@@ -207,7 +168,8 @@ router.patch('/:id/progress', async (req, res) => {
     topic.completed = !!req.body.completed
     topic.completedAt = topic.completed ? new Date() : undefined
     // Keep the draft copy in step so approving it later doesn't undo progress.
-    const twin = doc.draft?.topics?.find((t) => t.topicTitle === topic.topicTitle && t.weekNumber === topic.weekNumber)
+    const twin = doc.draft?.topics?.find((t) => String(t._id) === String(topic._id))
+      || doc.draft?.topics?.find((t) => t.topicTitle === topic.topicTitle && t.weekNumber === topic.weekNumber)
     if (twin) { twin.completed = topic.completed; twin.completedAt = topic.completedAt; doc.markModified('draft') }
     await doc.save()
     res.json(withStatus(doc))
@@ -219,7 +181,8 @@ router.delete('/:id', async (req, res) => {
   try {
     const { doc } = await ownSyllabus(req)
     if (doc.draft?.state === 'pending') throw fail(409, 'Withdraw it from review first')
-    if (!doc.isPublished) {
+    // Only a syllabus that never had approved content can be deleted by the teacher.
+    if (!doc.isPublished && !doc.topics?.length) {
       await doc.deleteOne()
       return res.json({ deleted: true, id: String(doc._id) })
     }

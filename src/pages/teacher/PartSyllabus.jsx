@@ -1,11 +1,12 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { FiPlus, FiEdit2, FiSend, FiRotateCcw, FiTrash2, FiArrowUp, FiArrowDown, FiX, FiPaperclip, FiEye, FiBookOpen } from 'react-icons/fi'
+import React, { useCallback, useEffect, useMemo, useState } from 'react'
+import { FiPlus, FiEdit2, FiSend, FiRotateCcw, FiTrash2, FiCheckSquare, FiBookOpen, FiAlertTriangle } from 'react-icons/fi'
 import API from '../../config/api'
-import uploadMedia from '../../components/uploadMedia'
-import { Button, Pill, Modal, ConfirmDialog, Field, FormGrid, Notice, Empty, Loading } from '../../components/admin/AdminKit'
+import { Button, Pill, Modal, ConfirmDialog, Notice, Empty, Loading, Tabs } from '../../components/admin/AdminKit'
 import { useNotice, formatDate } from '../../components/admin/adminUtils'
 import SyllabusView, { ProgressBar } from '../../components/syllabus/SyllabusView'
-import { FORMS, TERMS, PROGRAMS, STATUS_META, currentAcademicYear } from '../../components/syllabus/syllabusMeta'
+import SyllabusEditor from '../../components/syllabus/SyllabusEditor'
+import { blankSyllabus, toEditable, toPayload } from '../../components/syllabus/syllabusForm'
+import { FORMS, PROGRAMS, STATUS_META, progressOf, focusTopic, weekFor, isCurrent, termLabel, metaLine } from '../../components/syllabus/syllabusMeta'
 
 async function call(path, { method = 'GET', body } = {}) {
   const res = await fetch(`${API}/api/portal/syllabus${path}`, {
@@ -18,67 +19,33 @@ async function call(path, { method = 'GET', body } = {}) {
   return data
 }
 
-const joinLines = (a) => (Array.isArray(a) ? a.join('\n') : a || '')
-const blankTopic = (week) => ({ key: Math.random().toString(36).slice(2), weekNumber: week, topicTitle: '', subtopics: '', objectives: '', resources: '' })
-const toEditTopic = (t) => ({ ...t, key: t._id || Math.random().toString(36).slice(2), subtopics: joinLines(t.subtopics), objectives: joinLines(t.objectives), resources: joinLines(t.resources) })
-
 // Content the editor should open with: the draft if one exists, else the live version.
-const workingCopy = (s) => s.draft || { overview: s.overview, topics: s.topics, fileAttachments: s.fileAttachments }
+const workingCopy = (s) => s.draft || s
 
-function TopicEditor({ topics, setTopics }) {
-  const update = (i, k, v) => setTopics((list) => list.map((t, j) => (j === i ? { ...t, [k]: v } : t)))
-  const move = (i, d) => setTopics((list) => {
-    const next = [...list]; const j = i + d
-    if (j < 0 || j >= next.length) return list
-    ;[next[i], next[j]] = [next[j], next[i]]
-    return next
-  })
-  const remove = (i) => setTopics((list) => list.filter((_, j) => j !== i))
-  const add = () => setTopics((list) => [...list, blankTopic((Number(list[list.length - 1]?.weekNumber) || list.length) + 1)])
-
-  return (
-    <div className="sv-editor">
-      {topics.map((t, i) => (
-        <div key={t.key} className="sv-editor__topic">
-          <div className="sv-editor__row">
-            <Field label="Week"><input className="ak-input" type="number" min="1" max="60" value={t.weekNumber} onChange={(e) => update(i, 'weekNumber', e.target.value)} /></Field>
-            <Field label="Topic"><input className="ak-input" value={t.topicTitle} onChange={(e) => update(i, 'topicTitle', e.target.value)} placeholder="e.g. Quadratic equations" /></Field>
-            <div className="sv-editor__tools">
-              <Button size="sm" variant="ghost" onClick={() => move(i, -1)} disabled={i === 0} aria-label="Move up"><FiArrowUp /></Button>
-              <Button size="sm" variant="ghost" onClick={() => move(i, 1)} disabled={i === topics.length - 1} aria-label="Move down"><FiArrowDown /></Button>
-              <Button size="sm" variant="danger-ghost" onClick={() => remove(i)} aria-label="Remove topic"><FiX /></Button>
-            </div>
-          </div>
-          <div className="sv-editor__cols">
-            <Field label="Subtopics" hint="One per line"><textarea rows={3} value={t.subtopics} onChange={(e) => update(i, 'subtopics', e.target.value)} /></Field>
-            <Field label="Objectives" hint="One per line"><textarea rows={3} value={t.objectives} onChange={(e) => update(i, 'objectives', e.target.value)} /></Field>
-            <Field label="Resources" hint="Books, pages or links"><textarea rows={3} value={t.resources} onChange={(e) => update(i, 'resources', e.target.value)} /></Field>
-          </div>
-        </div>
-      ))}
-      <Button variant="ghost" onClick={add}><FiPlus /> Add week</Button>
-    </div>
-  )
-}
+const FILTERS = [
+  { id: 'current', label: 'This term' },
+  { id: 'action', label: 'Needs action' },
+  { id: 'all', label: 'All' },
+]
 
 export default function PartSyllabus({ profile }) {
   const teacherId = profile?.teacherId
   const [items, setItems] = useState([])
+  const [term, setTerm] = useState(null)
   const [loading, setLoading] = useState(true)
   const [notice, notify, clearNotice] = useNotice()
+  const [filter, setFilter] = useState('current')
   const [editing, setEditing] = useState(null)
   const [viewing, setViewing] = useState(null)
   const [confirm, setConfirm] = useState(null)   // { kind: 'submit'|'withdraw'|'discard', item }
   const [busy, setBusy] = useState(false)
   const [busyTopic, setBusyTopic] = useState(null)
-  const [uploading, setUploading] = useState(false)
-  const fileRef = useRef()
 
   const load = useCallback(() => {
     if (!teacherId) return
     setLoading(true)
     call(`?teacherId=${teacherId}`)
-      .then((d) => setItems(d.items || []))
+      .then((d) => { setItems(d.items || []); setTerm(d.term || null) })
       .catch((e) => notify('error', e.message))
       .finally(() => setLoading(false))
   }, [teacherId, notify])
@@ -89,49 +56,33 @@ export default function PartSyllabus({ profile }) {
     setViewing((v) => (v && v._id === doc._id ? doc : v))
   }
 
-  const counts = useMemo(() => items.reduce((a, s) => ({ ...a, [s.status]: (a[s.status] || 0) + 1 }), {}), [items])
+  const needsAction = (s) => s.status === 'rejected' || progressOf(s.topics, weekFor(s, term)).behind
+  const counts = useMemo(() => ({
+    current: items.filter((s) => isCurrent(s, term)).length,
+    action: items.filter(needsAction).length,
+    rejected: items.filter((s) => s.status === 'rejected').length,
+  }), [items, term]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Default to "All" when nothing is filed under the current term.
+  useEffect(() => { if (!loading && filter === 'current' && !counts.current && items.length) setFilter('all') }, [loading]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  const shown = items.filter((s) => filter === 'all' || (filter === 'current' ? isCurrent(s, term) : needsAction(s)))
 
   // ── Editor ──
-  const openNew = () => setEditing({
+  const openNew = () => setEditing(blankSyllabus({
     subject: profile?.subject?.name || '',
-    form: profile?.yearGroup && FORMS.includes(profile.yearGroup) ? profile.yearGroup : 'SHS 1',
-    term: 'Term 1',
-    academicYear: currentAcademicYear(),
-    program: profile?.department && PROGRAMS.includes(profile.department) ? profile.department : 'All',
-    overview: '',
-    topics: [blankTopic(1)],
-    fileAttachments: [],
-  })
-  const openEdit = (s) => {
-    const w = workingCopy(s)
-    setEditing({ ...s, overview: w.overview || '', topics: (w.topics || []).map(toEditTopic), fileAttachments: w.fileAttachments || [] })
-  }
-  const set = (k) => (e) => setEditing((f) => ({ ...f, [k]: e?.target ? e.target.value : e }))
-  const setTopics = (fn) => setEditing((f) => ({ ...f, topics: typeof fn === 'function' ? fn(f.topics) : fn }))
-
-  const attach = async (e) => {
-    const file = e.target.files?.[0]
-    e.target.value = ''
-    if (!file) return
-    setUploading(true)
-    try {
-      const { url } = await uploadMedia(file, 'syllabus')
-      const type = file.type === 'application/pdf' ? 'pdf' : file.type.startsWith('image/') ? 'image' : 'doc'
-      setEditing((f) => ({ ...f, fileAttachments: [...f.fileAttachments, { name: file.name, url, type }] }))
-    } catch (err) { notify('error', err.message) } finally { setUploading(false) }
-  }
+    form: FORMS.includes(profile?.yearGroup) ? profile.yearGroup : 'SHS 1',
+    ...(term ? { term: term.term, academicYear: term.academicYear } : {}),
+    program: PROGRAMS.includes(profile?.department) ? profile.department : 'All',
+  }))
+  const openEdit = (s) => setEditing(toEditable(s, workingCopy(s)))
 
   const save = async (andSubmit) => {
     const f = editing
     if (!f.subject.trim()) return notify('error', 'Enter the subject')
-    const topics = f.topics.filter((t) => t.topicTitle.trim())
-    if (andSubmit && !topics.length) return notify('error', 'Add at least one topic before submitting')
+    const body = { teacherId, ...toPayload(f, { details: !f.isPublished }) }
+    if (andSubmit && !body.topics.length) return notify('error', 'Add at least one topic before submitting')
     setBusy(true)
-    const body = {
-      teacherId, overview: f.overview, fileAttachments: f.fileAttachments,
-      topics: topics.map((t) => { const { key, ...rest } = t; void key; return rest }),
-      ...(f.isPublished ? {} : { subject: f.subject, form: f.form, term: f.term, academicYear: f.academicYear, program: f.program }),
-    }
     try {
       let doc = f._id ? await call(`/${f._id}`, { method: 'PATCH', body }) : await call('', { method: 'POST', body })
       if (andSubmit) doc = await call(`/${doc._id}/submit`, { method: 'POST', body: { teacherId } })
@@ -168,46 +119,65 @@ export default function PartSyllabus({ profile }) {
 
   if (!teacherId) return <Empty icon={FiBookOpen} text="Sign in as a teacher to manage your syllabi." />
 
+  // Approved content (live topics) can be tracked even while it's hidden.
+  const trackable = (s) => s.topics?.length > 0
+  const canDiscard = (s) => s.status !== 'pending' && (s.draft || (!s.isPublished && !s.topics?.length))
+
   return (
     <div className="ak-panel" style={{ boxShadow: 'none' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap' }}>
         <div>
           <h2 style={{ margin: 0 }}>My syllabi</h2>
-          <p className="ak-muted">
-            Drafts go to Academics for review. Published syllabi stay visible to students while you prepare changes.
+          <p className="ak-muted" style={{ margin: '0.2rem 0 0' }}>
+            {term ? `${termLabel(term)}. ` : ''}Drafts go to Academics for review; published syllabi stay visible to students while you prepare changes.
           </p>
         </div>
         <Button onClick={openNew}><FiPlus /> New syllabus</Button>
       </div>
       <Notice notice={notice} onClose={clearNotice} />
 
-      {counts.rejected > 0 && <div className="sv-note"><strong>Action needed</strong>{counts.rejected} syllabus{counts.rejected > 1 ? 'es need' : ' needs'} changes requested by Academics.</div>}
+      {counts.rejected > 0 && <div className="sv-note"><strong>Action needed</strong>Academics asked for changes on {counts.rejected} syllabus{counts.rejected > 1 ? 'es' : ''}.</div>}
+
+      {items.length > 0 && (
+        <Tabs tabs={FILTERS.map((t) => ({ ...t, count: t.id === 'all' ? items.length : counts[t.id] }))} value={filter} onChange={setFilter} />
+      )}
 
       {loading ? <Loading variant="cards" /> : !items.length ? (
         <Empty icon={FiBookOpen} text="You haven't written a syllabus yet." action={<Button onClick={openNew}><FiPlus /> Start one</Button>} />
+      ) : !shown.length ? (
+        <Empty icon={FiBookOpen} text={filter === 'action' ? 'Nothing needs your attention.' : 'No syllabi for this term yet.'} action={filter === 'current' ? <Button onClick={openNew}><FiPlus /> Write one for this term</Button> : null} />
       ) : (
         <div className="sv-grid">
-          {items.map((s) => {
+          {shown.map((s) => {
             const meta = STATUS_META[s.status] || STATUS_META.draft
+            const week = weekFor(s, term)
+            const { behind, expected, done } = progressOf(s.topics, week)
+            const focus = isCurrent(s, term) && trackable(s) ? focusTopic(s.topics, week) : null
             return (
-              <article key={s._id} className="sv-card">
-                <div style={{ display: 'flex', justifyContent: 'space-between', gap: '0.5rem', alignItems: 'flex-start' }}>
+              <article key={s._id} className={`sv-card${behind ? ' is-behind' : ''}`}>
+                <div className="sv-card__head">
                   <h3>{s.subject}</h3>
                   <Pill tone={meta.tone}>{meta.label}</Pill>
                 </div>
-                <div className="sv-card__meta">
-                  <span>{s.form}</span><span>{s.term}</span><span>{s.academicYear}</span><span>{s.program}</span>
-                </div>
-                {s.isPublished && <ProgressBar topics={s.topics} />}
+                <div className="sv-card__meta"><span>{metaLine(s)}</span></div>
+                {focus && focus.kind !== 'done' && (
+                  <div className="sv-card__focus">
+                    <small>{focus.kind === 'this-week' ? 'This week' : 'Up next'} · Week {focus.topic.weekNumber}</small>
+                    <span>{focus.topic.topicTitle}</span>
+                  </div>
+                )}
+                {trackable(s) && <ProgressBar topics={s.topics} week={week} />}
+                {behind && <small className="sv-behind"><FiAlertTriangle aria-hidden="true" /> {expected - done} topics from earlier weeks aren't ticked yet</small>}
                 {s.status === 'rejected' && s.draft?.reviewNote && <div className="sv-note"><strong>Academics</strong>{s.draft.reviewNote}</div>}
                 {s.status === 'pending' && <small className="ak-muted">Submitted {formatDate(s.draft?.submittedAt)}</small>}
+                {s.status === 'hidden' && <small className="ak-muted">Academics hasn't made this visible to students yet.</small>}
                 <div className="sv-card__actions">
-                  {s.isPublished && <Button size="sm" variant="ghost" onClick={() => setViewing(s)}><FiEye /> Track progress</Button>}
+                  {trackable(s) && <Button size="sm" variant={focus ? 'primary' : 'ghost'} onClick={() => setViewing(s)}><FiCheckSquare /> Track progress</Button>}
                   {s.status !== 'pending' && <Button size="sm" variant="ghost" onClick={() => openEdit(s)}><FiEdit2 /> {s.isPublished && !s.draft ? 'Propose changes' : 'Edit'}</Button>}
-                  {['draft', 'editing', 'rejected'].includes(s.status) && <Button size="sm" onClick={() => setConfirm({ kind: 'submit', item: s })}><FiSend /> Submit</Button>}
+                  {['draft', 'editing', 'rejected'].includes(s.status) && <Button size="sm" variant={focus ? 'ghost' : 'primary'} onClick={() => setConfirm({ kind: 'submit', item: s })}><FiSend /> Submit</Button>}
                   {s.status === 'pending' && <Button size="sm" variant="ghost" onClick={() => setConfirm({ kind: 'withdraw', item: s })}><FiRotateCcw /> Withdraw</Button>}
-                  {s.status !== 'pending' && (s.draft || !s.isPublished) && (
-                    <Button size="sm" variant="danger-ghost" onClick={() => setConfirm({ kind: 'discard', item: s })} aria-label={s.isPublished ? 'Discard changes' : 'Delete draft'}><FiTrash2 /></Button>
+                  {canDiscard(s) && (
+                    <Button size="sm" variant="danger-ghost" onClick={() => setConfirm({ kind: 'discard', item: s })} aria-label={s.topics?.length ? 'Discard changes' : 'Delete draft'}><FiTrash2 /></Button>
                   )}
                 </div>
               </article>
@@ -231,55 +201,28 @@ export default function PartSyllabus({ profile }) {
           )}
         >
           {editing.draft?.reviewNote && editing.status === 'rejected' && <div className="sv-note"><strong>Academics asked for changes</strong>{editing.draft.reviewNote}</div>}
-          <FormGrid>
-            <Field label="Subject"><input className="ak-input" value={editing.subject} onChange={set('subject')} disabled={editing.isPublished} /></Field>
-            <Field label="Form">
-              <select value={editing.form} onChange={set('form')} disabled={editing.isPublished}>{FORMS.map((x) => <option key={x}>{x}</option>)}</select>
-            </Field>
-            <Field label="Term">
-              <select value={editing.term} onChange={set('term')} disabled={editing.isPublished}>{TERMS.map((x) => <option key={x}>{x}</option>)}</select>
-            </Field>
-            <Field label="Academic year"><input className="ak-input" value={editing.academicYear} onChange={set('academicYear')} disabled={editing.isPublished} placeholder="2025/26" /></Field>
-            <Field label="Programme">
-              <select value={editing.program} onChange={set('program')} disabled={editing.isPublished}>{PROGRAMS.map((x) => <option key={x}>{x}</option>)}</select>
-            </Field>
-          </FormGrid>
-          <Field label="Overview" hint="What the course covers this term and how it's assessed" wide>
-            <textarea rows={3} value={editing.overview} onChange={set('overview')} />
-          </Field>
-
-          <h3 style={{ margin: '0.25rem 0 0', fontSize: '0.95rem' }}>Weekly plan</h3>
-          <TopicEditor topics={editing.topics} setTopics={setTopics} />
-
-          <div className="sv-attachments">
-            <strong><FiPaperclip aria-hidden="true" /> Attachments (PDF or images)</strong>
-            {editing.fileAttachments.map((a, i) => (
-              <div key={a.url} style={{ display: 'flex', gap: '0.4rem', alignItems: 'center' }}>
-                <a href={a.url} target="_blank" rel="noreferrer" style={{ flex: 1 }}><span>{a.name}</span></a>
-                <Button size="sm" variant="danger-ghost" aria-label="Remove attachment" onClick={() => setEditing((f) => ({ ...f, fileAttachments: f.fileAttachments.filter((_, j) => j !== i) }))}><FiX /></Button>
-              </div>
-            ))}
-            <div><Button size="sm" variant="ghost" onClick={() => fileRef.current?.click()} disabled={uploading}><FiPlus /> {uploading ? 'Uploading…' : 'Attach file'}</Button></div>
-            <input ref={fileRef} type="file" accept="application/pdf,image/*" hidden onChange={attach} />
-          </div>
+          <SyllabusEditor value={editing} onChange={setEditing} lockDetails={editing.isPublished} notify={notify} />
         </Modal>
       )}
 
       {viewing && (
-        <Modal title={viewing.subject} subtitle={`${viewing.form} · ${viewing.term} · ${viewing.academicYear} — tick topics as you cover them`} width={760} onClose={() => setViewing(null)}>
-          <SyllabusView overview={viewing.overview} topics={viewing.topics} attachments={viewing.fileAttachments} onToggle={(t) => toggleTopic(viewing, t)} busyTopic={busyTopic} />
+        <Modal title={viewing.subject} subtitle={`${metaLine(viewing)} — tick topics as you cover them`} width={760} onClose={() => setViewing(null)}>
+          <SyllabusView
+            overview={viewing.overview} topics={viewing.topics} attachments={viewing.fileAttachments}
+            onToggle={(t) => toggleTopic(viewing, t)} busyTopic={busyTopic} currentWeek={weekFor(viewing, term)}
+          />
         </Modal>
       )}
 
       {confirm && (
         <ConfirmDialog
-          title={{ submit: 'Submit for review?', withdraw: 'Withdraw from review?', discard: confirm.item.isPublished ? 'Discard your changes?' : 'Delete this draft?' }[confirm.kind]}
+          title={{ submit: 'Submit for review?', withdraw: 'Withdraw from review?', discard: confirm.item.topics?.length ? 'Discard your changes?' : 'Delete this draft?' }[confirm.kind]}
           message={{
             submit: `Academics will review “${confirm.item.subject}”. You can't edit it while it's waiting, but you can withdraw it.`,
             withdraw: 'It goes back to being a draft you can edit. You will need to submit it again.',
-            discard: confirm.item.isPublished ? 'The published version stays as it is; only your unsubmitted changes are lost.' : 'This draft will be deleted permanently.',
+            discard: confirm.item.topics?.length ? 'The approved version stays as it is; only your unsubmitted changes are lost.' : 'This draft will be deleted permanently.',
           }[confirm.kind]}
-          confirmLabel={{ submit: 'Submit', withdraw: 'Withdraw', discard: confirm.item.isPublished ? 'Discard' : 'Delete' }[confirm.kind]}
+          confirmLabel={{ submit: 'Submit', withdraw: 'Withdraw', discard: confirm.item.topics?.length ? 'Discard' : 'Delete' }[confirm.kind]}
           danger={confirm.kind === 'discard'}
           busy={busy}
           onConfirm={runConfirm}

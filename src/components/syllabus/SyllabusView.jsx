@@ -1,37 +1,64 @@
-import React from 'react'
-import { FiCheckCircle, FiCircle, FiPaperclip, FiExternalLink } from 'react-icons/fi'
+import React, { useEffect, useRef } from 'react'
+import { FiCheckCircle, FiCircle, FiPaperclip, FiExternalLink, FiAlertTriangle } from 'react-icons/fi'
 import { progressOf } from './syllabusMeta'
 import '../../styles/components/SyllabusView.css'
 
-export function ProgressBar({ topics }) {
-  const { done, total, pct } = progressOf(topics)
+/**
+ * Progress bar. With `week` (current week of term) it also marks where the
+ * class should be by now and says when it's behind.
+ */
+export function ProgressBar({ topics, week = null, compact = false }) {
+  const { done, total, pct, expected, behind } = progressOf(topics, week)
+  const expectedPct = expected != null && total ? Math.min(100, Math.round((expected / total) * 100)) : null
   return (
-    <div className="sv-progress" title={`${done} of ${total} topics covered`}>
-      <span className="sv-progress__track"><span style={{ width: `${pct}%` }} /></span>
-      <small>{done}/{total} covered</small>
+    <div className={`sv-progress${behind ? ' is-behind' : ''}`} title={`${done} of ${total} topics covered${expected != null ? ` · ${expected} planned by now` : ''}`}>
+      <span className="sv-progress__track">
+        <span style={{ width: `${pct}%` }} />
+        {expectedPct != null && expectedPct > 0 && <i className="sv-progress__mark" style={{ left: `${expectedPct}%` }} aria-hidden="true" />}
+      </span>
+      <small>
+        {behind && <FiAlertTriangle aria-hidden="true" />}
+        {done}/{total}{compact ? '' : ' covered'}
+        {behind && !compact && <> · {expected - done} behind</>}
+      </small>
     </div>
   )
 }
 
 /**
- * Read-only syllabus content. Pass onToggle(topic) to make the
- * "covered" ticks interactive (teacher progress tracking).
+ * Read-only syllabus content. Pass onToggle(topic) to make the "covered"
+ * ticks interactive (teacher progress tracking). currentWeek highlights the
+ * week the class is in and scrolls to it.
  */
-export default function SyllabusView({ overview, topics = [], attachments = [], onToggle, busyTopic }) {
+export default function SyllabusView({ overview, topics = [], attachments = [], onToggle, busyTopic, currentWeek = null }) {
   const sorted = [...topics].sort((a, b) => (a.weekNumber || 0) - (b.weekNumber || 0))
+  const nowRef = useRef(null)
+
+  useEffect(() => {
+    nowRef.current?.scrollIntoView?.({ block: 'center', behavior: 'smooth' })
+  }, [currentWeek])
+
   return (
     <div className="sv">
       {overview && <p className="sv-overview">{overview}</p>}
-      {sorted.length > 0 && <ProgressBar topics={sorted} />}
+      {sorted.length > 0 && <ProgressBar topics={sorted} week={currentWeek} />}
 
       {!sorted.length ? <p className="sv-empty">No topics yet.</p> : (
         <ol className="sv-weeks">
           {sorted.map((t, i) => {
             const Tick = t.completed ? FiCheckCircle : FiCircle
+            const isNow = currentWeek != null && t.weekNumber === currentWeek
+            const isPast = currentWeek != null && (t.weekNumber || 0) < currentWeek
             return (
-              <li key={t._id || i} className={`sv-week${t.completed ? ' is-done' : ''}`}>
+              <li
+                key={t._id || i}
+                ref={isNow ? nowRef : undefined}
+                className={`sv-week${t.completed ? ' is-done' : ''}${isNow ? ' is-now' : ''}${isPast && !t.completed ? ' is-late' : ''}`}
+                aria-current={isNow ? 'step' : undefined}
+              >
                 <div className="sv-week__head">
                   <span className="sv-week__num">Week {t.weekNumber || i + 1}</span>
+                  {isNow && <span className="sv-week__now">This week</span>}
                   <h4>{t.topicTitle}</h4>
                   {onToggle ? (
                     <button
@@ -40,7 +67,7 @@ export default function SyllabusView({ overview, topics = [], attachments = [], 
                       onClick={() => onToggle(t)}
                       disabled={busyTopic === t._id}
                       aria-pressed={!!t.completed}
-                      aria-label={t.completed ? 'Mark as not covered' : 'Mark as covered'}
+                      aria-label={t.completed ? `Mark ${t.topicTitle} as not covered` : `Mark ${t.topicTitle} as covered`}
                     >
                       <Tick aria-hidden="true" /> <span>{t.completed ? 'Covered' : 'Mark covered'}</span>
                     </button>

@@ -6,15 +6,27 @@
  * GET  /attendance       — query: ?year=&form=&term= (academics or management)
  *
  * Syllabus review (teachers submit from the Teacher Portal):
- * GET    /syllabus?view=pending|published|all&q=  — list
+ * GET    /syllabus?view=pending|published|unpublished|all&q=&form=&term=&year=&id=  — list
  * POST   /syllabus/:id/review   — { decision: 'approved'|'rejected', note }
  * PATCH  /syllabus/:id/publish  — { isPublished } take live version down / back up
  * DELETE /syllabus/:id          — delete permanently
+ *
+ * Syllabus authoring + planning:
+ * GET    /syllabus/teachers     — teacher picker
+ * POST   /syllabus              — Academics writes a syllabus (live, optionally published)
+ * PUT    /syllabus/:id          — Academics edits the live version / reassigns / publishes
+ * GET    /syllabus/calendar     — term dates for ?year=
+ * PUT    /syllabus/calendar     — { academicYear, terms: [{ term, startDate, endDate }] }
+ * GET    /syllabus/coverage     — subject × form grid for ?year=&term=&program=
  */
 
 const express    = require('express')
 const mongoose   = require('mongoose')
-const { Assessment, Attendance, AchiClass, Subject, Teacher, Syllabus, Approval } = require('../schema')
+const { Assessment, Attendance, AchiClass, Subject, Teacher, Syllabus, Approval, TermCalendar, AuditLog } = require('../schema')
+const {
+  FORMS, TERMS, PROGRAMS, fail, cleanTopics, cleanAttachments, cleanDetails,
+  termContext, weekOf, weeksIn, progressOf, sendError,
+} = require('../utils/syllabus')
 const { requireAdminPortal } = require('../middleware/adminAuth')
 
 const router = express.Router()
@@ -91,6 +103,13 @@ router.get('/syllabus', guard, async (req, res) => {
     if (view === 'pending') filter['draft.state'] = 'pending'
     else if (view === 'published') filter.isPublished = { $ne: false }
     else if (view === 'unpublished') filter.isPublished = false
+    if (req.query.id) {
+      if (!mongoose.isValidObjectId(req.query.id)) return res.status(400).json({ error: 'Invalid syllabus ID' })
+      filter._id = req.query.id
+    }
+    if (FORMS.includes(req.query.form)) filter.form = req.query.form
+    if (TERMS.includes(req.query.term)) filter.term = req.query.term
+    if (req.query.year) filter.academicYear = String(req.query.year)
     if (req.query.q) {
       const rx = new RegExp(escapeRegex(String(req.query.q)), 'i')
       filter.$or = [{ subject: rx }, { teacherName: rx }, { form: rx }, { program: rx }]
@@ -184,6 +203,256 @@ router.delete('/syllabus/:id', guard, validSyllabusId, async (req, res) => {
     console.error(err)
     res.status(500).json({ error: err.message })
   }
+})
+
+// ── Syllabus authoring (Academics writes or edits directly) ──────────────────
+// Academics is the approver, so its edits go straight to the live version.
+// A teacher's draft, if any, is left alone and still comes through review.
+
+async function audit(req, action, doc, fields) {
+  const u = req.adminUser
+  try {
+    await AuditLog.create({
+      actor: { id: u._id, name: u.displayName || u.username, portal: u.portal },
+      action, collection: 'syllabus', docId: String(doc._id),
+      label: `${doc.subject} · ${doc.form} ${doc.term} ${doc.academicYear}`, fields,
+    })
+  } catch (err) { console.error('audit log failed', err.message) }
+}
+
+// Resolves the teacher a syllabus is assigned to. '' / null clears it.
+async function assignedTeacher(body) {
+  if (!body.teacherId) {
+    const name = String(body.teacherName || '').trim().slice(0, 120)
+    return { teacherId: undefined, teacherName: name || undefined }
+  }
+  if (!mongoose.isValidObjectId(body.teacherId)) throw fail(400, 'Invalid teacher')
+  const t = await Teacher.findById(body.teacherId).select('firstName lastName').lean()
+  if (!t) throw fail(400, 'That teacher no longer exists')
+  return { teacherId: t._id, teacherName: `${t.firstName} ${t.lastName}` }
+}
+
+// GET /syllabus/teachers — picker for assigning a syllabus
+router.get('/syllabus/teachers', guard, async (req, res) => {
+  try {
+    const teachers = await Teacher.find({ status: { $ne: 'Resigned' } })
+      .select('firstName lastName department yearGroup subject role')
+      .populate('subject', 'name')
+      .sort({ lastName: 1, firstName: 1 })
+      .lean()
+    res.json({
+      teachers: teachers.map((t) => ({
+        _id: t._id, name: `${t.firstName} ${t.lastName}`, department: t.department,
+        yearGroup: t.yearGroup, subject: t.subject?.name || null, role: t.role,
+      })),
+    })
+  } catch (err) { sendError(res, err) }
+})
+
+// POST /syllabus — { subject, form, term, academicYear, program, teacherId?, overview, topics, fileAttachments, publish }
+router.post('/syllabus', guard, async (req, res) => {
+  try {
+    const details = cleanDetails(req.body)
+    const topics = cleanTopics(req.body.topics)
+    const publish = !!req.body.publish
+    if (publish && !topics.length) throw fail(400, 'Add at least one topic before publishing')
+    const doc = await Syllabus.create({
+      ...details,
+      ...(await assignedTeacher(req.body)),
+      overview: String(req.body.overview || '').slice(0, 4000),
+      topics,
+      fileAttachments: cleanAttachments(req.body.fileAttachments),
+      isPublished: publish,
+      publishedAt: publish ? new Date() : undefined,
+    })
+    await audit(req, 'create', doc)
+    res.status(201).json(doc.toObject())
+  } catch (err) { sendError(res, err) }
+})
+
+
+// ── Term dates ────────────────────────────────────────────────────────────────
+
+// GET /syllabus/calendar?year= — the three terms of one academic year
+router.get('/syllabus/calendar', guard, async (req, res) => {
+  try {
+    const ctx = await termContext(TermCalendar)
+    const academicYear = /^\d{4}\/\d{2,4}$/.test(String(req.query.year || '')) ? req.query.year : ctx.academicYear
+    const [rows, years] = await Promise.all([
+      TermCalendar.find({ academicYear }).lean(),
+      TermCalendar.distinct('academicYear'),
+    ])
+    res.json({
+      academicYear, current: ctx,
+      years: [...new Set([...years, ctx.academicYear])].sort(),
+      terms: TERMS.map((term) => {
+        const r = rows.find((x) => x.term === term)
+        return { term, startDate: r?.startDate || null, endDate: r?.endDate || null }
+      }),
+    })
+  } catch (err) { sendError(res, err) }
+})
+
+// PUT /syllabus/calendar — { academicYear, terms: [{ term, startDate, endDate }] }
+// Dates are YYYY-MM-DD. A term with both dates blank is removed.
+const DAY = 24 * 60 * 60 * 1000
+const parseDay = (v) => (/^\d{4}-\d{2}-\d{2}$/.test(String(v || '')) ? new Date(`${v}T00:00:00`) : null)
+
+router.put('/syllabus/calendar', guard, async (req, res) => {
+  try {
+    const { academicYear } = req.body
+    if (!/^\d{4}\/\d{2,4}$/.test(String(academicYear || ''))) throw fail(400, 'Academic year looks like 2025/26')
+    const terms = Array.isArray(req.body.terms) ? req.body.terms : []
+    const by = req.adminUser.displayName || req.adminUser.username
+
+    const parsed = terms.filter((t) => TERMS.includes(t.term)).map((t) => {
+      const start = parseDay(t.startDate)
+      const endDay = parseDay(t.endDate)
+      if (!t.startDate && !t.endDate) return { term: t.term, start: null, end: null }
+      if (!start || !endDay) throw fail(400, `${t.term}: enter both a start and an end date`)
+      // End of the last day, so the final day still counts as in term.
+      return { term: t.term, start, end: new Date(endDay.getTime() + DAY - 1) }
+    })
+    for (const t of parsed) {
+      if (!t.start) continue
+      if (t.end <= t.start) throw fail(400, `${t.term}: the end date must be after the start date`)
+      if (t.end - t.start > 26 * 7 * DAY) throw fail(400, `${t.term}: a term can't be longer than 26 weeks`)
+    }
+    const set = parsed.filter((t) => t.start).sort((a, b) => a.start - b.start)
+    for (let i = 1; i < set.length; i++) {
+      if (set[i].start <= set[i - 1].end) throw fail(400, `${set[i - 1].term} and ${set[i].term} overlap`)
+    }
+    // Terms of other years must not overlap these either.
+    for (const t of set) {
+      const clash = await TermCalendar.findOne({ academicYear: { $ne: academicYear }, startDate: { $lte: t.end }, endDate: { $gte: t.start } }).lean()
+      if (clash) throw fail(400, `${t.term} overlaps ${clash.term} ${clash.academicYear}`)
+    }
+
+    for (const t of parsed) {
+      if (!t.start) await TermCalendar.deleteOne({ academicYear, term: t.term })
+      else await TermCalendar.findOneAndUpdate(
+        { academicYear, term: t.term },
+        { $set: { startDate: t.start, endDate: t.end, updatedBy: by } },
+        { upsert: true, runValidators: true }
+      )
+    }
+    res.json({ ok: true })
+  } catch (err) { sendError(res, err) }
+})
+
+// ── Coverage ──────────────────────────────────────────────────────────────────
+// GET /syllabus/coverage?year=&term=&program=
+// For one programme: every subject it takes × SHS 1–3, with the syllabus
+// status, progress, and whether the class is behind the term calendar.
+// summary: the same counts for every programme.
+
+const norm = (s) => String(s || '').trim().toLowerCase()
+const STREAMS = PROGRAMS.filter((p) => p !== 'All')
+
+function cellFor(list, week) {
+  if (!list.length) return null
+  const s = list[0]
+  const state = s.draft?.state
+  const live = s.isPublished !== false
+  const status = state === 'pending' ? 'pending' : state === 'rejected' ? 'rejected' : live ? 'published' : s.draft ? 'draft' : 'hidden'
+  return {
+    syllabusId: s._id, status, live, program: s.program,
+    teacherName: s.teacherName || null,
+    ...progressOf(live ? s.topics : [], live ? week : null),
+  }
+}
+
+router.get('/syllabus/coverage', guard, async (req, res) => {
+  try {
+    const ctx = await termContext(TermCalendar)
+    const academicYear = /^\d{4}\/\d{2,4}$/.test(String(req.query.year || '')) ? req.query.year : ctx.academicYear
+    const term = TERMS.includes(req.query.term) ? req.query.term : ctx.term
+    const program = STREAMS.includes(req.query.program) ? req.query.program : STREAMS[0]
+
+    const cal = await TermCalendar.findOne({ academicYear, term }).lean()
+    let week = null
+    if (cal) {
+      const now = new Date()
+      if (now > cal.endDate) week = weeksIn(cal.startDate, cal.endDate) + 1   // term over: every week is due
+      else if (now >= cal.startDate) week = weekOf(cal.startDate, now)
+    }
+
+    const [subjects, syllabi] = await Promise.all([
+      Subject.find().select('name code departments').sort({ name: 1 }).lean(),
+      Syllabus.find({ academicYear, term }).select('subject form program teacherName isPublished draft.state topics.weekNumber topics.completed').lean(),
+    ])
+
+    // What students actually see wins: a live syllabus first, then the
+    // programme's own over an "All" one.
+    const pick = (subject, form, stream) => syllabi
+      .filter((s) => norm(s.subject) === norm(subject) && s.form === form && (s.program === stream || s.program === 'All'))
+      .sort((a, b) => ((b.isPublished !== false) - (a.isPublished !== false)) || ((a.program === 'All') - (b.program === 'All')))
+
+    const takes = (sub, stream) => !sub.departments?.length || sub.departments.includes(stream)
+    const known = new Set(subjects.map((s) => norm(s.name)))
+    const cellsOf = (name, stream) => Object.fromEntries(FORMS.map((f) => [f, cellFor(pick(name, f, stream), week)]))
+
+    const rowsFor = (stream) => {
+      const rows = subjects.filter((s) => takes(s, stream)).map((s) => ({
+        subject: s.name, code: s.code || null, core: !s.departments?.length, extra: false, cells: cellsOf(s.name, stream),
+      }))
+      // Syllabi for subjects missing from the Subjects list still show up.
+      const extras = [...new Set(syllabi
+        .filter((s) => (s.program === stream || s.program === 'All') && !known.has(norm(s.subject)))
+        .map((s) => s.subject))]
+      for (const name of extras) rows.push({ subject: name, code: null, core: false, extra: true, cells: cellsOf(name, stream) })
+      return rows.sort((a, b) => (b.core - a.core) || a.subject.localeCompare(b.subject))
+    }
+
+    const tally = (rows) => {
+      const t = { slots: 0, published: 0, pending: 0, missing: 0, behind: 0 }
+      for (const r of rows) for (const f of FORMS) {
+        const c = r.cells[f]
+        if (r.extra && !c) continue // not a known subject for that form
+        t.slots++
+        if (!c || !c.live) t.missing++
+        if (c?.live) t.published++
+        if (c?.status === 'pending') t.pending++
+        if (c?.behind) t.behind++
+      }
+      return t
+    }
+
+    const rows = rowsFor(program)
+    res.json({
+      academicYear, term, program, week,
+      weeks: cal ? weeksIn(cal.startDate, cal.endDate) : null,
+      calendarSet: !!cal,
+      current: ctx,
+      summary: STREAMS.map((p) => ({ program: p, ...tally(p === program ? rows : rowsFor(p)) })),
+      rows,
+    })
+  } catch (err) { sendError(res, err) }
+})
+
+
+// PUT /syllabus/:id — any of the POST fields; publish toggles visibility.
+// Registered last so /syllabus/calendar etc. aren't taken as an id.
+router.put('/syllabus/:id', guard, validSyllabusId, async (req, res) => {
+  try {
+    const doc = await Syllabus.findById(req.params.id)
+    if (!doc) throw fail(404, 'Syllabus not found')
+    const b = req.body
+    Object.assign(doc, cleanDetails(b, { partial: true }))
+    if (b.teacherId !== undefined || b.teacherName !== undefined) Object.assign(doc, await assignedTeacher(b))
+    if (b.overview !== undefined) doc.overview = String(b.overview || '').slice(0, 4000)
+    if (b.topics !== undefined) doc.topics = cleanTopics(b.topics)
+    if (b.fileAttachments !== undefined) doc.fileAttachments = cleanAttachments(b.fileAttachments)
+    if (b.publish !== undefined) {
+      if (b.publish && !doc.topics.length) throw fail(400, 'Add at least one topic before publishing')
+      doc.isPublished = !!b.publish
+      if (doc.isPublished && !doc.publishedAt) doc.publishedAt = new Date()
+    }
+    const fields = doc.modifiedPaths().filter((p) => !p.includes('.'))
+    await doc.save()
+    if (fields.length) await audit(req, 'update', doc, fields)
+    res.json(doc.toObject())
+  } catch (err) { sendError(res, err) }
 })
 
 module.exports = router

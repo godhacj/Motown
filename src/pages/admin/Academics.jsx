@@ -1,11 +1,13 @@
 import React, { useCallback, useEffect, useState } from 'react'
-import { FiBarChart2, FiBookOpen } from 'react-icons/fi'
+import { FiBarChart2, FiBookOpen, FiGrid, FiCalendar } from 'react-icons/fi'
 import { useAdminPortal } from '../../hooks/useAdminPortal'
 import usePortalTabs from '../../hooks/usePortalTabs'
 import { useAdminAuth } from '../../contexts/AdminAuthContext'
 import { Notice, Stats, DataTable, TabPanel, Loading } from '../../components/admin/AdminKit'
 import { useNotice } from '../../components/admin/adminUtils'
-import SyllabusReview from './academics/SyllabusReview'
+import SyllabusManager from './academics/SyllabusManager'
+import SyllabusCoverage from './academics/SyllabusCoverage'
+import TermDates from './academics/TermDates'
 import '../../styles/admin/Academics.css'
 import '../../styles/PageContent.css'
 import SectionNav from '../../components/admin/SectionNav'
@@ -56,6 +58,9 @@ export default function Academics() {
   const { apiFetch } = useAdminAuth()
 
   const onPending = useCallback((n) => setPending(n), [])
+  // Coverage → Syllabi jumps: { kind: 'new', prefill } | { kind: 'open', id }
+  const [intent, setIntent] = useState(null)
+  const clearIntent = useCallback(() => setIntent(null), [])
 
   // Badge count on the Syllabus tab even before it's opened.
   useEffect(() => {
@@ -63,10 +68,13 @@ export default function Academics() {
     apiFetch('/api/admin/academics/syllabus?view=pending').then((d) => setPending(d.pending ?? d.count)).catch(() => {})
   }, [session, apiFetch])
 
-  const [tab, , direction, sectionNav] = usePortalTabs('adminAcademicsTab', [
+  const [tab, setTab, direction, sectionNav] = usePortalTabs('adminAcademicsTab', [
     { id: 'overview', label: 'Overview', icon: FiBarChart2 },
-    { id: 'syllabus', label: 'Syllabus review', icon: FiBookOpen, badge: pending || 0 },
+    { id: 'syllabus', label: 'Syllabi', icon: FiBookOpen, badge: pending || 0 },
+    { id: 'coverage', label: 'Coverage', icon: FiGrid },
+    { id: 'terms', label: 'Term dates', icon: FiCalendar },
   ])
+  const jump = (next) => { setIntent(next); setTab('syllabus') }
 
   if (!session) return null
 
@@ -74,12 +82,21 @@ export default function Academics() {
     <div className="page-container">
       <div className="page-header">
         <h1 className="ak-sr-only">Academics</h1>
-        <p>Classes and assessments, and syllabus review for teacher submissions.</p>
+        <p>Classes and assessments; syllabi, their coverage across every programme, and the term calendar.</p>
       </div>
       <Notice notice={notice} onClose={clearNotice} />
       <TabPanel key={tab} direction={direction}>
         {tab === 'overview' && <Overview notify={notify} />}
-        {tab === 'syllabus' && <SyllabusReview notify={notify} onPending={onPending} />}
+        {tab === 'syllabus' && <SyllabusManager notify={notify} onPending={onPending} intent={intent} onIntentDone={clearIntent} />}
+        {tab === 'coverage' && (
+          <SyllabusCoverage
+            notify={notify}
+            onOpen={(id) => jump({ kind: 'open', id })}
+            onNew={(prefill) => jump({ kind: 'new', prefill })}
+            onGoTermDates={() => setTab('terms')}
+          />
+        )}
+        {tab === 'terms' && <TermDates notify={notify} />}
       </TabPanel>
       <SectionNav {...sectionNav} />
     </div>
