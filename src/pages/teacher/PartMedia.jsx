@@ -3,7 +3,7 @@ import { FiPlus, FiEdit2, FiTrash2, FiSend, FiImage, FiFileText } from 'react-ic
 import API from '../../config/api'
 import { Button, Pill, Modal, ConfirmDialog, Field, FormGrid, Notice, Empty, Tabs, ImageUpload, Loading } from '../../components/admin/AdminKit'
 import { useNotice, formatDate, mediaUrl, measureAspect } from '../../components/admin/adminUtils'
-import '../../styles/components/SyllabusView.css' // .sv-note callout
+import '../../styles/components/SyllabusShared.css' // .sv-note callout
 
 const POST_CATEGORIES = ['News', 'Event', 'Achievement', 'Notice', 'Sports', 'Academic']
 

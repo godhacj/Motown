@@ -10,6 +10,7 @@
     "seed": "node backend/seedAll.js",
     "seed:library": "node backend/seedLibrary.js",
     "seed:club": "node backend/seedSampleClub.js",
+    "seed:curriculum": "node backend/seedCurriculum.js",
     "dev": "vite",
     "build": "vite build",
     "lint": "eslint .",

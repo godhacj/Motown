@@ -3,7 +3,7 @@ import { FiCheck, FiX, FiInbox, FiFileText, FiImage } from 'react-icons/fi'
 import { useAdminAuth } from '../../../contexts/AdminAuthContext'
 import { Button, Pill, Toolbar, Tabs, Empty, Modal, Field, Loading } from '../../../components/admin/AdminKit'
 import { mediaUrl, formatDate } from '../../../components/admin/adminUtils'
-import '../../../styles/components/SyllabusView.css' // .sv-note callout
+import '../../../styles/components/SyllabusShared.css' // .sv-note callout
 
 const STATES = [
   { id: 'pending', label: 'Waiting for review' },

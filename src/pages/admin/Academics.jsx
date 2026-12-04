@@ -1,13 +1,12 @@
-import React, { useCallback, useEffect, useState } from 'react'
-import { FiBarChart2, FiBookOpen, FiGrid, FiCalendar, FiFileText } from 'react-icons/fi'
+import React, { useEffect, useState } from 'react'
+import { FiBarChart2, FiBookOpen, FiActivity, FiFileText } from 'react-icons/fi'
 import { useAdminPortal } from '../../hooks/useAdminPortal'
 import usePortalTabs from '../../hooks/usePortalTabs'
 import { useAdminAuth } from '../../contexts/AdminAuthContext'
 import { Notice, Stats, DataTable, TabPanel, Loading } from '../../components/admin/AdminKit'
 import { useNotice } from '../../components/admin/adminUtils'
-import SyllabusManager from './academics/SyllabusManager'
-import SyllabusCoverage from './academics/SyllabusCoverage'
-import TermDates from './academics/TermDates'
+import SubjectsAdmin from './academics/SubjectsAdmin'
+import CompletionMonitor from './academics/CompletionMonitor'
 import SyllabusNotes from './academics/SyllabusNotes'
 import '../../styles/admin/Academics.css'
 import '../../styles/PageContent.css'
@@ -54,33 +53,14 @@ function Overview({ notify }) {
 
 export default function Academics() {
   const session = useAdminPortal('Academics', null)
-  const [pending, setPending] = useState()
   const [notice, notify, clearNotice] = useNotice()
-  const { apiFetch } = useAdminAuth()
 
-  const onPending = useCallback((n) => setPending(n), [])
-  // Coverage → Syllabi jumps: { kind: 'new', prefill } | { kind: 'open', id }
-  const [intent, setIntent] = useState(null)
-  const clearIntent = useCallback(() => setIntent(null), [])
-
-  // Badge count on the Syllabus tab even before it's opened.
-  useEffect(() => {
-    if (!session) return
-    apiFetch('/api/admin/academics/syllabus?view=pending').then((d) => setPending(d.pending ?? d.count)).catch(() => {})
-  }, [session, apiFetch])
-
-  const [tab, setTab, direction, sectionNav] = usePortalTabs('adminAcademicsTab', [
+  const [tab, , direction, sectionNav] = usePortalTabs('adminAcademicsTab', [
     { id: 'overview', label: 'Overview', icon: FiBarChart2 },
-    { id: 'syllabus', label: 'Syllabi', icon: FiBookOpen, badge: pending || 0 },
-    { id: 'coverage', label: 'Coverage', icon: FiGrid },
+    { id: 'subjects', label: 'Subjects', icon: FiBookOpen },
+    { id: 'completion', label: 'Completion', icon: FiActivity },
     { id: 'notes', label: 'Lesson notes', icon: FiFileText },
-    { id: 'terms', label: 'Term dates', icon: FiCalendar },
   ])
-  const jump = (next) => { setIntent(next); setTab('syllabus') }
-  // Syllabi → "Lesson notes" narrows the notes list to that syllabus.
-  const [notesFor, setNotesFor] = useState(null)
-  const showNotes = useCallback((s) => { setNotesFor(s); setTab('notes') }, [setTab])
-  const clearNotesFor = useCallback(() => setNotesFor(null), [])
 
   if (!session) return null
 
@@ -90,17 +70,9 @@ export default function Academics() {
       <Notice notice={notice} onClose={clearNotice} />
       <TabPanel key={tab} direction={direction}>
         {tab === 'overview' && <Overview notify={notify} />}
-        {tab === 'syllabus' && <SyllabusManager notify={notify} onPending={onPending} intent={intent} onIntentDone={clearIntent} onShowNotes={showNotes} />}
-        {tab === 'coverage' && (
-          <SyllabusCoverage
-            notify={notify}
-            onOpen={(id) => jump({ kind: 'open', id })}
-            onNew={(prefill) => jump({ kind: 'new', prefill })}
-            onGoTermDates={() => setTab('terms')}
-          />
-        )}
-        {tab === 'notes' && <SyllabusNotes notify={notify} syllabus={notesFor} onClearSyllabus={clearNotesFor} />}
-        {tab === 'terms' && <TermDates notify={notify} />}
+        {tab === 'subjects' && <SubjectsAdmin notify={notify} />}
+        {tab === 'completion' && <CompletionMonitor notify={notify} />}
+        {tab === 'notes' && <SyllabusNotes notify={notify} />}
       </TabPanel>
       <SectionNav {...sectionNav} />
     </div>

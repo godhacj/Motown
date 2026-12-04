@@ -16,6 +16,7 @@ const ACTION_COPY = {
   comment: 'comment',
   borrow:  'borrow books',
   upload:  'share resources',
+  track:   'track completion',
 }
 
 export default function SignInGateModal({ action = 'like', onClose }) {

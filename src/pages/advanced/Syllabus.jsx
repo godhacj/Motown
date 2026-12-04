@@ -1,14 +1,21 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react'
-import { useOutletContext, useSearchParams, Link } from 'react-router-dom'
-import { FiBookOpen, FiUser, FiAlertTriangle, FiCheckCircle, FiCalendar, FiPrinter, FiLink, FiCheck, FiList, FiFileText, FiArrowRight } from 'react-icons/fi'
+import { useOutletContext, useSearchParams } from 'react-router-dom'
+import {
+  FiBookOpen, FiActivity, FiCpu, FiFeather, FiPenTool, FiSun, FiHome, FiFileText, FiFile, FiImage,
+  FiLink, FiExternalLink, FiList, FiClipboard, FiLayers, FiArrowRight, FiArrowLeft, FiLogIn, FiCalendar,
+} from 'react-icons/fi'
 import '../../styles/advanced/Syllabus.css'
 import '../../styles/PageContent.css'
+import '../../styles/components/SyllabusShared.css'
 import { Icons } from '../../assets/icons'
-import API from '../../config/api'
-import { Modal, Empty, Stats, Toolbar, Button, Tabs, Loading, Pill } from '../../components/admin/AdminKit'
-import SyllabusView, { ProgressBar, ProgressRing } from '../../components/syllabus/SyllabusView'
+import { Modal, Empty, Tabs, Loading, Pill, Button } from '../../components/admin/AdminKit'
+import SignInGateModal from '../../components/SignInGateModal'
 import LessonNotes from '../../components/syllabus/LessonNotes'
-import { FORMS, TERMS, STREAMS, progressOf, focusTopic, weekFor, isCurrent, termLabel, metaLine, subjectHue } from '../../components/syllabus/syllabusMeta'
+import TrackStudent from '../../components/syllabus/TrackStudent'
+import TrackTeacher from '../../components/syllabus/TrackTeacher'
+import useCurriculum, { getJSON } from '../../components/syllabus/useCurriculum'
+import { KINDS, placeholderResources } from '../../components/syllabus/placeholders'
+import { subjectHue } from '../../components/syllabus/syllabusMeta'
 
 const SIDE_MENU = [
   { title: 'Home', to: '/', icon: Icons.home },
@@ -21,362 +28,294 @@ const SIDE_MENU = [
   { title: 'Settings', to: '/settings', icon: Icons.settings },
 ]
 
-const VIEW_KEY = 'syllabusView'
+const PROGRAM_LOOK = {
+  'General Science': { icon: FiCpu, hue: 205 },
+  'General Arts': { icon: FiFeather, hue: 280 },
+  'Visual Arts': { icon: FiPenTool, hue: 330 },
+  Agriculture: { icon: FiSun, hue: 110 },
+  'Home Economics': { icon: FiHome, hue: 25 },
+}
+const PROGRAM_KEY = 'syllabusProgram'
+const KIND_ICON = { material: FiLayers, outline: FiList, assignment: FiClipboard }
 
 function readProfile() {
   try { return JSON.parse(localStorage.getItem('signedInProfile') || 'null') } catch { return null }
 }
 
-const getJSON = (path) => fetch(`${API}${path}`).then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
+const fileIcon = (r) => {
+  const name = `${r.fileName || ''} ${r.url || ''}`.toLowerCase()
+  if (/\.(png|jpe?g|gif|webp)\b/.test(name)) return FiImage
+  if (/\.(pdf|docx?|pptx?|xlsx?)\b/.test(name)) return FiFileText
+  return r.url ? FiLink : FiFile
+}
+const fmtDate = (d) => new Date(d).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })
 
-const FOCUS_LABEL = { 'this-week': 'This week', 'up-next': 'Up next', done: 'All topics covered' }
+// ── Programmes ───────────────────────────────────────────────────────────────
 
-/** Small chip saying where we are in the school year. */
-function TermChip({ term }) {
-  if (!term) return null
+function ProgramPicker({ programs, onPick }) {
   return (
-    <span className="syl-term" title={term.source === 'calendar' ? 'From the school term dates' : 'Estimated from the month. Academics hasn’t set term dates yet'}>
-      <FiCalendar aria-hidden="true" /> {termLabel(term)}
-    </span>
+    <div className="syl-programs">
+      {programs.map((p) => {
+        const look = PROGRAM_LOOK[p.name] || { icon: FiBookOpen, hue: 210 }
+        return (
+          <button key={p.name} type="button" className="syl-program" style={{ '--sv-hue': look.hue }} onClick={() => onPick(p.name)}>
+            <span className="syl-program__icon" aria-hidden="true"><look.icon /></span>
+            <strong>{p.name}</strong>
+            <span className="syl-program__subjects">{p.electives.join(' · ')}</span>
+            <span className="syl-program__foot">4 core + {p.electives.length} electives <FiArrowRight aria-hidden="true" /></span>
+          </button>
+        )
+      })}
+    </div>
   )
 }
 
-/** One course card. Shows where the class is when it's this term's syllabus. */
-function CourseCard({ s, term, onOpen, showMeta = true }) {
-  const week = weekFor(s, term)
-  const focus = isCurrent(s, term) ? focusTopic(s.topics, week) : null
-  const { behind } = progressOf(s.topics, week)
+function SubjectCard({ subject, counts, core, onOpen }) {
+  const c = counts || {}
   return (
-    <article className={`sv-card syl-card${behind ? ' is-behind' : ''}`} style={{ '--sv-hue': subjectHue(s.subject) }}>
-      <button type="button" className="syl-card__hit" onClick={() => onOpen(s)} aria-label={`Open ${s.subject} syllabus`} />
-      <div className="syl-card__top">
-        <span className="syl-card__mono" aria-hidden="true">{s.subject.slice(0, 2)}</span>
-        <div className="syl-card__title">
-          <h3>{s.subject}</h3>
-          <span><FiUser aria-hidden="true" /> {s.teacherName || 'Teacher TBA'}</span>
-        </div>
-        <ProgressRing topics={s.topics} week={week} />
-      </div>
-      {showMeta && <div className="syl-card__tags">{metaLine(s).split(' · ').map((t) => <span key={t}>{t}</span>)}</div>}
-      {focus ? (
-        <div className={`syl-card__focus is-${focus.kind}`}>
-          <small>{FOCUS_LABEL[focus.kind]}{focus.kind !== 'done' && ` · Week ${focus.topic.weekNumber}`}</small>
-          <span>{focus.kind === 'done' ? 'Revision and assessment' : focus.topic.topicTitle}</span>
-        </div>
-      ) : s.overview ? <p className="sv-card__overview">{s.overview}</p> : null}
-      <div className="syl-card__foot">
-        {behind ? <Pill tone="warning"><FiAlertTriangle aria-hidden="true" /> Behind plan</Pill> : <span className="syl-card__count">{s.topics?.length || 0} topics</span>}
-        <span className="syl-card__go" aria-hidden="true">View <FiArrowRight /></span>
-      </div>
-    </article>
+    <button type="button" className="syl-subject" style={{ '--sv-hue': subjectHue(subject) }} onClick={() => onOpen(subject)}>
+      <span className="syl-subject__mono" aria-hidden="true">{subject.replace(/^(Core|Elective) /, '').slice(0, 2)}</span>
+      <span className="syl-subject__text">
+        <strong>{subject}</strong>
+        <small>{core ? 'Core subject' : 'Elective'}</small>
+      </span>
+      <span className="syl-subject__counts">
+        {KINDS.map((k) => {
+          const Icon = KIND_ICON[k.id]
+          return <span key={k.id} title={k.label}><Icon aria-hidden="true" /> {c[k.id] || 0}</span>
+        })}
+      </span>
+    </button>
   )
 }
 
-/** Signed-in student: their form + programme for the current term. */
-function MySyllabus({ mine, term, loading, error, onOpen, onBrowse }) {
-  if (loading) return <Loading variant="cards" count={4} />
-  if (error) return <Empty text="Couldn't load your syllabus right now. Please try again shortly." />
-  if (!mine?.form) {
-    return (
-      <Empty
-        icon={FiBookOpen}
-        text="Your class isn't on record yet, so we can't pick your subjects. You can still browse every course."
-        action={<Button onClick={onBrowse}>Browse all courses</Button>}
-      />
-    )
-  }
-  const { items, showing } = mine
-  if (!items.length) {
-    return (
-      <Empty
-        icon={FiBookOpen}
-        text={`No syllabi have been published for ${mine.form}${mine.program ? ` ${mine.program}` : ''} yet. Check back once your teachers have shared them.`}
-        action={<Button variant="ghost" onClick={onBrowse}>Browse all courses</Button>}
-      />
-    )
-  }
-
-  const focusList = showing?.current
-    ? items.map((s) => ({ s, focus: focusTopic(s.topics, weekFor(s, term)) })).filter((x) => x.focus && x.focus.kind !== 'done')
-    : []
-  const behind = items.filter((s) => progressOf(s.topics, weekFor(s, term)).behind).length
-  const totals = items.reduce((a, s) => { const p = progressOf(s.topics); return { done: a.done + p.done, total: a.total + p.total } }, { done: 0, total: 0 })
-  const inCalendarWeek = term?.source === 'calendar' && term.inTerm && showing.current
-
+function ProgramView({ curriculum, program, setProgram, form, setForm, counts, onOpen }) {
+  const p = curriculum.programs.find((x) => x.name === program)
+  if (!p) return <ProgramPicker programs={curriculum.programs} onPick={setProgram} />
+  const look = PROGRAM_LOOK[p.name] || {}
   return (
     <>
-      {!showing.current && (
-        <div className="sv-note is-info">
-          <strong>Showing {showing.term} {showing.academicYear}</strong>
-          Nothing has been published for {term?.term} {term?.academicYear} yet, so this is the newest term available.
+      <div className="syl-switch" role="tablist" aria-label="Programme">
+        {curriculum.programs.map((x) => {
+          const L = PROGRAM_LOOK[x.name] || { icon: FiBookOpen, hue: 210 }
+          return (
+            <button key={x.name} type="button" role="tab" aria-selected={x.name === program} className={`syl-switch__item${x.name === program ? ' is-active' : ''}`} style={{ '--sv-hue': L.hue }} onClick={() => setProgram(x.name)}>
+              <L.icon aria-hidden="true" /> <span>{x.name}</span>
+            </button>
+          )
+        })}
+      </div>
+
+      <div className="syl-forms" role="group" aria-label="Form">
+        {['', ...curriculum.forms].map((f) => (
+          <button key={f || 'all'} type="button" className={`syl-forms__item${form === f ? ' is-active' : ''}`} aria-pressed={form === f} onClick={() => setForm(f)}>
+            {f || 'All forms'}
+          </button>
+        ))}
+      </div>
+
+      <section className="syl-section" style={{ '--sv-hue': look.hue }}>
+        <h2>Core subjects</h2>
+        <div className="syl-subjects">
+          {curriculum.core.map((s) => <SubjectCard key={s} subject={s} core counts={counts[s]} onOpen={onOpen} />)}
         </div>
-      )}
-
-      <Stats items={[
-        { label: 'Subjects', value: items.length },
-        { label: 'Topics covered', value: totals.total ? `${Math.round((totals.done / totals.total) * 100)}%` : '—', tone: 'success' },
-        { label: inCalendarWeek ? 'Week of term' : 'Term', value: inCalendarWeek ? term.week : showing.term },
-        { label: 'Behind plan', value: behind, tone: behind ? 'warning' : undefined },
-      ]} />
-
-      {focusList.length > 0 && (
-        <section className="syl-section">
-          <h2>{term?.week ? `Week ${term.week} at a glance` : 'Where each class is'}</h2>
-          <ul className="syl-focus">
-            {focusList.map(({ s, focus }) => (
-              <li key={s._id} style={{ '--sv-hue': subjectHue(s.subject) }}>
-                <button type="button" onClick={() => onOpen(s)} className={`syl-focus__item is-${focus.kind}`}>
-                  <span className="syl-focus__subject">{s.subject}</span>
-                  <span className="syl-focus__topic">{focus.topic.topicTitle}</span>
-                  <small>{FOCUS_LABEL[focus.kind]} · Week {focus.topic.weekNumber}{focus.topic.completed ? ' · covered' : ''}</small>
-                </button>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
-
+      </section>
       <section className="syl-section">
-        <h2>Your subjects</h2>
-        <div className="sv-grid syl-grid">
-          {items.map((s) => <CourseCard key={s._id} s={s} term={term} onOpen={onOpen} showMeta={false} />)}
+        <h2>Electives <small>each class takes {curriculum.electiveCount} of these {p.electives.length}</small></h2>
+        <div className="syl-subjects">
+          {p.electives.map((s) => <SubjectCard key={s} subject={s} counts={counts[s]} onOpen={onOpen} />)}
         </div>
       </section>
     </>
   )
 }
 
-/** Every published syllabus, with filters. */
-function AllCourses({ items, term, loading, error, query, onOpen, defaults }) {
-  const [form, setForm] = useState(defaults.form || '')
-  const [termF, setTermF] = useState('')
-  const [program, setProgram] = useState(defaults.program || '')
-  const [year, setYear] = useState('')
+// ── Subject dialog ───────────────────────────────────────────────────────────
 
-  const years = useMemo(() => [...new Set(items.map((s) => s.academicYear))].sort().reverse(), [items])
-
-  const visible = useMemo(() => {
-    const needle = query.trim().toLowerCase()
-    return items.filter((s) =>
-      (!form || s.form === form) &&
-      (!termF || s.term === termF) &&
-      (!year || s.academicYear === year) &&
-      // "All" syllabi (e.g. English) apply to every programme
-      (!program || s.program === program || s.program === 'All') &&
-      (!needle || [s.subject, s.teacherName, s.overview, ...(s.topics || []).map((t) => t.topicTitle)].join(' ').toLowerCase().includes(needle)))
-  }, [items, form, termF, program, year, query])
-
-  // Current term first, then newest year, then subject.
-  const sorted = useMemo(() => [...visible].sort((a, b) =>
-    (isCurrent(b, term) - isCurrent(a, term)) || b.academicYear.localeCompare(a.academicYear) ||
-    a.term.localeCompare(b.term) || a.subject.localeCompare(b.subject) || a.form.localeCompare(b.form)), [visible, term])
-
-  const topicCount = visible.reduce((n, s) => n + (s.topics?.length || 0), 0)
-  const covered = visible.reduce((n, s) => n + (s.topics || []).filter((t) => t.completed).length, 0)
-  const filtered = form || termF || program || year
-
+function ResourceList({ items, kind, subject }) {
+  const real = items.length > 0
+  const list = real ? items : placeholderResources(subject, kind)
   return (
     <>
-      <Stats items={[
-        { label: 'Courses', value: visible.length },
-        { label: 'Topics', value: topicCount },
-        { label: 'Covered so far', value: topicCount ? `${Math.round((covered / topicCount) * 100)}%` : '—', tone: 'success' },
-        { label: 'Teachers', value: new Set(visible.map((s) => s.teacherName).filter(Boolean)).size },
-      ]} />
-
-      <Toolbar>
-        <select value={form} onChange={(e) => setForm(e.target.value)} aria-label="Form">
-          <option value="">All forms</option>{FORMS.map((f) => <option key={f}>{f}</option>)}
-        </select>
-        <select value={termF} onChange={(e) => setTermF(e.target.value)} aria-label="Term">
-          <option value="">All terms</option>{TERMS.map((t) => <option key={t}>{t}</option>)}
-        </select>
-        <select value={program} onChange={(e) => setProgram(e.target.value)} aria-label="Programme">
-          <option value="">All programmes</option>{STREAMS.map((p) => <option key={p}>{p}</option>)}
-        </select>
-        {years.length > 1 && (
-          <select value={year} onChange={(e) => setYear(e.target.value)} aria-label="Academic year">
-            <option value="">All years</option>{years.map((y) => <option key={y}>{y}</option>)}
-          </select>
-        )}
-        {filtered && <Button variant="ghost" size="sm" onClick={() => { setForm(''); setTermF(''); setProgram(''); setYear('') }}>Clear filters</Button>}
-      </Toolbar>
-
-      {loading ? <Loading variant="cards" /> : error ? (
-        <Empty text="Couldn't load the syllabus right now. Please try again shortly." />
-      ) : !sorted.length ? (
-        <Empty icon={FiBookOpen} text={items.length ? 'No courses match those filters.' : 'No syllabi have been published yet.'} />
-      ) : (
-        <div className="sv-grid syl-grid">
-          {sorted.map((s) => <CourseCard key={s._id} s={s} term={term} onOpen={onOpen} />)}
-        </div>
-      )}
+      {!real && <p className="syl-ph-note">Academics hasn't uploaded these yet. The entries below are placeholders.</p>}
+      <ul className="syl-res">
+        {list.map((r) => {
+          const Icon = r.placeholder ? KIND_ICON[kind] : fileIcon(r)
+          const body = (
+            <>
+              <span className="syl-res__icon" aria-hidden="true"><Icon /></span>
+              <span className="syl-res__text">
+                <strong>{r.title} {r.placeholder && <Pill>Placeholder</Pill>}</strong>
+                {r.description && <span>{r.description}</span>}
+                <small>
+                  {[r.form || 'All forms', r.dueDate && `Due ${fmtDate(r.dueDate)}`, !r.placeholder && r.createdAt && `Added ${fmtDate(r.createdAt)}`].filter(Boolean).join(' · ')}
+                </small>
+              </span>
+              {r.url && <FiExternalLink className="syl-res__go" aria-hidden="true" />}
+            </>
+          )
+          return (
+            <li key={r._id}>
+              {r.url
+                ? <a className="syl-res__item" href={r.url} target="_blank" rel="noreferrer">{body}</a>
+                : <div className={`syl-res__item${r.placeholder ? ' is-placeholder' : ''}`}>{body}</div>}
+            </li>
+          )
+        })}
+      </ul>
     </>
   )
 }
 
-/** The course dialog: weekly plan + lesson notes, with print and share. */
-function CourseModal({ course, term, onClose }) {
-  const [tab, setTab] = useState('plan')
-  const [noteCount, setNoteCount] = useState(null)
-  const [copied, setCopied] = useState(false)
-  const week = weekFor(course, term)
-  const { behind } = progressOf(course.topics, week)
+function SubjectModal({ subject, program, form, onClose }) {
+  const [data, setData] = useState(null)
+  const [error, setError] = useState(null)
+  const [tab, setTab] = useState('material')
 
-  const copyLink = async () => {
-    const url = `${window.location.origin}/syllabus?course=${course._id}`
-    try { await navigator.clipboard.writeText(url); setCopied(true); setTimeout(() => setCopied(false), 1800) } catch { window.prompt('Copy this link', url) }
-  }
+  useEffect(() => {
+    let live = true
+    const q = new URLSearchParams({ name: subject })
+    if (program) q.set('program', program)
+    if (form) q.set('form', form)
+    getJSON(`/api/syllabus/subject?${q}`).then((d) => live && setData(d)).catch((e) => live && setError(e.message))
+    return () => { live = false }
+  }, [subject, program, form])
 
-  const print = () => {
-    setTab('plan')
-    document.body.classList.add('syl-printing')
-    const done = () => { document.body.classList.remove('syl-printing'); window.removeEventListener('afterprint', done) }
-    window.addEventListener('afterprint', done)
-    setTimeout(() => window.print(), 50)
-  }
+  const forms = form ? [form] : ['SHS 1', 'SHS 2', 'SHS 3']
 
   return (
-    <Modal
-      title={course.subject}
-      subtitle={`${metaLine(course)} — ${course.teacherName || 'Teacher TBA'}`}
-      width={800}
-      onClose={onClose}
-      footer={(
-        <>
-          <Button variant="ghost" onClick={copyLink}>{copied ? <><FiCheck /> Link copied</> : <><FiLink /> Copy link</>}</Button>
-          <Button variant="ghost" onClick={print}><FiPrinter /> Print</Button>
-          <Button onClick={onClose}>Close</Button>
-        </>
-      )}
-    >
-      <div className="syl-modal" style={{ '--sv-hue': subjectHue(course.subject) }}>
-        <div className="syl-modal__print-head" aria-hidden="true">
-          <strong>{course.subject}</strong>
-          <span>{metaLine(course)} · {course.teacherName || 'Teacher TBA'}</span>
-        </div>
+    <Modal title={subject} subtitle={[program, form || 'All forms'].filter(Boolean).join(' · ')} width={760} onClose={onClose}>
+      <div className="syl-modal" style={{ '--sv-hue': subjectHue(subject) }}>
         <Tabs
           tabs={[
-            { id: 'plan', label: 'Weekly plan', icon: FiList },
-            { id: 'notes', label: 'Lesson notes', icon: FiFileText, ...(noteCount ? { count: noteCount } : {}) },
+            ...KINDS.map((k) => ({ id: k.id, label: k.label, icon: KIND_ICON[k.id], ...(data?.resources[k.id]?.length ? { count: data.resources[k.id].length } : {}) })),
+            { id: 'topics', label: 'Topics', icon: FiBookOpen },
+            { id: 'notes', label: 'Lesson notes', icon: FiFileText, ...(data?.notes?.length ? { count: data.notes.length } : {}) },
           ]}
           value={tab}
           onChange={setTab}
         />
-        {tab === 'plan' ? (
+        {error ? <Empty text={error} /> : !data ? <Loading count={3} /> : (
           <>
-            {behind && (
-              <div className="sv-note"><strong><FiAlertTriangle aria-hidden="true" /> Behind the weekly plan</strong>Some topics planned for earlier weeks haven't been marked as covered yet.</div>
+            {KINDS.some((k) => k.id === tab) && <ResourceList key={tab} items={data.resources[tab] || []} kind={tab} subject={subject} />}
+            {tab === 'topics' && (
+              <div className="syl-topic-forms">
+                {forms.map((f) => (
+                  <section key={f}>
+                    <h3>{f}</h3>
+                    {data.topics[f]?.length
+                      ? <ol className="syl-topic-list">{data.topics[f].map((t) => <li key={t._id}>{t.title}</li>)}</ol>
+                      : <p className="sv-empty">No topics added yet.</p>}
+                  </section>
+                ))}
+              </div>
             )}
-            <SyllabusView overview={course.overview} topics={course.topics} attachments={course.fileAttachments} currentWeek={week} />
+            {tab === 'notes' && <LessonNotes notes={data.notes} />}
           </>
-        ) : null}
-        {/* Kept mounted so the tab count loads with the dialog. */}
-        <div hidden={tab !== 'notes'}>
-          <LessonNotes syllabusId={course._id} onCount={setNoteCount} />
-        </div>
+        )}
       </div>
     </Modal>
   )
 }
 
+// ── Track Completion ─────────────────────────────────────────────────────────
+
+function TrackView({ profile }) {
+  const [gate, setGate] = useState(false)
+  if (profile?.token && profile.role === 'student') return <TrackStudent />
+  if (profile?.token && profile.role === 'teacher') return <TrackTeacher />
+  return (
+    <>
+      <div className="syl-track-guest">
+        <span className="syl-track-guest__icon" aria-hidden="true"><FiActivity /></span>
+        <strong>Sign in to track completion</strong>
+        <p>Students see how far their teachers have got through each of their subjects. Teachers tick off topics for each class they teach.</p>
+        <Button onClick={() => setGate(true)}><FiLogIn /> Sign in</Button>
+      </div>
+      {gate && <SignInGateModal action="track" onClose={() => setGate(false)} />}
+    </>
+  )
+}
+
+// ── Page ─────────────────────────────────────────────────────────────────────
+
 export default function Syllabus() {
   const { setSideMenu, setSearchConfig, setNotchText } = useOutletContext()
   const [params, setParams] = useSearchParams()
   const [profile] = useState(readProfile)
-  const isStudent = profile?.role === 'student' && !!profile?.token
-  const isTeacher = profile?.role === 'teacher' && !!profile?.token
+  const { curriculum, error } = useCurriculum()
+  const [counts, setCounts] = useState({})
+  const [form, setForm] = useState('')
 
-  const [term, setTerm] = useState(null)
-  const [items, setItems] = useState([])
-  const [state, setState] = useState({ loading: true, error: false })
-  const [mine, setMine] = useState(null)
-  const [mineState, setMineState] = useState({ loading: isStudent, error: false })
-  const [query, setQuery] = useState('')
-  const [open, setOpenState] = useState(null)
-  const [view, setViewState] = useState(() => {
-    if (!isStudent) return 'all'
-    try { return localStorage.getItem(VIEW_KEY) === 'all' ? 'all' : 'mine' } catch { return 'mine' }
-  })
-  const setView = (v) => { setViewState(v); try { localStorage.setItem(VIEW_KEY, v) } catch { /* private mode */ } }
+  const view = params.get('view') === 'track' ? 'track' : 'programs'
+  const subject = params.get('subject')
+  const program = params.get('program') || ''
 
-  // The open course lives in the URL (?course=id) so it can be shared.
-  const courseId = params.get('course')
-  const setOpen = useCallback((s) => {
-    setOpenState(s)
-    setParams((p) => { const next = new URLSearchParams(p); if (s) next.set('course', s._id); else next.delete('course'); return next }, { replace: true })
+  const update = useCallback((changes) => {
+    setParams((p) => {
+      const next = new URLSearchParams(p)
+      for (const [k, v] of Object.entries(changes)) { if (v) next.set(k, v); else next.delete(k) }
+      return next
+    }, { replace: true })
   }, [setParams])
 
-  useEffect(() => {
-    let cancelled = false
-    getJSON('/api/syllabus/term').then((t) => { if (!cancelled) setTerm(t) }).catch(() => {})
-    getJSON('/api/syllabus')
-      .then((data) => { if (!cancelled) { setItems(Array.isArray(data) ? data : []); setState({ loading: false, error: false }) } })
-      .catch(() => { if (!cancelled) setState({ loading: false, error: true }) })
-    if (isStudent) {
-      getJSON('/api/syllabus/mine')
-        .then((d) => { if (!cancelled) { setMine(d); setMineState({ loading: false, error: false }) } })
-        .catch(() => { if (!cancelled) setMineState({ loading: false, error: true }) })
-    }
-    return () => { cancelled = true }
-  }, [isStudent])
+  const setProgram = (p) => { update({ program: p }); try { localStorage.setItem(PROGRAM_KEY, p) } catch { /* private mode */ } }
 
-  // Open a shared link once the list is in (or fetch that one course).
+  // Start on the last programme viewed (or a student's own).
   useEffect(() => {
-    if (!courseId || open?._id === courseId || state.loading) return
-    const hit = items.find((s) => s._id === courseId)
-    if (hit) { setOpenState(hit); return }
-    let cancelled = false
-    getJSON(`/api/syllabus/${courseId}`).then((s) => { if (!cancelled) setOpenState(s) }).catch(() => { if (!cancelled) setOpen(null) })
-    return () => { cancelled = true }
-  }, [courseId, items, state.loading, open, setOpen])
+    if (program || !curriculum) return
+    let last = null
+    try { last = localStorage.getItem(PROGRAM_KEY) } catch { /* private mode */ }
+    const guess = last || profile?.program
+    if (guess && curriculum.programs.some((p) => p.name === guess)) update({ program: guess })
+  }, [curriculum]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    getJSON('/api/syllabus/overview').then((d) => setCounts(d.counts || {})).catch(() => {})
+  }, [])
 
   useEffect(() => {
     setNotchText('Syllabus')
     setSideMenu(SIDE_MENU)
-    setSearchConfig({ visible: true, placeholder: 'Search subjects, topics or teachers…', Icon: Icons.search, handler: (q) => setQuery(q || '') })
+    setSearchConfig({ visible: false })
   }, [setNotchText, setSideMenu, setSearchConfig])
 
-  // Searching always searches every course.
-  useEffect(() => { if (query.trim() && view === 'mine') setViewState('all') }, [query, view])
-
-  const defaults = useMemo(() => ({
-    form: mine?.form || '',
-    program: mine?.program || (STREAMS.includes(profile?.program) ? profile.program : ''),
-  }), [mine, profile])
+  const programName = useMemo(() => (curriculum?.programs.some((p) => p.name === program) ? program : ''), [curriculum, program])
 
   return (
     <div className="page-container syl-page">
       <h1 className="ak-sr-only">Syllabus</h1>
 
       <div className="syl-bar">
-        {isStudent && (
-          <Tabs
-            tabs={[{ id: 'mine', label: 'My syllabus', icon: FiCheckCircle }, { id: 'all', label: 'All courses', icon: FiBookOpen }]}
-            value={view}
-            onChange={setView}
-          />
-        )}
-        {view === 'mine' && mine?.form && <span className="syl-class">{[mine.form, mine.program].filter(Boolean).join(' · ')}</span>}
+        <Tabs
+          tabs={[{ id: 'programs', label: 'Programmes', icon: FiBookOpen }, { id: 'track', label: 'Track Completion', icon: FiActivity }]}
+          value={view}
+          onChange={(v) => update({ view: v === 'track' ? 'track' : '' })}
+        />
         <span className="syl-bar__spacer" />
-        <TermChip term={term} />
+        {view === 'programs' && programName && (
+          <Button variant="ghost" size="sm" onClick={() => update({ program: '' })}><FiArrowLeft /> All programmes</Button>
+        )}
+        {curriculum && <span className="syl-term"><FiCalendar aria-hidden="true" /> {curriculum.academicYear}</span>}
       </div>
 
-      {isTeacher && (
-        <div className="sv-note is-info syl-teacher-note">
-          <strong>Teaching a course?</strong>
-          Write and update your syllabi, and tick off topics as you cover them, in the <Link to="/teacher">Teacher Portal → Syllabus</Link>.
-        </div>
-      )}
-
-      {view === 'mine' && isStudent ? (
-        <MySyllabus mine={mine} term={term} {...mineState} onOpen={setOpen} onBrowse={() => setView('all')} />
+      {error ? <Empty text={error} /> : !curriculum ? <Loading variant="cards" count={5} /> : view === 'track' ? (
+        <TrackView profile={profile} />
       ) : (
-        // Remount when the student's defaults arrive so the filters pick them up.
-        <AllCourses key={`${defaults.form}|${defaults.program}`} items={items} term={term} {...state} query={query} onOpen={setOpen} defaults={defaults} />
+        <ProgramView
+          curriculum={curriculum}
+          program={programName}
+          setProgram={setProgram}
+          form={form}
+          setForm={setForm}
+          counts={counts}
+          onOpen={(s) => update({ subject: s })}
+        />
       )}
 
-      {open && <CourseModal key={open._id} course={open} term={term} onClose={() => setOpen(null)} />}
+      {subject && curriculum && view === 'programs' && (
+        <SubjectModal subject={subject} program={programName} form={form} onClose={() => update({ subject: '' })} />
+      )}
     </div>
   )
 }

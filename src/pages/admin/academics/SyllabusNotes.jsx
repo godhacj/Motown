@@ -1,10 +1,11 @@
 import React, { useCallback, useEffect, useState } from 'react'
-import { FiEye, FiEyeOff, FiX } from 'react-icons/fi'
+import { FiEye, FiEyeOff } from 'react-icons/fi'
 import { useAdminAuth } from '../../../contexts/AdminAuthContext'
 import { Button, Pill, Toolbar, SearchInput, DataTable, Modal, Field, Tabs, Loading } from '../../../components/admin/AdminKit'
 import { formatDate } from '../../../components/admin/adminUtils'
 import SafeHtml from '../../../components/syllabus/SafeHtml'
-import { TERMS, metaLine } from '../../../components/syllabus/syllabusMeta'
+import { TERMS } from '../../../components/syllabus/syllabusMeta'
+import '../../../styles/components/SyllabusShared.css'
 
 const STATES = [
   { id: 'all', label: 'All' },
@@ -21,9 +22,9 @@ const HIDE_REASONS = [
 /**
  * Academics → Lesson notes: notes teachers publish to the Syllabus page.
  * Academics can read them and take any off the page (teachers editing the
- * note won't undo that). `syllabus` narrows the list to one course.
+ * note won't undo that).
  */
-export default function SyllabusNotes({ notify, syllabus, onClearSyllabus, onHiddenCount }) {
+export default function SyllabusNotes({ notify }) {
   const { apiFetch } = useAdminAuth()
   const [state, setState] = useState('all')
   const [q, setQ] = useState('')
@@ -40,12 +41,11 @@ export default function SyllabusNotes({ notify, syllabus, onClearSyllabus, onHid
     const params = new URLSearchParams({ state })
     if (q.trim()) params.set('q', q.trim())
     if (term) params.set('term', term)
-    if (syllabus?._id) params.set('syllabusId', syllabus._id)
     apiFetch(`/api/admin/academics/notes?${params}`)
-      .then((d) => { setItems(d.items || []); setHidden(d.hidden || 0); onHiddenCount?.(d.hidden || 0) })
+      .then((d) => { setItems(d.items || []); setHidden(d.hidden || 0) })
       .catch((e) => notify('error', e.message))
       .finally(() => setLoading(false))
-  }, [apiFetch, notify, state, q, term, syllabus, onHiddenCount])
+  }, [apiFetch, notify, state, q, term])
 
   useEffect(() => { const t = setTimeout(load, q ? 300 : 0); return () => clearTimeout(t) }, [load, q])
 
@@ -100,12 +100,6 @@ export default function SyllabusNotes({ notify, syllabus, onClearSyllabus, onHid
         <select value={term} onChange={(e) => setTerm(e.target.value)} aria-label="Term">
           <option value="">All terms</option>{TERMS.map((t) => <option key={t}>{t}</option>)}
         </select>
-        {syllabus && (
-          <span className="acad-filter-chip">
-            Under {syllabus.subject} · {metaLine(syllabus)}
-            <button type="button" onClick={onClearSyllabus} aria-label="Show notes for every syllabus"><FiX /></button>
-          </span>
-        )}
       </Toolbar>
 
       {loading ? <Loading /> : (
@@ -113,7 +107,7 @@ export default function SyllabusNotes({ notify, syllabus, onClearSyllabus, onHid
           columns={columns}
           rows={items}
           onRowClick={openNote}
-          empty={syllabus ? 'No lesson notes match this syllabus' : state === 'hidden' ? 'No hidden notes' : 'Teachers haven’t shared any lesson notes to the Syllabus page yet'}
+          empty={state === 'hidden' ? 'No hidden notes' : 'Teachers haven’t shared any lesson notes to the Syllabus page yet'}
         />
       )}
 

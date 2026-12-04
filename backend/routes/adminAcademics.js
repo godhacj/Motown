@@ -23,14 +23,25 @@
  * GET    /notes?state=shown|hidden|all&q=&term=&syllabusId=  — list (syllabusId: notes under that syllabus)
  * GET    /notes/:id             — one note with its content
  * PATCH  /notes/:id             — { hidden, note } take a note off / put it back on the Syllabus page
+ *
+ * Syllabus by programme (utils/curriculum.js):
+ * GET    /curriculum/topics?subject=          — topic lists for each form
+ * PUT    /curriculum/topics                   — { subject, form, topics: [{ _id?, title }] }
+ * GET    /curriculum/resources?subject=&kind= — materials / outlines / general assignments
+ * POST   /curriculum/resources                — { subject, kind, form?, title, description?, url?, fileName?, dueDate? }
+ * PUT    /curriculum/resources/:id            — same fields
+ * DELETE /curriculum/resources/:id
+ * GET    /curriculum/completion?program=&form=&subject=&q= — every teacher × class × subject this year
+ * PATCH  /curriculum/completion/:id           — { teacherId } hand a class's record (and its ticks) to another teacher
  */
 
 const express    = require('express')
 const mongoose   = require('mongoose')
-const { Assessment, Attendance, AchiClass, Subject, Teacher, Syllabus, Approval, TermCalendar, AuditLog, LessonNote } = require('../schema')
+const { Assessment, Attendance, AchiClass, Subject, Teacher, Syllabus, Approval, TermCalendar, AuditLog, LessonNote, SubjectTopics, SubjectResource, TopicCompletion } = require('../schema')
+const C = require('../utils/curriculum')
 const {
   FORMS, TERMS, PROGRAMS, fail, cleanTopics, cleanAttachments, cleanDetails,
-  termContext, weekOf, weeksIn, progressOf, sendError, notesFilterFor,
+  termContext, weekOf, weeksIn, progressOf, sendError, notesFilterFor, academicYearOf,
 } = require('../utils/syllabus')
 const { requireAdminPortal } = require('../middleware/adminAuth')
 
@@ -539,6 +550,150 @@ router.patch('/notes/:id', guard, async (req, res) => {
     } catch (err) { console.error('audit log failed', err.message) }
     const n = await populateNote(LessonNote.findById(doc._id).select('-content')).lean()
     res.json(noteRow(n))
+  } catch (err) { sendError(res, err) }
+})
+
+// ── Syllabus by programme ─────────────────────────────────────────────────────
+
+const actorName = (req) => req.adminUser.displayName || req.adminUser.username
+
+router.get('/curriculum/topics', guard, async (req, res) => {
+  try {
+    const subject = String(req.query.subject || '')
+    if (!C.isSubject(subject)) throw fail(400, 'Unknown subject')
+    const docs = await SubjectTopics.find({ subject }).lean()
+    const forms = Object.fromEntries(C.FORMS.map((f) => [f, { topics: [], isDemo: false, updatedAt: null, updatedBy: null }]))
+    for (const d of docs) forms[d.form] = { topics: d.topics, isDemo: !!d.isDemo, updatedAt: d.updatedAt, updatedBy: d.updatedBy }
+    res.json({ subject, forms })
+  } catch (err) { sendError(res, err) }
+})
+
+router.put('/curriculum/topics', guard, async (req, res) => {
+  try {
+    const { subject, form } = req.body
+    if (!C.isSubject(subject)) throw fail(400, 'Unknown subject')
+    if (!C.FORMS.includes(form)) throw fail(400, 'Unknown form')
+    const topics = (Array.isArray(req.body.topics) ? req.body.topics : []).slice(0, 80)
+      .map((t) => ({
+        ...(t._id && mongoose.isValidObjectId(t._id) ? { _id: t._id } : {}),
+        title: String(t.title || '').trim().slice(0, 200),
+      }))
+      .filter((t) => t.title)
+    // Keeping _ids keeps teachers' ticks attached to topics that were only renamed or moved.
+    const doc = await SubjectTopics.findOneAndUpdate(
+      { subject, form },
+      { $set: { topics, isDemo: false, updatedBy: actorName(req) } },
+      { new: true, upsert: true, setDefaultsOnInsert: true },
+    ).lean()
+    res.json(doc)
+  } catch (err) { sendError(res, err) }
+})
+
+function cleanResource(b) {
+  if (!C.isSubject(b.subject)) throw fail(400, 'Unknown subject')
+  if (!['material', 'outline', 'assignment'].includes(b.kind)) throw fail(400, 'Unknown section')
+  const title = String(b.title || '').trim().slice(0, 160)
+  if (!title) throw fail(400, 'Enter a title')
+  const url = String(b.url || '').trim()
+  if (url && !/^https?:\/\//i.test(url)) throw fail(400, 'Links must start with http:// or https://')
+  const due = b.dueDate ? new Date(b.dueDate) : null
+  return {
+    subject: b.subject, kind: b.kind, title,
+    form: C.FORMS.includes(b.form) ? b.form : null,
+    description: String(b.description || '').trim().slice(0, 2000) || undefined,
+    url: url || undefined,
+    fileName: String(b.fileName || '').trim().slice(0, 160) || undefined,
+    dueDate: due && !Number.isNaN(due.getTime()) ? due : null,
+  }
+}
+
+router.get('/curriculum/resources', guard, async (req, res) => {
+  try {
+    const filter = {}
+    if (C.isSubject(req.query.subject)) filter.subject = req.query.subject
+    if (['material', 'outline', 'assignment'].includes(req.query.kind)) filter.kind = req.query.kind
+    res.json({ items: await SubjectResource.find(filter).sort({ createdAt: -1 }).limit(500).lean() })
+  } catch (err) { sendError(res, err) }
+})
+
+router.post('/curriculum/resources', guard, async (req, res) => {
+  try {
+    const doc = await SubjectResource.create({ ...cleanResource(req.body), createdBy: actorName(req) })
+    res.status(201).json(doc.toObject())
+  } catch (err) { sendError(res, err) }
+})
+
+router.put('/curriculum/resources/:id', guard, async (req, res) => {
+  try {
+    if (!mongoose.isValidObjectId(req.params.id)) throw fail(400, 'Invalid ID')
+    const doc = await SubjectResource.findByIdAndUpdate(req.params.id, { $set: cleanResource(req.body) }, { new: true }).lean()
+    if (!doc) throw fail(404, 'Not found')
+    res.json(doc)
+  } catch (err) { sendError(res, err) }
+})
+
+router.delete('/curriculum/resources/:id', guard, async (req, res) => {
+  try {
+    if (!mongoose.isValidObjectId(req.params.id)) throw fail(400, 'Invalid ID')
+    const doc = await SubjectResource.findByIdAndDelete(req.params.id).lean()
+    if (!doc) throw fail(404, 'Not found')
+    res.json({ ok: true })
+  } catch (err) { sendError(res, err) }
+})
+
+router.get('/curriculum/completion', guard, async (req, res) => {
+  try {
+    const year = /^\d{4}\/\d{2}$/.test(req.query.year || '') ? req.query.year : academicYearOf()
+    const filter = { academicYear: year }
+    if (C.programByName(req.query.program)) filter.program = req.query.program
+    if (C.FORMS.includes(req.query.form)) filter.form = req.query.form
+    if (C.isSubject(req.query.subject)) filter.subject = req.query.subject
+    if (req.query.q) filter.teacherName = new RegExp(escapeRegex(String(req.query.q)), 'i')
+
+    const records = await TopicCompletion.find(filter).populate('class', 'name department yearGroup').lean()
+    const pairs = [...new Set(records.map((r) => `${r.subject}|${r.form}`))].map((k) => { const [subject, form] = k.split('|'); return { subject, form } })
+    const topicDocs = pairs.length ? await SubjectTopics.find({ $or: pairs }).lean() : []
+    const topicIds = Object.fromEntries(topicDocs.map((d) => [`${d.subject}|${d.form}`, new Set(d.topics.map((t) => String(t._id)))]))
+
+    const rows = records.filter((r) => r.class).map((r) => {
+      const ids = topicIds[`${r.subject}|${r.form}`] || new Set()
+      const done = r.completed.filter((c) => ids.has(String(c.topic))).length
+      const last = r.completed.reduce((m, c) => (c.at && (!m || c.at > m) ? c.at : m), null)
+      return {
+        _id: r._id, teacher: r.teacher, teacherName: r.teacherName, subject: r.subject,
+        class: r.class, form: r.form, program: r.program,
+        done, total: ids.size, percent: ids.size ? Math.round((done / ids.size) * 100) : 0,
+        lastTicked: last, updatedAt: r.updatedAt,
+      }
+    }).sort((a, b) => (a.teacherName || '').localeCompare(b.teacherName || '') || a.class.name.localeCompare(b.class.name, undefined, { numeric: true }))
+
+    res.json({ academicYear: year, rows })
+  } catch (err) { sendError(res, err) }
+})
+
+router.patch('/curriculum/completion/:id', guard, async (req, res) => {
+  try {
+    if (!mongoose.isValidObjectId(req.params.id)) throw fail(400, 'Invalid ID')
+    if (!mongoose.isValidObjectId(req.body.teacherId)) throw fail(400, 'Choose a teacher')
+    const [doc, t] = await Promise.all([
+      TopicCompletion.findById(req.params.id),
+      Teacher.findById(req.body.teacherId).select('firstName lastName').lean(),
+    ])
+    if (!doc) throw fail(404, 'Record not found')
+    if (!t) throw fail(400, 'That teacher no longer exists')
+    const from = doc.teacherName
+    doc.teacher = t._id
+    doc.teacherName = `${t.firstName} ${t.lastName}`
+    await doc.save()
+    try {
+      const u = req.adminUser
+      await AuditLog.create({
+        actor: { id: u._id, name: actorName(req), portal: u.portal },
+        action: 'update', collection: 'topicCompletion', docId: String(doc._id),
+        label: `${doc.subject} · ${from} → ${doc.teacherName}`, fields: ['teacher'],
+      })
+    } catch (err) { console.error('audit log failed', err.message) }
+    res.json({ ok: true, teacherName: doc.teacherName })
   } catch (err) { sendError(res, err) }
 })
 

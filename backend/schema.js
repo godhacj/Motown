@@ -103,6 +103,18 @@ const studentSchema = new mongoose.Schema({
   // Stage 5 — Programme
   program: { type: String, enum: ['General Science','General Arts','Home Economics','Visual Arts','Agriculture'] },
 
+  // Syllabus → Track Completion: the class and electives the student picked.
+  // Their teachers' ticks for that class are read from TopicCompletion.
+  tracking: {
+    type: new mongoose.Schema({
+      program:   { type: String },
+      class:     { type: mongoose.Schema.Types.ObjectId, ref: 'AchiClass' },
+      electives: [{ type: String }],
+      savedAt:   { type: Date },
+    }, { _id: false }),
+    default: undefined,
+  },
+
   // Stage 6 — Campus
   campus: { type: String, enum: ['Boarding','Day'] },
 
@@ -1089,6 +1101,58 @@ lessonNoteSchema.index({ visibleOn: 1 })
 const LessonNote = mongoose.models.LessonNote || mongoose.model('LessonNote', lessonNoteSchema)
 
 // ─────────────────────────────────────────────────────────────────────────────
+// SYLLABUS BY PROGRAMME  (utils/curriculum.js holds the programmes/subjects)
+// ─────────────────────────────────────────────────────────────────────────────
+
+// The topics a subject covers in one form. Academics maintains these;
+// teachers tick them off per class in Track Completion.
+const subjectTopicsSchema = new mongoose.Schema({
+  subject:   { type: String, required: true },
+  form:      { type: String, required: true, enum: ['SHS 1','SHS 2','SHS 3'] },
+  topics:    [new mongoose.Schema({ title: { type: String, required: true, trim: true } })],
+  isDemo:    { type: Boolean, default: false },   // seeded placeholder list
+  updatedBy: { type: String },
+}, { timestamps: true })
+subjectTopicsSchema.index({ subject: 1, form: 1 }, { unique: true })
+const SubjectTopics = mongoose.models.SubjectTopics || mongoose.model('SubjectTopics', subjectTopicsSchema)
+
+// Files and notices Academics publishes for a subject:
+// material = subject materials, outline = draft & outline,
+// assignment = general (vacation) assignment for everyone taking the subject.
+const subjectResourceSchema = new mongoose.Schema({
+  subject:     { type: String, required: true },
+  kind:        { type: String, required: true, enum: ['material','outline','assignment'] },
+  form:        { type: String, enum: ['SHS 1','SHS 2','SHS 3'] },   // unset = every form
+  title:       { type: String, required: true, trim: true },
+  description: { type: String },
+  url:         { type: String },
+  fileName:    { type: String },
+  dueDate:     { type: Date },
+  createdBy:   { type: String },
+}, { timestamps: true })
+subjectResourceSchema.index({ subject: 1, kind: 1, createdAt: -1 })
+const SubjectResource = mongoose.models.SubjectResource || mongoose.model('SubjectResource', subjectResourceSchema)
+
+// One teacher's progress through a subject's topics with one class, for one
+// academic year. A teacher can hold several of these (same subject, different
+// classes), each with its own percentage.
+const topicCompletionSchema = new mongoose.Schema({
+  academicYear: { type: String, required: true },
+  class:        { type: mongoose.Schema.Types.ObjectId, ref: 'AchiClass', required: true },
+  form:         { type: String, required: true },
+  program:      { type: String },
+  subject:      { type: String, required: true },
+  teacher:      { type: mongoose.Schema.Types.ObjectId, ref: 'Teacher', required: true },
+  teacherName:  { type: String },
+  completed:    [new mongoose.Schema({ topic: { type: mongoose.Schema.Types.ObjectId, required: true }, at: { type: Date } }, { _id: false })],
+  total:        { type: Number, default: 0 },
+  percent:      { type: Number, default: 0 },
+}, { timestamps: true })
+topicCompletionSchema.index({ academicYear: 1, class: 1, subject: 1 }, { unique: true })
+topicCompletionSchema.index({ teacher: 1, academicYear: 1 })
+const TopicCompletion = mongoose.models.TopicCompletion || mongoose.model('TopicCompletion', topicCompletionSchema)
+
+// ─────────────────────────────────────────────────────────────────────────────
 // 30. ADMIN USER  (multi-portal admin family)
 // One model covers all ten sub-portals. Each login carries a portal label and
 // an optional scope object (house ref, data mode, chapel stream, etc.).
@@ -1314,6 +1378,7 @@ const models = {
   // Teacher Portal models
   Subject, AchiClass, Timetable,
   ClassAttendance, ClassAssessment, RosterDoc, LessonNote,
+  SubjectTopics, SubjectResource, TopicCompletion,
   // Admin Portal models
   AdminUser, AchiHouse, Approval, ClearanceItem,
   // Public content models

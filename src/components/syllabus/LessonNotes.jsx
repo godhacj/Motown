@@ -1,43 +1,21 @@
-import React, { useEffect, useState } from 'react'
+import React, { useState } from 'react'
+import '../../styles/components/SyllabusShared.css'
 import { FiFileText, FiChevronDown } from 'react-icons/fi'
-import API from '../../config/api'
 import SafeHtml from './SafeHtml'
 import { htmlToText } from './sanitize'
 
 /**
- * Teachers' lesson notes shared to a syllabus (Teacher Portal → Lesson Notes,
- * "Publish to: Syllabus"). Read-only; each note expands in place.
- * Pass `notes` to render a list you already have, or `syllabusId` to fetch.
+ * Teachers' lesson notes shared to the syllabus (Teacher Portal → Lesson
+ * Notes, "Publish to: Syllabus"). Read-only; each note expands in place.
  */
-export default function LessonNotes({ syllabusId, notes: given, onCount }) {
-  const [notes, setNotes] = useState(given || null)
-  const [failed, setFailed] = useState(false)
+export default function LessonNotes({ notes = [] }) {
   const [openId, setOpenId] = useState(null)
 
-  useEffect(() => {
-    if (given || !syllabusId) return
-    let cancelled = false
-    setNotes(null); setFailed(false)
-    fetch(`${API}/api/syllabus/${syllabusId}/notes`)
-      .then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
-      .then((d) => { if (!cancelled) { const list = Array.isArray(d) ? d : []; setNotes(list); onCount?.(list.length) } })
-      .catch(() => { if (!cancelled) { setNotes([]); setFailed(true) } })
-    return () => { cancelled = true }
-  }, [syllabusId, given]) // eslint-disable-line react-hooks/exhaustive-deps
-
-  if (notes === null) {
-    return (
-      <div className="sv-notes" aria-busy="true">
-        {[0, 1].map((i) => <div key={i} className="sv-note-item is-skeleton" />)}
-      </div>
-    )
-  }
-  if (failed) return <p className="sv-empty">Couldn't load lesson notes right now.</p>
   if (!notes.length) {
     return (
       <div className="sv-notes__empty">
         <FiFileText aria-hidden="true" />
-        <p>No lesson notes have been shared to this course yet.</p>
+        <p>No lesson notes have been shared to this subject yet.</p>
       </div>
     )
   }
