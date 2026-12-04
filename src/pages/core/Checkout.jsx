@@ -157,7 +157,7 @@ export default function Checkout() {
             <FiChevronLeft /> Back to Shop
           </button>
 
-          <h1 className="co-page-title">Checkout</h1>
+          <h1 className="ak-sr-only">Checkout</h1>
 
           <div className="co-layout">
 

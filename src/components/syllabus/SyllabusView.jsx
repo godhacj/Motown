@@ -25,6 +25,34 @@ export function ProgressBar({ topics, week = null, compact = false }) {
   )
 }
 
+/** Circular coverage indicator for course cards. */
+export function ProgressRing({ topics, week = null, size = 46 }) {
+  const { done, total, pct, behind } = progressOf(topics, week)
+  const r = (size - 6) / 2
+  const c = 2 * Math.PI * r
+  return (
+    <span
+      className={`sv-ring${behind ? ' is-behind' : ''}${total && done === total ? ' is-done' : ''}`}
+      style={{ width: size, height: size }}
+      role="img"
+      aria-label={`${done} of ${total} topics covered`}
+      title={`${done} of ${total} topics covered`}
+    >
+      <svg viewBox={`0 0 ${size} ${size}`} aria-hidden="true">
+        <circle className="sv-ring__track" cx={size / 2} cy={size / 2} r={r} />
+        <circle
+          className="sv-ring__fill"
+          cx={size / 2} cy={size / 2} r={r}
+          strokeDasharray={c}
+          strokeDashoffset={c - (c * pct) / 100}
+          transform={`rotate(-90 ${size / 2} ${size / 2})`}
+        />
+      </svg>
+      <b>{pct}<small>%</small></b>
+    </span>
+  )
+}
+
 /**
  * Read-only syllabus content. Pass onToggle(topic) to make the "covered"
  * ticks interactive (teacher progress tracking). currentWeek highlights the

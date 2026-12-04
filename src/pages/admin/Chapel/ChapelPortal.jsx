@@ -63,8 +63,7 @@ function Services({ chapelName, denomination, notify, onStats }) {
 
   return (
     <section className="ak-panel">
-      <div className="ak-head">
-        <h2>Services</h2>
+      <div className="ak-head" style={{ justifyContent: 'flex-end' }}>
         <Button onClick={() => setEditing({ ...EMPTY_SERVICE })}><FiPlus /> Add service</Button>
       </div>
       {loading ? <Loading /> : !services.length ? <Empty icon={FiBookOpen} text="No services recorded yet" /> : (
@@ -152,14 +151,12 @@ function Attendance({ chapelName, notify, onStats }) {
 
   return (
     <section className="ak-panel">
-      <div className="ak-head">
-        <h2>Attendance</h2>
+      <div className="ak-head" style={{ justifyContent: 'flex-end' }}>
         <input className="ak-input" type="date" value={date} onChange={(e) => setDate(e.target.value)} style={{ width: 'auto' }} aria-label="Service date" />
       </div>
-      <p className="ak-muted">Record absences and exemptions for the selected service day. Students who are not listed are treated as present.</p>
       <div className="ak-form-grid" style={{ alignItems: 'end' }}>
         <Field label="Student"><StudentPicker value={student} onChange={setStudent} /></Field>
-        <Field label="Mark">
+        <Field label="Mark" hint="Students not listed count as present">
           <select value={mark} onChange={(e) => setMark(e.target.value)}>
             <option value="absent">Absent</option><option value="exempt">Exempt</option><option value="present">Present</option>
           </select>
@@ -192,10 +189,7 @@ export default function ChapelPortal({ chapelName, denomination }) {
 
   return (
     <div className="page-container">
-      <div className="page-header">
-        <h1 className="ak-sr-only">{chapelName}</h1>
-        <p>Services, speakers and attendance.</p>
-      </div>
+      <h1 className="ak-sr-only">{chapelName}</h1>
       {streamMismatch ? (
         <Empty text={`This account manages the ${session.scope.stream} chapel only.`} action={<Link className="ak-btn" to={adminHome('chapel', session.scope)}>Go to {session.scope.stream} Chapel</Link>} />
       ) : (

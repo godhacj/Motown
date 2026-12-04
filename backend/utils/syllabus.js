@@ -129,7 +129,46 @@ function sendError(res, err) {
   res.status(500).json({ error: err.message })
 }
 
+
+// ── Lesson notes on the Syllabus page ─────────────────────────────────────────
+// A teacher's note shows under a syllabus when it's marked for the syllabus,
+// Academics hasn't hidden it, the term matches, it was written during that
+// academic year, and its subject matches (or, with no subject, it's by the
+// syllabus's teacher). A note tied to a class must be for that form, and for
+// that programme unless the syllabus is for "All".
+const escapeRx = (s) => String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+
+function yearRange(academicYear) {
+  const start = Number(String(academicYear || '').slice(0, 4))
+  if (!Number.isFinite(start) || start < 2000) return null
+  return { $gte: new Date(start, 8, 1), $lt: new Date(start + 1, 8, 1) }
+}
+
+async function notesFilterFor(syllabus, { Subject, AchiClass }) {
+  const subjects = await Subject.find({ name: new RegExp(`^${escapeRx(syllabus.subject.trim())}$`, 'i') }).select('_id').lean()
+  const subjectMatch = [{ subject: { $in: subjects.map((x) => x._id) } }]
+  if (syllabus.teacherId) subjectMatch.push({ subject: null, teacher: syllabus.teacherId })
+
+  const classFilter = { yearGroup: syllabus.form }
+  if (syllabus.program && syllabus.program !== 'All') classFilter.department = syllabus.program
+  const classes = await AchiClass.find(classFilter).select('_id').lean()
+
+  const filter = {
+    visibleOn: 'syllabus',
+    syllabusHidden: null,
+    term: syllabus.term,
+    $and: [
+      { $or: subjectMatch },
+      { $or: [{ class: null }, { class: { $in: classes.map((c) => c._id) } }] },
+    ],
+  }
+  const range = yearRange(syllabus.academicYear)
+  if (range) filter.createdAt = range
+  return filter
+}
+
 module.exports = {
+  notesFilterFor,
   FORMS, TERMS, PROGRAMS, fail, strList,
   cleanTopics, cleanAttachments, cleanDetails,
   academicYearOf, estimatedTerm, weekOf, weeksIn, termContext, progressOf, sendError,

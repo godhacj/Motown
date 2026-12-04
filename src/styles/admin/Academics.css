@@ -81,3 +81,17 @@
 .td-term h3 { margin: 0; font-size: 0.95rem; color: var(--color-text-primary); }
 
 @media (prefers-reduced-motion: reduce) { .cov-table-wrap { transition: none; } }
+
+/* ── Lesson notes: "Under <syllabus>" filter chip ── */
+.acad-filter-chip {
+  display: inline-flex; align-items: center; gap: 0.4rem; max-width: 100%;
+  padding: 0.3rem 0.35rem 0.3rem 0.7rem; border-radius: 999px;
+  background: color-mix(in srgb, var(--color-accent) 10%, var(--background-surface));
+  border: 1px solid color-mix(in srgb, var(--color-accent) 30%, transparent);
+  color: var(--color-text-primary); font-size: 0.78rem; font-weight: 600;
+}
+.acad-filter-chip button {
+  display: grid; place-items: center; width: 22px; height: 22px; border: 0; border-radius: 50%;
+  background: transparent; color: var(--color-text-secondary); cursor: pointer;
+}
+.acad-filter-chip button:hover { background: var(--background-hover); }

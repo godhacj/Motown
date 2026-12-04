@@ -56,11 +56,7 @@ export default function BadgeTab({ notify }) {
 
   return (
     <section className="ak-panel">
-      <h2>Badge keys</h2>
-      <p className="ak-muted">
-        The shield on the home page has 8 keys, left to right. Each key opens a popup with the image, title and description set here.
-        {missing > 0 && ` ${missing} key${missing > 1 ? 's are' : ' is'} still using the built-in placeholder content.`}
-      </p>
+      {missing > 0 && <p className="ak-muted">{missing} key{missing > 1 ? 's are' : ' is'} still using the built-in placeholder content.</p>}
 
       {loading ? <Loading variant="cards" /> : (
         <div className="ak-card-grid">

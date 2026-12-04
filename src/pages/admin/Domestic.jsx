@@ -183,10 +183,7 @@ export default function Domestic() {
   if (!session) return null
   return (
     <div className="page-container">
-      <div className="page-header">
-        <h1 className="ak-sr-only">Domestic / DC</h1>
-        <p>Disciplinary cases and the clearance items they raise.</p>
-      </div>
+      <h1 className="ak-sr-only">Domestic / DC</h1>
       <Notice notice={notice} onClose={clearNotice} />
       <TabPanel key={tab} direction={direction}>
         {tab === 'cases' ? <Cases notify={notify} /> : <Clearance notify={notify} />}

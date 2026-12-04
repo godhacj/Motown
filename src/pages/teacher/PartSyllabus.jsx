@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react'
-import { FiPlus, FiEdit2, FiSend, FiRotateCcw, FiTrash2, FiCheckSquare, FiBookOpen, FiAlertTriangle } from 'react-icons/fi'
+import { FiPlus, FiEdit2, FiSend, FiRotateCcw, FiTrash2, FiCheckSquare, FiBookOpen, FiAlertTriangle, FiCalendar } from 'react-icons/fi'
 import API from '../../config/api'
 import { Button, Pill, Modal, ConfirmDialog, Notice, Empty, Loading, Tabs } from '../../components/admin/AdminKit'
 import { useNotice, formatDate } from '../../components/admin/adminUtils'
@@ -7,6 +7,7 @@ import SyllabusView, { ProgressBar } from '../../components/syllabus/SyllabusVie
 import SyllabusEditor from '../../components/syllabus/SyllabusEditor'
 import { blankSyllabus, toEditable, toPayload } from '../../components/syllabus/syllabusForm'
 import { FORMS, PROGRAMS, STATUS_META, progressOf, focusTopic, weekFor, isCurrent, termLabel, metaLine } from '../../components/syllabus/syllabusMeta'
+import '../../styles/advanced/Syllabus.css'
 
 async function call(path, { method = 'GET', body } = {}) {
   const res = await fetch(`${API}/api/portal/syllabus${path}`, {
@@ -125,13 +126,9 @@ export default function PartSyllabus({ profile }) {
 
   return (
     <div className="ak-panel" style={{ boxShadow: 'none' }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap' }}>
-        <div>
-          <h2 style={{ margin: 0 }}>My syllabi</h2>
-          <p className="ak-muted" style={{ margin: '0.2rem 0 0' }}>
-            {term ? `${termLabel(term)}. ` : ''}Drafts go to Academics for review; published syllabi stay visible to students while you prepare changes.
-          </p>
-        </div>
+      <div className="syl-bar">
+        {term && <span className="syl-term"><FiCalendar aria-hidden="true" /> {termLabel(term)}</span>}
+        <span className="syl-bar__spacer" />
         <Button onClick={openNew}><FiPlus /> New syllabus</Button>
       </div>
       <Notice notice={notice} onClose={clearNotice} />

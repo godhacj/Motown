@@ -18,14 +18,19 @@
  * GET    /syllabus/calendar     — term dates for ?year=
  * PUT    /syllabus/calendar     — { academicYear, terms: [{ term, startDate, endDate }] }
  * GET    /syllabus/coverage     — subject × form grid for ?year=&term=&program=
+ *
+ * Lesson notes teachers share to the Syllabus page:
+ * GET    /notes?state=shown|hidden|all&q=&term=&syllabusId=  — list (syllabusId: notes under that syllabus)
+ * GET    /notes/:id             — one note with its content
+ * PATCH  /notes/:id             — { hidden, note } take a note off / put it back on the Syllabus page
  */
 
 const express    = require('express')
 const mongoose   = require('mongoose')
-const { Assessment, Attendance, AchiClass, Subject, Teacher, Syllabus, Approval, TermCalendar, AuditLog } = require('../schema')
+const { Assessment, Attendance, AchiClass, Subject, Teacher, Syllabus, Approval, TermCalendar, AuditLog, LessonNote } = require('../schema')
 const {
   FORMS, TERMS, PROGRAMS, fail, cleanTopics, cleanAttachments, cleanDetails,
-  termContext, weekOf, weeksIn, progressOf, sendError,
+  termContext, weekOf, weeksIn, progressOf, sendError, notesFilterFor,
 } = require('../utils/syllabus')
 const { requireAdminPortal } = require('../middleware/adminAuth')
 
@@ -452,6 +457,88 @@ router.put('/syllabus/:id', guard, validSyllabusId, async (req, res) => {
     await doc.save()
     if (fields.length) await audit(req, 'update', doc, fields)
     res.json(doc.toObject())
+  } catch (err) { sendError(res, err) }
+})
+
+// ── Lesson notes on the Syllabus page ─────────────────────────────────────────
+
+const noteRow = (n) => ({
+  _id: n._id,
+  title: n.title,
+  term: n.term,
+  subject: n.subject?.name || null,
+  className: n.class?.name || null,
+  form: n.class?.yearGroup || null,
+  teacherName: n.teacher ? `${n.teacher.firstName} ${n.teacher.lastName}` : null,
+  hidden: n.syllabusHidden || null,
+  createdAt: n.createdAt,
+  updatedAt: n.updatedAt,
+})
+
+const populateNote = (q) => q
+  .populate('teacher', 'firstName lastName')
+  .populate('subject', 'name')
+  .populate('class', 'name yearGroup')
+
+router.get('/notes', guard, async (req, res) => {
+  try {
+    let filter = { visibleOn: 'syllabus' }
+    if (req.query.syllabusId) {
+      if (!mongoose.isValidObjectId(req.query.syllabusId)) throw fail(400, 'Invalid syllabus ID')
+      const s = await Syllabus.findById(req.query.syllabusId).select('subject form term academicYear program teacherId').lean()
+      if (!s) throw fail(404, 'Syllabus not found')
+      filter = await notesFilterFor(s, { Subject, AchiClass })
+      delete filter.syllabusHidden
+    }
+    const state = req.query.state || 'all'
+    if (state === 'shown') filter.syllabusHidden = null
+    else if (state === 'hidden') filter.syllabusHidden = { $ne: null }
+    if (TERMS.includes(req.query.term)) filter.term = req.query.term
+    if (req.query.q) {
+      const rx = new RegExp(escapeRegex(String(req.query.q)), 'i')
+      const [teachers, subjects] = await Promise.all([
+        Teacher.find({ $or: [{ firstName: rx }, { lastName: rx }] }).select('_id').lean(),
+        Subject.find({ name: rx }).select('_id').lean(),
+      ])
+      const qOr = { $or: [{ title: rx }, { teacher: { $in: teachers.map((t) => t._id) } }, { subject: { $in: subjects.map((x) => x._id) } }] }
+      filter.$and = [...(filter.$and || []), qOr]
+    }
+    const [docs, hiddenCount] = await Promise.all([
+      populateNote(LessonNote.find(filter).select('-content').sort({ updatedAt: -1 }).limit(300)).lean(),
+      LessonNote.countDocuments({ visibleOn: 'syllabus', syllabusHidden: { $ne: null } }),
+    ])
+    res.json({ items: docs.map(noteRow), hidden: hiddenCount })
+  } catch (err) { sendError(res, err) }
+})
+
+router.get('/notes/:id', guard, async (req, res) => {
+  try {
+    if (!mongoose.isValidObjectId(req.params.id)) throw fail(400, 'Invalid note ID')
+    const n = await populateNote(LessonNote.findById(req.params.id)).lean()
+    if (!n) throw fail(404, 'Note not found')
+    res.json({ ...noteRow(n), content: n.content || '', visibleOn: n.visibleOn || [] })
+  } catch (err) { sendError(res, err) }
+})
+
+router.patch('/notes/:id', guard, async (req, res) => {
+  try {
+    if (!mongoose.isValidObjectId(req.params.id)) throw fail(400, 'Invalid note ID')
+    const doc = await LessonNote.findById(req.params.id)
+    if (!doc) throw fail(404, 'Note not found')
+    const u = req.adminUser
+    doc.syllabusHidden = req.body.hidden
+      ? { by: u.displayName || u.username, note: String(req.body.note || '').trim().slice(0, 300) || undefined, at: new Date() }
+      : undefined
+    await doc.save()
+    try {
+      await AuditLog.create({
+        actor: { id: u._id, name: u.displayName || u.username, portal: u.portal },
+        action: 'update', collection: 'lessonNote', docId: String(doc._id),
+        label: `${doc.title} · ${req.body.hidden ? 'hidden from' : 'shown on'} Syllabus`, fields: ['syllabusHidden'],
+      })
+    } catch (err) { console.error('audit log failed', err.message) }
+    const n = await populateNote(LessonNote.findById(doc._id).select('-content')).lean()
+    res.json(noteRow(n))
   } catch (err) { sendError(res, err) }
 })
 

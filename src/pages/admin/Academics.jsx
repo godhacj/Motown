@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react'
-import { FiBarChart2, FiBookOpen, FiGrid, FiCalendar } from 'react-icons/fi'
+import { FiBarChart2, FiBookOpen, FiGrid, FiCalendar, FiFileText } from 'react-icons/fi'
 import { useAdminPortal } from '../../hooks/useAdminPortal'
 import usePortalTabs from '../../hooks/usePortalTabs'
 import { useAdminAuth } from '../../contexts/AdminAuthContext'
@@ -8,6 +8,7 @@ import { useNotice } from '../../components/admin/adminUtils'
 import SyllabusManager from './academics/SyllabusManager'
 import SyllabusCoverage from './academics/SyllabusCoverage'
 import TermDates from './academics/TermDates'
+import SyllabusNotes from './academics/SyllabusNotes'
 import '../../styles/admin/Academics.css'
 import '../../styles/PageContent.css'
 import SectionNav from '../../components/admin/SectionNav'
@@ -72,22 +73,24 @@ export default function Academics() {
     { id: 'overview', label: 'Overview', icon: FiBarChart2 },
     { id: 'syllabus', label: 'Syllabi', icon: FiBookOpen, badge: pending || 0 },
     { id: 'coverage', label: 'Coverage', icon: FiGrid },
+    { id: 'notes', label: 'Lesson notes', icon: FiFileText },
     { id: 'terms', label: 'Term dates', icon: FiCalendar },
   ])
   const jump = (next) => { setIntent(next); setTab('syllabus') }
+  // Syllabi → "Lesson notes" narrows the notes list to that syllabus.
+  const [notesFor, setNotesFor] = useState(null)
+  const showNotes = useCallback((s) => { setNotesFor(s); setTab('notes') }, [setTab])
+  const clearNotesFor = useCallback(() => setNotesFor(null), [])
 
   if (!session) return null
 
   return (
     <div className="page-container">
-      <div className="page-header">
-        <h1 className="ak-sr-only">Academics</h1>
-        <p>Classes and assessments; syllabi, their coverage across every programme, and the term calendar.</p>
-      </div>
+      <h1 className="ak-sr-only">Academics</h1>
       <Notice notice={notice} onClose={clearNotice} />
       <TabPanel key={tab} direction={direction}>
         {tab === 'overview' && <Overview notify={notify} />}
-        {tab === 'syllabus' && <SyllabusManager notify={notify} onPending={onPending} intent={intent} onIntentDone={clearIntent} />}
+        {tab === 'syllabus' && <SyllabusManager notify={notify} onPending={onPending} intent={intent} onIntentDone={clearIntent} onShowNotes={showNotes} />}
         {tab === 'coverage' && (
           <SyllabusCoverage
             notify={notify}
@@ -96,6 +99,7 @@ export default function Academics() {
             onGoTermDates={() => setTab('terms')}
           />
         )}
+        {tab === 'notes' && <SyllabusNotes notify={notify} syllabus={notesFor} onClearSyllabus={clearNotesFor} />}
         {tab === 'terms' && <TermDates notify={notify} />}
       </TabPanel>
       <SectionNav {...sectionNav} />

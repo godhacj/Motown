@@ -71,16 +71,11 @@ export default function PartDepartment({ profile }) {
 
   return (
     <div className="ak-panel" style={{ boxShadow: 'none' }}>
-      <div>
-        <h2 style={{ margin: 0 }}>{profile?.department || 'Department'}</h2>
-        <p className="ak-muted">
-          {isHod
-            ? 'Appoint or stand down HOD assistants. Assistants can also use the Timetable Builder. Only Management can appoint a Head of Department.'
-            : 'Teachers in your department. Only the Head of Department can change roles.'}
-        </p>
-      </div>
       <Notice notice={notice} onClose={clearNotice} />
-      <Toolbar><SearchInput value={q} onChange={setQ} placeholder="Search teachers…" /></Toolbar>
+      <Toolbar>
+        <SearchInput value={q} onChange={setQ} placeholder="Search teachers…" />
+        {profile?.department && <Pill>{profile.department}</Pill>}
+      </Toolbar>
       {loading ? <Loading /> : !teachers.length ? <Empty icon={FiUsers} text="No teachers found in your department" /> : (
         <DataTable columns={columns} rows={visible} empty="No teachers match" />
       )}

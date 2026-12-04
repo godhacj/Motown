@@ -1071,6 +1071,16 @@ const lessonNoteSchema = new mongoose.Schema({
   title:     { type: String, required: true, trim: true },
   content:   { type: String, default: '' },  // TipTap JSON string
   visibleOn: [{ type: String, enum: ['syllabus','library'] }],
+  // Academics can take a note off the public Syllabus page. Teachers editing
+  // the note don't clear this.
+  syllabusHidden: {
+    type: new mongoose.Schema({
+      by:   { type: String },
+      note: { type: String },
+      at:   { type: Date },
+    }, { _id: false }),
+    default: undefined,
+  },
 }, { timestamps: true })
 
 lessonNoteSchema.index({ teacher: 1, term: 1, createdAt: -1 })

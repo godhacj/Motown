@@ -66,3 +66,10 @@ export function termLabel(term) {
 }
 
 export const metaLine = (s) => [s.form, s.term, s.academicYear, s.program && s.program !== 'All' ? s.program : null].filter(Boolean).join(' · ')
+
+/** A stable hue (0–359) per subject name, so each course keeps its colour. */
+export function subjectHue(name = '') {
+  let h = 0
+  for (const ch of String(name).toLowerCase()) h = (h * 31 + ch.charCodeAt(0)) % 360
+  return h
+}

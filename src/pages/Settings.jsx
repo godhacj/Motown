@@ -329,12 +329,8 @@ export default function Settings() {
     <div className="settings-main">
       <div className="settings-page">
 
-        {/* ── Page header ── */}
+        <h1 className="ak-sr-only">Settings</h1>
         <div className="sett-header">
-          <div className="sett-header__text">
-            <h1 className="sett-header__title">Settings</h1>
-            <p className="sett-header__sub">Manage your preferences — changes save automatically</p>
-          </div>
           <SavedBadge show={savedFlash} />
         </div>
 

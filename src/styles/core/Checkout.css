@@ -43,24 +43,13 @@
   color: var(--color-text-muted);
   cursor: pointer;
   padding: 0;
-  margin-bottom: 16px;
+  margin-bottom: 24px;
   font-family: var(--font-name);
   transition: color 0.15s ease;
 }
 
 .co-back-btn:hover {
   color: var(--color-text-primary);
-}
-
-/* ─────────────────────────────────────────────
-   PAGE TITLE
-───────────────────────────────────────────── */
-.co-page-title {
-  margin: 0 0 28px;
-  font-size: 1.7rem;
-  font-weight: 800;
-  color: var(--color-text-primary);
-  letter-spacing: -0.02em;
 }
 
 /* ─────────────────────────────────────────────
@@ -575,10 +564,5 @@
 
   .co-grid-2 {
     grid-template-columns: 1fr;
-  }
-
-  .co-page-title {
-    font-size: 1.3rem;
-    margin-bottom: 20px;
   }
 }

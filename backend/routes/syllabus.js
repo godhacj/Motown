@@ -6,15 +6,16 @@
  * GET /mine             — signed-in student: their form + programme's syllabi
  *                         for the current term (or the newest published term)
  * GET /:id              — one published syllabus
+ * GET /:id/notes        — teachers' lesson notes shared to this syllabus
  *
  * Drafts and review notes never leave this router.
  */
 
 const express  = require('express')
 const mongoose = require('mongoose')
-const { Syllabus, Student, TermCalendar } = require('../schema')
+const { Syllabus, Student, TermCalendar, LessonNote, Subject, AchiClass } = require('../schema')
 const { requireUser } = require('../middleware/auth')
-const { termContext } = require('../utils/syllabus')
+const { termContext, notesFilterFor } = require('../utils/syllabus')
 
 const router = express.Router()
 const PUBLIC_FIELDS = '-draft -lastReview'
@@ -68,6 +69,29 @@ router.get('/:id', async (req, res) => {
     const syllabus = await Syllabus.findOne({ _id: req.params.id, ...published }).select(PUBLIC_FIELDS).lean()
     if (!syllabus) return res.status(404).json({ error: 'Not found' })
     res.json(syllabus)
+  } catch (err) { res.status(500).json({ error: err.message }) }
+})
+
+router.get('/:id/notes', async (req, res) => {
+  try {
+    if (!mongoose.isValidObjectId(req.params.id)) return res.status(400).json({ error: 'Invalid ID' })
+    const syllabus = await Syllabus.findOne({ _id: req.params.id, ...published }).select('subject form term academicYear program teacherId').lean()
+    if (!syllabus) return res.status(404).json({ error: 'Not found' })
+    const notes = await LessonNote.find(await notesFilterFor(syllabus, { Subject, AchiClass }))
+      .select('title content term class teacher createdAt updatedAt')
+      .populate('teacher', 'firstName lastName')
+      .populate('class', 'name')
+      .sort({ updatedAt: -1 })
+      .limit(40)
+      .lean()
+    res.json(notes.map((n) => ({
+      _id: n._id,
+      title: n.title,
+      content: n.content || '',
+      className: n.class?.name || null,
+      teacherName: n.teacher ? `${n.teacher.firstName} ${n.teacher.lastName}` : null,
+      updatedAt: n.updatedAt,
+    })))
   } catch (err) { res.status(500).json({ error: err.message }) }
 })
 

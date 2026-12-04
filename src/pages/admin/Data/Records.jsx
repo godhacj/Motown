@@ -38,8 +38,6 @@ function ChangeLog({ notify }) {
 
   return (
     <section className="ak-panel">
-      <h2>Change log</h2>
-      <p className="ak-muted">Every edit, deletion and file change made through this portal. Deleted records keep a full copy here.</p>
       {loading ? <Loading /> : <DataTable columns={columns} rows={items} onRowClick={(a) => a.before && setOpen(a)} empty="No changes recorded yet" />}
       {open && (
         <Modal title={`${open.action} · ${open.label || open.docId}`} subtitle={`${open.collection} · ${open.actor?.name} · ${when(open.createdAt)}`} width={720} onClose={() => setOpen(null)}
@@ -116,10 +114,7 @@ export default function Records() {
 
   return (
     <div className="page-container">
-      <div className="page-header">
-        <h1 className="ak-sr-only">Records</h1>
-        <p>Read and edit school records, manage uploaded files, and review every change.</p>
-      </div>
+      <h1 className="ak-sr-only">Records</h1>
       <Notice notice={notice} onClose={clearNotice} />
       <TabPanel key={tab} direction={direction}>
         {tab === 'database' && <DatabaseTab notify={notify} />}

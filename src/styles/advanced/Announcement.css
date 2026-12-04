@@ -17,45 +17,16 @@
 }
 
 /* ═══════════════════════════════════════════
-   HERO BANNER
+   ACTION ROW (no title: the notch names the page)
 ═══════════════════════════════════════════ */
 .ann-hero {
   display: flex;
   align-items: center;
+  justify-content: flex-end;
   gap: 1rem;
-  padding: 1.5rem 1.25rem 1rem;
+  padding: 1.25rem 1.25rem 0.25rem;
   max-width: 860px;
   margin: 0 auto;
-  flex-wrap: wrap;
-}
-
-.ann-hero__text { flex: 1; min-width: 0; }
-
-.ann-hero__icon {
-  width: 56px;
-  height: 56px;
-  border-radius: 50%;
-  background: var(--color-accent);
-  color: var(--color-accent-fg);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-}
-
-.ann-hero__title {
-  font-family: var(--font-name);
-  font-size: 1.5rem;
-  font-weight: 700;
-  color: var(--color-text-primary);
-  margin: 0 0 0.2rem;
-  line-height: 1.2;
-}
-
-.ann-hero__sub {
-  font-size: 0.875rem;
-  color: var(--color-text-secondary);
-  margin: 0;
 }
 
 /* ═══════════════════════════════════════════
@@ -538,8 +509,7 @@
    RESPONSIVE
 ═══════════════════════════════════════════ */
 @media (max-width: 600px) {
-  .ann-hero { padding: 1rem; }
-  .ann-hero__title { font-size: 1.25rem; }
+  .ann-hero { padding: 1rem 1rem 0.25rem; }
   .ann-body { padding: 0 0.875rem; }
   .ann-filters { padding: 0.5rem 0.875rem 0.75rem; }
   .ann-card__top { flex-direction: column; gap: 0.5rem; }

@@ -35,10 +35,7 @@ const LibraryUsers = () => {
 
   return (
     <div className="page-container">
-      <div className="page-header">
-        <h1>Library Users</h1>
-        <p>Manage and monitor library member activity</p>
-      </div>
+      <h1 className="ak-sr-only">Library Users</h1>
 
       <div className="stats-section">
         <div className="stat-box">

@@ -1,35 +1,125 @@
 /* Public / student Syllabus page. Shared card + week styles live in
-   styles/components/SyllabusView.css. */
+   styles/components/SyllabusView.css. The page name is in the notch, so
+   there's no page header here. */
 .syl-page { display: grid; gap: 1rem; align-content: start; }
-.syl-page > .ak-tabs { justify-self: start; }
+
+/* ── Top bar: view tabs, class, term chip ── */
+.syl-bar { display: flex; align-items: center; flex-wrap: wrap; gap: 0.5rem 0.75rem; min-height: 2.25rem; }
+.syl-bar > .ak-tabs { flex: 0 0 auto; }
+.syl-bar__spacer { flex: 1 1 auto; }
+.syl-class { font-size: 0.82rem; font-weight: 600; color: var(--color-text-secondary); }
+.syl-term {
+  display: inline-flex; align-items: center; gap: 0.4rem;
+  padding: 0.35rem 0.75rem; border-radius: 999px;
+  border: 1px solid var(--border-color); background: var(--background-surface);
+  color: var(--color-text-secondary); font-size: 0.78rem; font-weight: 600; white-space: nowrap;
+}
+.syl-term svg { color: var(--color-accent); }
 
 .syl-section { display: grid; gap: 0.6rem; min-width: 0; }
 .syl-section h2 { margin: 0; font: 700 1rem/1.3 var(--font-name); color: var(--color-text-primary); }
 
-/* "Week N at a glance": one chip per subject, scrolls sideways on phones. */
+/* ── Course cards ── */
+.syl-grid { grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 0.9rem; }
+.syl-card {
+  --sv-c: hsl(var(--sv-hue, 210) 62% 48%);
+  position: relative; overflow: hidden;
+  gap: 0.7rem; padding: 1rem 1rem 0.85rem;
+  transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease;
+}
+.syl-card::before {
+  content: ''; position: absolute; inset: 0 0 auto; height: 4px;
+  background: linear-gradient(90deg, var(--sv-c), color-mix(in srgb, var(--sv-c) 35%, transparent));
+}
+.syl-card:hover { transform: translateY(-2px); border-color: color-mix(in srgb, var(--sv-c) 40%, var(--border-color)); box-shadow: 0 10px 28px -12px color-mix(in srgb, var(--sv-c) 45%, transparent); }
+.syl-card:has(.syl-card__hit:focus-visible) { outline: 2px solid var(--sv-c); outline-offset: 2px; }
+.syl-card.is-behind::before { background: var(--color-warning); }
+
+/* Whole card is one button; it sits under the content. */
+.syl-card__hit { position: absolute; inset: 0; z-index: 1; border: 0; background: transparent; cursor: pointer; border-radius: inherit; }
+.syl-card__hit:focus-visible { outline: none; }
+.syl-card > :not(.syl-card__hit) { position: relative; z-index: 0; pointer-events: none; }
+
+.syl-card__top { display: flex; align-items: center; gap: 0.75rem; min-width: 0; }
+.syl-card__mono {
+  flex: 0 0 auto; width: 42px; height: 42px; border-radius: 12px;
+  display: grid; place-items: center;
+  background: color-mix(in srgb, var(--sv-c) 14%, var(--background-surface));
+  color: var(--sv-c); font: 800 0.95rem/1 var(--font-name); text-transform: uppercase; letter-spacing: 0.02em;
+}
+.syl-card__title { flex: 1; min-width: 0; display: grid; gap: 0.15rem; }
+.syl-card__title h3 { margin: 0; font: 700 1rem/1.25 var(--font-name); color: var(--color-text-primary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.syl-card__title span { display: inline-flex; align-items: center; gap: 0.3rem; color: var(--color-text-muted); font-size: 0.78rem; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+
+.syl-card__tags { display: flex; flex-wrap: wrap; gap: 0.3rem; }
+.syl-card__tags span {
+  padding: 0.15rem 0.5rem; border-radius: 999px; background: var(--background-hover);
+  color: var(--color-text-secondary); font-size: 0.7rem; font-weight: 600;
+}
+
+.syl-card__focus {
+  display: grid; gap: 0.1rem; padding: 0.55rem 0.7rem; border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--sv-c) 8%, var(--background-surface));
+  border-left: 3px solid var(--sv-c);
+  font-size: 0.84rem; font-weight: 600; color: var(--color-text-primary);
+}
+.syl-card__focus.is-up-next { border-left-color: var(--color-text-muted); background: var(--background-hover); }
+.syl-card__focus.is-done { border-left-color: var(--color-success); }
+.syl-card__focus small { font-size: 0.67rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--color-text-muted); }
+
+.syl-card__foot { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; margin-top: auto; }
+.syl-card__foot .ak-pill svg { vertical-align: -2px; margin-right: 0.2rem; }
+.syl-card__count { font-size: 0.75rem; color: var(--color-text-muted); }
+.syl-card__go { display: inline-flex; align-items: center; gap: 0.3rem; font-size: 0.8rem; font-weight: 700; color: var(--sv-c); transition: gap 0.18s ease; }
+.syl-card:hover .syl-card__go { gap: 0.5rem; }
+
+/* ── "Week N at a glance": one chip per subject, scrolls sideways on phones ── */
 .syl-focus {
   list-style: none; margin: 0; padding: 0 0 0.25rem;
   display: grid; grid-auto-flow: column; grid-auto-columns: minmax(200px, 240px);
   gap: 0.6rem; overflow-x: auto; scroll-snap-type: x proximity;
   overscroll-behavior-x: contain;
 }
-.syl-focus li { scroll-snap-align: start; min-width: 0; }
+.syl-focus li { --sv-c: hsl(var(--sv-hue, 210) 62% 48%); scroll-snap-align: start; min-width: 0; }
 .syl-focus__item {
   width: 100%; height: 100%; display: grid; gap: 0.2rem; align-content: start; text-align: left;
-  padding: 0.75rem 0.85rem; border: 1px solid var(--border-color); border-top: 3px solid var(--color-accent);
+  padding: 0.75rem 0.85rem; border: 1px solid var(--border-color); border-top: 3px solid var(--sv-c);
   border-radius: var(--radius-md); background: var(--background-surface); color: var(--color-text-primary);
   font: inherit; cursor: pointer; transition: background 0.15s ease, transform 0.15s ease;
 }
-.syl-focus__item:hover { background: var(--background-hover); }
-.syl-focus__item:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
-.syl-focus__item.is-up-next { border-top-color: var(--color-text-muted); }
-.syl-focus__subject { font-size: 0.72rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--color-text-muted); }
+.syl-focus__item:hover { background: color-mix(in srgb, var(--sv-c) 6%, var(--background-surface)); transform: translateY(-1px); }
+.syl-focus__item:focus-visible { outline: 2px solid var(--sv-c); outline-offset: 2px; }
+.syl-focus__item.is-up-next { border-top-style: dashed; }
+.syl-focus__subject { font-size: 0.72rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--sv-c); }
 .syl-focus__topic { font-weight: 700; font-size: 0.92rem; line-height: 1.3; }
 .syl-focus__item small { color: var(--color-text-secondary); font-size: 0.74rem; }
 
 .syl-page .sv-note a { color: var(--color-accent); font-weight: 600; }
 .syl-page .sv-note strong svg { vertical-align: -2px; margin-right: 0.25rem; }
 
+/* ── Course dialog ── */
+.syl-modal { --sv-c: hsl(var(--sv-hue, 210) 62% 48%); display: grid; gap: 0.9rem; }
+.syl-modal > .ak-tabs { justify-self: start; }
+.syl-modal__print-head { display: none; }
+
+@media (max-width: 560px) {
+  .syl-bar__spacer { display: none; }
+  .syl-grid { grid-template-columns: 1fr; }
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .syl-focus__item { transition: none; }
+  .syl-focus__item, .syl-card, .syl-card__go { transition: none; }
+  .syl-card:hover, .syl-focus__item:hover { transform: none; }
+}
+
+/* ── Print: just the open course ── */
+@media print {
+  body.syl-printing > *:not(.ak-backdrop) { display: none !important; }
+  body.syl-printing .ak-backdrop { position: static !important; background: none !important; padding: 0 !important; display: block !important; backdrop-filter: none !important; }
+  body.syl-printing .ak-modal { max-width: none !important; max-height: none !important; width: 100% !important; box-shadow: none !important; border: 0 !important; overflow: visible !important; }
+  body.syl-printing .ak-modal__head, body.syl-printing .ak-modal__foot, body.syl-printing .syl-modal > .ak-tabs { display: none !important; }
+  body.syl-printing .ak-modal__body { overflow: visible !important; max-height: none !important; }
+  body.syl-printing .syl-modal__print-head { display: grid; gap: 0.2rem; margin-bottom: 0.5rem; }
+  body.syl-printing .syl-modal__print-head strong { font-size: 1.4rem; }
+  body.syl-printing .sv-week { break-inside: avoid; box-shadow: none !important; }
 }

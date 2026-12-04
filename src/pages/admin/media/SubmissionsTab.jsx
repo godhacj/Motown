@@ -54,7 +54,6 @@ export default function SubmissionsTab({ notify, onPending }) {
   return (
     <section className="ak-panel">
       <Toolbar><Tabs tabs={STATES} value={state} onChange={setState} /></Toolbar>
-      <p className="ak-muted">Posts and photos teachers send from the Teacher Portal. Nothing appears publicly until you approve it.</p>
 
       {loading ? <Loading variant="cards" /> : !items.length ? (
         <Empty icon={FiInbox} text={state === 'pending' ? 'Nothing waiting for review' : 'Nothing here'} />

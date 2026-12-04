@@ -941,12 +941,8 @@ export default function Library() {
 
   return (
     <div className="page-container">
+      <h1 className="ak-sr-only">Library</h1>
       <header className="library-overview">
-        <div className="library-overview__lead">
-          <span className="library-eyebrow"><FiBookOpen aria-hidden="true" /> School library</span>
-          <h1>{session?.displayName ? `Welcome back, ${session.displayName.split(' ')[0]}.` : 'Find your next read.'}</h1>
-          <p>Textbooks, novels, references and past papers — borrow from the shelves or read digital editions online.</p>
-        </div>
         <div className="library-overview__stats" aria-label="Library summary">
           <button type="button" onClick={() => { setCategory(''); setAvailableOnly(false); goToTab('browse') }}>
             <strong>{physicalCount}</strong><span>On shelves</span>

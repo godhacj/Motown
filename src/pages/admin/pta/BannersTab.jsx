@@ -66,11 +66,7 @@ export default function BannersTab({ notify }) {
   return (
     <>
       <section className="ak-panel">
-        <div className="ak-head">
-          <div>
-            <h2>Billboard banners</h2>
-            <p className="ak-muted">Slides rotating at the top of the PTA shop, in this order. Wide images work best (about 1400 × 500).</p>
-          </div>
+        <div className="ak-head" style={{ justifyContent: 'flex-end' }}>
           <Button onClick={() => setEditing({ ...EMPTY })}><FiPlus /> Add banner</Button>
         </div>
         {loading ? <Loading /> : !items.length ? <Empty icon={FiImage} text="No banners yet — the shop shows its built-in slides" /> : (
@@ -109,7 +105,7 @@ export default function BannersTab({ notify }) {
         <Modal title={editing._id ? 'Edit banner' : 'New banner'} width={640} onClose={() => !busy && setEditing(null)}
           footer={<><Button variant="ghost" onClick={() => setEditing(null)} disabled={busy}>Cancel</Button><Button onClick={save} disabled={busy}>{busy ? 'Saving…' : 'Save'}</Button></>}>
           <div className="ak-form-grid">
-            <ImageUpload label="Banner image" value={editing.image} onChange={set('image')} folder="products" onError={(m) => notify('error', m)} aspect="14 / 5" />
+            <ImageUpload label="Banner image (wide, about 1400 × 500)" value={editing.image} onChange={set('image')} folder="products" onError={(m) => notify('error', m)} aspect="14 / 5" />
             <Field label="Headline" hint="Leave blank for “PTA Shop”" wide><input className="ak-input" value={editing.title || ''} onChange={set('title')} maxLength={120} /></Field>
             <Field label="Sub-heading" hint="Leave blank for the default line" wide><input className="ak-input" value={editing.subtitle || ''} onChange={set('subtitle')} maxLength={200} /></Field>
             <Toggle checked={editing.isActive} onChange={set('isActive')} label="Show in the shop" />

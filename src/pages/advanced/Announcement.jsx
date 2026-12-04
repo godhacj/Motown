@@ -298,13 +298,8 @@ export default function Announcement() {
     <div className="ann-main">
       <div className="ann-scroll">
 
-        {/* ── Hero ── */}
+        <h1 className="ak-sr-only">Announcements</h1>
         <div className="ann-hero">
-          <div className="ann-hero__icon"><FiBell size={28} /></div>
-          <div className="ann-hero__text">
-            <h1 className="ann-hero__title">Announcements</h1>
-            <p className="ann-hero__sub">Stay updated with the latest news from Achimota School</p>
-          </div>
           {/* Pinned announcements button */}
           <button
             className={`ann-pinned-btn${totalPinned > 0 ? ' ann-pinned-btn--has' : ''}`}

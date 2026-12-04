@@ -56,7 +56,6 @@ function MaintenanceLogs({ record, setRecord }) {
 
 const config = {
   title: 'Infrastructure',
-  subtitle: 'School facilities, their condition, inspections and maintenance history.',
   notch: 'Infrastructure',
   mode: 'infrastructure',
   endpoint: '/api/admin/data/infrastructure',

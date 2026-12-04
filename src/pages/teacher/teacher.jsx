@@ -752,8 +752,7 @@ function PartLessonNotes({ profile }) {
 
   return (
     <div className="tea-part-content">
-      <div className="tea-note-list-head">
-        <span className="tea-note-list-title">Lesson Notes</span>
+      <div className="tea-note-list-head" style={{ justifyContent: 'flex-end' }}>
         <button className="tea-btn tea-btn--sm" onClick={openNew}><FiPlus size={13} /> New note</button>
       </div>
 
@@ -784,6 +783,11 @@ function PartLessonNotes({ profile }) {
                   {(n.visibleOn || []).map(v => (
                     <span key={v} className={`tea-note-pill tea-note-pill--${v}`}>{v}</span>
                   ))}
+                  {n.syllabusHidden && (n.visibleOn || []).includes('syllabus') && (
+                    <span className="tea-note-pill tea-note-pill--hidden" title={n.syllabusHidden.note || undefined}>
+                      Hidden from syllabus by Academics{n.syllabusHidden.note ? `: ${n.syllabusHidden.note}` : ''}
+                    </span>
+                  )}
                 </div>
               </div>
               <FiEdit2 size={13} className="tea-note-row__edit" />

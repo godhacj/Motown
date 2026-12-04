@@ -222,10 +222,7 @@ export default function Management() {
   if (!session) return null
   return (
     <div className="page-container">
-      <div className="page-header">
-        <h1 className="ak-sr-only">Management Portal</h1>
-        <p>School-wide overview — {session.displayName || 'Headmaster'}</p>
-      </div>
+      <h1 className="ak-sr-only">Management Portal</h1>
       <Notice notice={notice} onClose={clearNotice} />
       <TabPanel key={tab} direction={direction}>
         {tab === 'overview' ? <Overview notify={notify} /> : <Accounts notify={notify} me={session.username} />}

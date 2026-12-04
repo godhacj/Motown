@@ -71,9 +71,6 @@ export default function TermDates({ notify }) {
         <span className="ak-spacer" />
         {current && <span className="cov-week"><FiCalendar aria-hidden="true" /> Now: {current.source === 'calendar' ? termLabel(current) : `${current.term} ${current.academicYear} (estimated — no dates set)`}</span>}
       </Toolbar>
-      <p className="ak-muted" style={{ margin: 0 }}>
-        Week 1 starts on the first day of term. Students and teachers see the current week's topic, and Coverage flags classes two or more topics behind their plan. Leave both dates blank to clear a term.
-      </p>
 
       {loading ? <Loading count={3} /> : (
         <div className="td-grid">
@@ -82,7 +79,7 @@ export default function TermDates({ notify }) {
             return (
               <div key={r.term} className="td-term">
                 <h3>{r.term}</h3>
-                <Field label="First day"><input className="ak-input" type="date" value={r.startDate} onChange={set(i, 'startDate')} /></Field>
+                <Field label="First day" hint="Week 1 starts here"><input className="ak-input" type="date" value={r.startDate} onChange={set(i, 'startDate')} /></Field>
                 <Field label="Last day"><input className="ak-input" type="date" value={r.endDate} min={r.startDate || undefined} onChange={set(i, 'endDate')} /></Field>
                 <small className="ak-muted">{weeks ? `${weeks} weeks` : r.startDate || r.endDate ? 'Enter both dates' : 'Not set'}</small>
               </div>

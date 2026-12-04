@@ -13,7 +13,6 @@ const ROLE_FIELD = { name: 'role', label: 'Portal role', type: 'select', options
 
 const baseConfig = {
   title: 'Staff Data',
-  subtitle: 'Teaching staff: contact details, department, role and status.',
   notch: 'Staff Data',
   mode: 'teacher',
   endpoint: '/api/admin/data/teachers',

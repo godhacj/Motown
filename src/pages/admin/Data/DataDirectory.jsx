@@ -12,7 +12,7 @@ const toLocalDate = (v) => (v ? String(v).slice(0, 10) : '')
  * Searchable, paged list + edit form for one Data-portal collection.
  *
  * config: {
- *   title, subtitle, notch, mode,        // mode = required scope.mode
+ *   title, notch, mode,        // mode = required scope.mode
  *   endpoint,                            // /api/admin/data/students
  *   listKey,                             // 'students'
  *   filters: [{ key, label, options }],  // dropdown filters sent as query params
@@ -119,10 +119,7 @@ export default function DataDirectory({ config }) {
 
   return (
     <div className="page-container">
-      <div className="page-header">
-        <h1 className="ak-sr-only">{config.title}</h1>
-        <p>{config.subtitle}</p>
-      </div>
+      <h1 className="ak-sr-only">{config.title}</h1>
       <Notice notice={notice} onClose={clearNotice} />
       {wrongMode ? <Empty text={`This page is for the "${config.mode}" data account. Your account is scoped to "${session.scope?.mode}".`} /> : (
         <section className="ak-panel">

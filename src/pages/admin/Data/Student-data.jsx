@@ -10,7 +10,6 @@ const TONE = { Active: 'success', Inactive: 'neutral', Graduated: 'accent', Susp
 
 const config = {
   title: 'Student Data',
-  subtitle: 'Student profiles: personal details, placement and status.',
   notch: 'Student Data',
   mode: 'student',
   endpoint: '/api/admin/data/students',

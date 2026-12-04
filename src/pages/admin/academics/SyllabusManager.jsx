@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react'
-import { FiCheck, FiX, FiEye, FiEyeOff, FiTrash2, FiBookOpen, FiPlus, FiEdit2 } from 'react-icons/fi'
+import { FiCheck, FiX, FiEye, FiEyeOff, FiTrash2, FiBookOpen, FiPlus, FiEdit2, FiFileText } from 'react-icons/fi'
 import { useAdminAuth } from '../../../contexts/AdminAuthContext'
 import { Button, Pill, Toolbar, SearchInput, DataTable, Modal, ConfirmDialog, Field, Tabs, Loading, Toggle, FormGrid } from '../../../components/admin/AdminKit'
 import { formatDate } from '../../../components/admin/adminUtils'
@@ -60,7 +60,7 @@ function TeacherSelect({ teachers, value, onChange, subject }) {
  * syllabus directly. intent ({ kind: 'new', prefill } | { kind: 'open', id })
  * lets the Coverage tab jump straight to an editor.
  */
-export default function SyllabusManager({ notify, onPending, intent, onIntentDone }) {
+export default function SyllabusManager({ notify, onPending, intent, onIntentDone, onShowNotes }) {
   const { apiFetch } = useAdminAuth()
   const [view, setView] = useState('pending')
   const [q, setQ] = useState('')
@@ -241,6 +241,7 @@ export default function SyllabusManager({ notify, onPending, intent, onIntentDon
           ) : (
             <>
               <Button variant="ghost" onClick={() => setOpen(null)}>Close</Button>
+              {onShowNotes && <Button variant="ghost" onClick={() => { const s = open; setOpen(null); onShowNotes(s) }}><FiFileText /> Lesson notes</Button>}
               <Button onClick={() => startEdit(open)}><FiEdit2 /> Edit</Button>
             </>
           )}

@@ -102,11 +102,7 @@ export default function PartMedia({ profile }) {
 
   return (
     <div className="ak-panel" style={{ boxShadow: 'none' }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap' }}>
-        <div>
-          <h2 style={{ margin: 0 }}>Page &amp; Gallery</h2>
-          <p className="ak-muted">Share news and photos with the school. The Media team reviews everything before it goes live.</p>
-        </div>
+      <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
         <Button onClick={openNew}><FiPlus /> {kind === 'posts' ? 'New post' : 'New photo'}</Button>
       </div>
       <Tabs

@@ -180,10 +180,7 @@ export default function Accounts() {
   if (!session) return null
   return (
     <div className="page-container">
-      <div className="page-header">
-        <h1 className="ak-sr-only">Accounts</h1>
-        <p>PTA shop orders and student fee clearance.</p>
-      </div>
+      <h1 className="ak-sr-only">Accounts</h1>
       <Notice notice={notice} onClose={clearNotice} />
       <TabPanel key={tab} direction={direction}>
         {tab === 'orders' ? <Orders notify={notify} /> : <Debtors notify={notify} />}

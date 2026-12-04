@@ -169,10 +169,7 @@ export default function House() {
 
   return (
     <div className="page-container">
-      <div className="page-header">
-        <h1 className="ak-sr-only">Houses</h1>
-        <p>{isSenior ? 'All houses — standings, students and points.' : 'Your house’s students and events.'}</p>
-      </div>
+      <h1 className="ak-sr-only">Houses</h1>
       <Notice notice={notice} onClose={clearNotice} />
 
       {!isSenior ? (

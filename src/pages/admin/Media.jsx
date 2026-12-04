@@ -15,16 +15,6 @@ import FileLibrary from '../../components/admin/FileLibrary'
 import '../../styles/PageContent.css'
 import SectionNav from '../../components/admin/SectionNav'
 
-const SUBTITLE = {
-  submissions: 'Posts and photos teachers have sent for review.',
-  gallery: 'Photos on the public Gallery.',
-  posts: 'News and stories on the public Page feed.',
-  announcements: 'School-wide notices on the Announcements page.',
-  map: 'Places on the campus map.',
-  badge: 'The 8 keys on the home-page Badge.',
-  files: 'Every uploaded image and document.',
-}
-
 export default function Media() {
   const session = useAdminPortal('Media', null)
   const [pending, setPending] = useState(0)
@@ -52,10 +42,7 @@ export default function Media() {
 
   return (
     <div className="page-container">
-      <div className="page-header">
-        <h1 className="ak-sr-only">Media</h1>
-        <p>{SUBTITLE[tab]}</p>
-      </div>
+      <h1 className="ak-sr-only">Media</h1>
       <Notice notice={notice} onClose={clearNotice} />
 
       <TabPanel key={tab} direction={direction}>

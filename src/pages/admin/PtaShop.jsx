@@ -19,10 +19,7 @@ export default function PtaShop() {
 
   return (
     <div className="page-container">
-      <div className="page-header">
-        <h1 className="ak-sr-only">PTA Shop</h1>
-        <p>Items for sale in the PTA shop, their suppliers and paperwork, and the shop’s banner slides.</p>
-      </div>
+      <h1 className="ak-sr-only">PTA Shop</h1>
       <Notice notice={notice} onClose={clearNotice} />
       <TabPanel key={tab} direction={direction}>
         {tab === 'products' ? <ProductsTab notify={notify} /> : <BannersTab notify={notify} />}

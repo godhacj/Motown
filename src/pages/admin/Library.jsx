@@ -404,10 +404,7 @@ export default function AdminLibrary() {
 
   return (
     <div className="page-container">
-      <div className="page-header">
-        <h1 className="ak-sr-only">Library</h1>
-        <p>Borrow requests, loans, digital uploads and the catalogue</p>
-      </div>
+      <h1 className="ak-sr-only">Library</h1>
 
       <div className="stats-section">
         {[
