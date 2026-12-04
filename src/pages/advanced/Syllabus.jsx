@@ -10,6 +10,7 @@ import '../../styles/components/SyllabusShared.css'
 import { Icons } from '../../assets/icons'
 import { Modal, Empty, Tabs, Loading, Pill, Button } from '../../components/admin/AdminKit'
 import SignInGateModal from '../../components/SignInGateModal'
+import SectionNav from '../../components/admin/SectionNav'
 import LessonNotes from '../../components/syllabus/LessonNotes'
 import TrackStudent from '../../components/syllabus/TrackStudent'
 import TrackTeacher from '../../components/syllabus/TrackTeacher'
@@ -287,11 +288,6 @@ export default function Syllabus() {
       <h1 className="ak-sr-only">Syllabus</h1>
 
       <div className="syl-bar">
-        <Tabs
-          tabs={[{ id: 'programs', label: 'Programmes', icon: FiBookOpen }, { id: 'track', label: 'Track Completion', icon: FiActivity }]}
-          value={view}
-          onChange={(v) => update({ view: v === 'track' ? 'track' : '' })}
-        />
         <span className="syl-bar__spacer" />
         {view === 'programs' && programName && (
           <Button variant="ghost" size="sm" onClick={() => update({ program: '' })}><FiArrowLeft /> All programmes</Button>
@@ -316,6 +312,14 @@ export default function Syllabus() {
       {subject && curriculum && view === 'programs' && (
         <SubjectModal subject={subject} program={programName} form={form} onClose={() => update({ subject: '' })} />
       )}
+
+      {/* Programmes ⇄ Track Completion, same drop-up switcher as the admin portals */}
+      <SectionNav
+        tabs={[{ id: 'programs', label: 'Programmes', icon: FiBookOpen }, { id: 'track', label: 'Track Completion', icon: FiActivity }]}
+        value={view}
+        onChange={(v) => update({ view: v === 'track' ? 'track' : '', subject: '' })}
+        title="Syllabus"
+      />
     </div>
   )
 }
