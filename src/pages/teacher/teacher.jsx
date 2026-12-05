@@ -5,15 +5,20 @@ import {
   FiChevronDown, FiChevronLeft, FiChevronRight, FiCheck,
   FiSave, FiPlus, FiEdit2, FiHash, FiAward, FiFileText,
   FiAlertCircle, FiList, FiGrid, FiLock, FiLayout, FiX,
-  FiClock, FiUsers, FiInbox, FiImage,
+  FiClock, FiUsers, FiInbox, FiImage, FiTrash2,
 } from 'react-icons/fi'
 import { Icons } from '../../assets/icons'
 import API from '../../config/api'
 import { useSocket } from '../../contexts/SocketContext.jsx'
 import PartSyllabus from './PartSyllabus'
+import PartAssessment from './PartAssessment'
 import PartMedia from './PartMedia'
 import PartDepartment from './PartDepartment'
 import '../../styles/Teacher/Teacher.css'
+import '../../styles/components/SyllabusShared.css'
+import { Notice } from '../../components/admin/AdminKit'
+import { useNotice } from '../../components/admin/adminUtils'
+import SafeHtml from '../../components/syllabus/SafeHtml'
 
 // ─── Parts & sub-tabs ────────────────────────────────────────────────────────
 
@@ -52,6 +57,13 @@ const TAB_ICON = {
 }
 
 function todayStr() { return new Date().toISOString().slice(0, 10) }
+
+const PART_KEY = 'teacherPortalPart'
+const TAB_KEY  = 'teacherPortalTab'
+function savedTab(part, tabs) {
+  if (!tabs) return null
+  try { const t = localStorage.getItem(`${TAB_KEY}:${part}`); return tabs.includes(t) ? t : tabs[0] } catch { return tabs[0] }
+}
 
 // ─── Rich-text editor ────────────────────────────────────────────────────────
 function RichEditor({ value, onChange, minHeight = 220 }) {
@@ -171,87 +183,114 @@ function RichEditor({ value, onChange, minHeight = 220 }) {
   )
 }
 
+// Shown in Roster / Register when the teacher isn't a class teacher.
+function NoClass({ what }) {
+  return (
+    <div className="tea-part-content">
+      <div className="tea-card">
+        <div className="tea-empty-state">
+          <FiUsers size={28} />
+          <p>You're not assigned a class yet.</p>
+          <span>The {what} is kept by class teachers. Your HOD or Management can assign you a class. You can still use Class Assessment for any class you teach.</span>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+async function portalFetch(url, init) {
+  const r = await fetch(`${API}${url}`, init)
+  const d = await r.json().catch(() => ({}))
+  if (!r.ok) throw new Error(d.error || `Request failed (${r.status})`)
+  return d
+}
+
 // ─── Part 1a — Class Roster ──────────────────────────────────────────────────
 function PartRoster({ profile, classInfo }) {
   const classId   = profile?.classTeacherOf?._id
   const teacherId = profile?.teacherId
   const [title,   setTitle]   = useState('Class Roster')
   const [content, setContent] = useState('')
+  const [saved,   setSaved]   = useState({ title: 'Class Roster', content: '', updatedAt: null })
   const [editing, setEditing] = useState(false)
   const [saving,  setSaving]  = useState(false)
-  const [saved,   setSaved]   = useState(false)
-  const [loaded,  setLoaded]  = useState(false)
+  const [loading, setLoading] = useState(true)
+  const [notice, notify, clearNotice] = useNotice()
 
   useEffect(() => {
     if (!classId || !teacherId) return
-    fetch(`${API}/api/portal/class/${classId}/roster?teacherId=${teacherId}`)
-      .then(r => r.json())
+    portalFetch(`/api/portal/class/${classId}/roster?teacherId=${teacherId}`)
       .then(d => {
-        if (d.title)   setTitle(d.title)
-        if (d.content !== undefined) setContent(d.content)
-        if (d.content) setLoaded(true)
+        const next = { title: d.title || 'Class Roster', content: d.content || '', updatedAt: d.updatedAt || null }
+        setSaved(next); setTitle(next.title); setContent(next.content)
       })
-      .catch(() => {})
-  }, [classId, teacherId])
+      .catch(e => notify('error', e.message))
+      .finally(() => setLoading(false))
+  }, [classId, teacherId, notify])
+
+  if (!classId) return <NoClass what="class roster" />
+
+  const dirty = editing && (title !== saved.title || content !== saved.content)
+  const cancel = () => {
+    if (dirty && !window.confirm('Discard your changes to the roster?')) return
+    setTitle(saved.title); setContent(saved.content); setEditing(false)
+  }
 
   const save = async () => {
-    if (!classId) return
     setSaving(true)
     try {
-      await fetch(`${API}/api/portal/class/${classId}/roster`, {
+      const d = await portalFetch(`/api/portal/class/${classId}/roster`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ title, content, updatedBy: teacherId }),
       })
-      setSaved(true); setLoaded(true); setEditing(false)
-      setTimeout(() => setSaved(false), 2000)
-    } finally { setSaving(false) }
+      setSaved({ title, content, updatedAt: d.updatedAt || new Date().toISOString() })
+      setEditing(false)
+      notify('success', 'Roster saved')
+    } catch (e) { notify('error', e.message) } finally { setSaving(false) }
   }
 
   return (
     <div className="tea-part-content">
-      {/* Roster view / editor */}
+      <Notice notice={notice} onClose={clearNotice} />
       {editing ? (
         <div className="tea-card">
           <div className="tea-card__head">
-            <span className="tea-card__title">Edit Roster</span>
-            <button className="tea-btn tea-btn--ghost tea-btn--sm" onClick={() => setEditing(false)}>Cancel</button>
+            <span className="tea-card__title">Edit roster{dirty && <em className="tea-unsaved"> · unsaved</em>}</span>
+            <div className="tea-card__action">
+              <button className="tea-btn tea-btn--ghost tea-btn--sm" onClick={cancel} disabled={saving}>Cancel</button>
+              <button className="tea-btn tea-btn--sm" onClick={save} disabled={saving || !dirty}><FiSave size={12} /> {saving ? 'Saving…' : 'Save'}</button>
+            </div>
           </div>
           <div className="tea-card__body" style={{ padding: '14px 20px', display: 'flex', flexDirection: 'column', gap: 12 }}>
-            <input
-              className="tea-roster-title-input"
-              value={title}
-              onChange={e => setTitle(e.target.value)}
-              placeholder="Document title"
-            />
+            <input className="tea-roster-title-input" value={title} onChange={e => setTitle(e.target.value)} placeholder="Document title" />
             <RichEditor value={content} onChange={setContent} minHeight={300} />
-            <button
-              className="tea-btn tea-btn--wide"
-              onClick={save}
-              disabled={saving}
-              style={{ fontSize: '0.92rem', fontWeight: 700, padding: '13px 20px', borderRadius: 10, gap: 8 }}
-            >
-              <FiSave size={16} />
-              {saving ? 'Saving…' : saved ? 'Saved!' : 'Save Roster'}
-            </button>
           </div>
         </div>
       ) : (
         <div className="tea-card">
           <div className="tea-card__head">
-            <span className="tea-card__title">Roster &amp; Duty Assignments</span>
+            <span className="tea-card__title">{saved.title || 'Roster & Duty Assignments'}</span>
             <div className="tea-card__action">
-              <button className="tea-btn tea-btn--sm" onClick={() => setEditing(true)}>
-                {loaded ? <><FiEdit2 size={12} /> Edit</> : <><FiPlus size={12} /> Add Roster</>}
+              {saved.updatedAt && <span className="tea-muted-sm">Updated {new Date(saved.updatedAt).toLocaleDateString()}</span>}
+              <button className="tea-btn tea-btn--sm" onClick={() => setEditing(true)} disabled={loading}>
+                {saved.content ? <><FiEdit2 size={12} /> Edit</> : <><FiPlus size={12} /> Add roster</>}
               </button>
             </div>
           </div>
-          <div className="tea-card__body" style={loaded && content ? { padding: '14px 20px' } : {}}>
-            {loaded && content ? (
-              <div style={{ fontSize: '0.88rem', lineHeight: 1.6, color: 'var(--color-text-primary)' }}
-                dangerouslySetInnerHTML={{ __html: content }} />
+          <div className="tea-card__body" style={saved.content ? { padding: '14px 20px' } : {}}>
+            {loading ? (
+              <div className="tea-schedule-skeleton" style={{ padding: '14px 20px' }} aria-hidden="true">
+                {Array.from({ length: 3 }, (_, i) => <div key={i} className="tea-schedule-skeleton__row" />)}
+              </div>
+            ) : saved.content ? (
+              <SafeHtml className="sv-rich" html={saved.content} />
             ) : (
-              <p className="tea-empty">No roster added yet. Click <strong>Add Roster</strong> to create one.</p>
+              <div className="tea-empty-state">
+                <FiList size={28} />
+                <p>No roster yet.</p>
+                <span>Add duty assignments, seating or cleaning rotas for {profile?.classTeacherOf?.name || 'your class'}.</span>
+              </div>
             )}
           </div>
         </div>
@@ -276,264 +315,152 @@ function PartRoster({ profile, classInfo }) {
 }
 
 // ─── Part 1b — Register ──────────────────────────────────────────────────────
+const shiftDay = (d, by) => { const x = new Date(`${d}T00:00:00Z`); x.setUTCDate(x.getUTCDate() + by); return x.toISOString().slice(0, 10) }
+const dayLabel = (d) => new Date(`${d}T00:00:00Z`).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' })
+
 function PartRegister({ profile, classInfo }) {
   const classId   = profile?.classTeacherOf?._id
   const teacherId = profile?.teacherId
+  const students  = React.useMemo(() => [...(classInfo?.students || [])]
+    .sort((a, b) => `${a.lastName} ${a.firstName}`.localeCompare(`${b.lastName} ${b.firstName}`)), [classInfo])
   const [date,    setDate]    = useState(todayStr())
   const [records, setRecords] = useState({})
+  const [savedMap, setSavedMap] = useState(null)   // what's stored for this date (null = not taken)
+  const [loading, setLoading] = useState(true)
   const [saving,  setSaving]  = useState(false)
-  const [saved,   setSaved]   = useState(false)
-  const students = classInfo?.students || []
+  const [query,   setQuery]   = useState('')
+  const [history, setHistory] = useState([])        // [{ date, absent }]
+  const [notice, notify, clearNotice] = useNotice()
 
-  useEffect(() => {
-    const init = {}; students.forEach(s => { init[s._id] = 'present' }); setRecords(init)
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [students.length])
+  const allPresent = React.useCallback(() => Object.fromEntries(students.map(s => [s._id, 'present'])), [students])
 
+  // The register for the chosen date (everyone present if not taken yet).
   useEffect(() => {
     if (!classId || !teacherId) return
-    fetch(`${API}/api/portal/class/${classId}/register?teacherId=${teacherId}&date=${date}`)
-      .then(r => r.json())
+    setLoading(true)
+    portalFetch(`/api/portal/class/${classId}/register?teacherId=${teacherId}&date=${date}`)
       .then(d => {
-        if (d.records?.length) {
-          const map = {}
-          d.records.forEach(rec => { map[String(rec.student?._id || rec.student)] = rec.status })
-          setRecords(map)
-        }
-      }).catch(() => {})
-  }, [date, classId, teacherId])
+        const doc = d.records?.[0]
+        if (doc?.records?.length) {
+          const map = allPresent()
+          doc.records.forEach(rec => { map[String(rec.student?._id || rec.student)] = rec.status })
+          setRecords(map); setSavedMap(map)
+        } else { setRecords(allPresent()); setSavedMap(null) }
+      })
+      .catch(e => notify('error', e.message))
+      .finally(() => setLoading(false))
+  }, [date, classId, teacherId, allPresent, notify])
 
+  // Recent registers, for the strip of days and each student's absences.
+  const loadHistory = React.useCallback(() => {
+    if (!classId || !teacherId) return
+    portalFetch(`/api/portal/class/${classId}/register?teacherId=${teacherId}`)
+      .then(d => setHistory((d.records || []).map(r => ({
+        date: new Date(r.date).toISOString().slice(0, 10),
+        absentIds: (r.records || []).filter(x => x.status === 'absent').map(x => String(x.student?._id || x.student)),
+      }))))
+      .catch(() => {})
+  }, [classId, teacherId])
+  useEffect(() => { loadHistory() }, [loadHistory])
+
+  if (!classId) return <NoClass what="register" />
+
+  const dirty = savedMap ? students.some(s => (records[s._id] || 'present') !== (savedMap[s._id] || 'present')) : true
+  const absences = Object.fromEntries(students.map(s => [s._id, history.filter(h => h.absentIds.includes(String(s._id))).length]))
   const toggle = (id) => setRecords(p => ({ ...p, [id]: p[id] === 'absent' ? 'present' : 'absent' }))
-  const markAll = (status) => { const all = {}; students.forEach(s => { all[s._id] = status }); setRecords(all) }
+  const markAll = (status) => setRecords(Object.fromEntries(students.map(s => [s._id, status])))
+  const go = (next) => {
+    if (savedMap && dirty && !window.confirm('You have unsaved changes for this day. Discard them?')) return
+    setDate(next)
+  }
 
   const save = async () => {
-    if (!classId) return; setSaving(true)
+    setSaving(true)
     try {
-      await fetch(`${API}/api/portal/class/${classId}/register`, {
+      await portalFetch(`/api/portal/class/${classId}/register`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ date, markedBy: teacherId, records: students.map(s => ({ student: s._id, status: records[s._id] || 'present' })) }),
+        body: JSON.stringify({ date, markedBy: teacherId, teacherId, records: students.map(s => ({ student: s._id, status: records[s._id] || 'present' })) }),
       })
-      setSaved(true); setTimeout(() => setSaved(false), 2000)
-    } finally { setSaving(false) }
+      setSavedMap({ ...records })
+      notify('success', `Register saved for ${dayLabel(date)}`)
+      loadHistory()
+    } catch (e) { notify('error', e.message) } finally { setSaving(false) }
   }
 
   const presentCt = students.filter(s => records[s._id] !== 'absent').length
   const absentCt  = students.length - presentCt
+  const weekday   = new Date(`${date}T00:00:00Z`).getUTCDay()
+  const visible   = students.filter(s => !query.trim() || `${s.firstName} ${s.lastName} ${s.studentId}`.toLowerCase().includes(query.trim().toLowerCase()))
+  const recent    = history.slice(0, 10)
 
   return (
     <div className="tea-part-content">
+      <Notice notice={notice} onClose={clearNotice} />
       <div className="tea-card">
-        <div className="tea-card__head">
-          <span className="tea-card__title">Register</span>
+        <div className="tea-card__head tea-reg-head">
+          <div className="tea-reg-date">
+            <button className="tea-btn tea-btn--ghost tea-btn--sm" onClick={() => go(shiftDay(date, -1))} aria-label="Previous day"><FiChevronLeft size={14} /></button>
+            <input type="date" className="tea-date-input" value={date} max={todayStr()} onChange={e => e.target.value && go(e.target.value)} aria-label="Register date" />
+            <button className="tea-btn tea-btn--ghost tea-btn--sm" onClick={() => go(shiftDay(date, 1))} disabled={date >= todayStr()} aria-label="Next day"><FiChevronRight size={14} /></button>
+            {date !== todayStr() && <button className="tea-btn tea-btn--ghost tea-btn--sm" onClick={() => go(todayStr())}>Today</button>}
+          </div>
           <div className="tea-card__action">
-            <input type="date" className="tea-date-input" value={date} onChange={e => setDate(e.target.value)} />
-            <button className="tea-btn tea-btn--ghost tea-btn--sm" onClick={() => markAll('present')}>All present</button>
-            <button className="tea-btn tea-btn--sm" onClick={save} disabled={saving}>
-              <FiSave size={12} />{saving ? 'Saving…' : saved ? 'Saved!' : 'Save'}
+            <span className={`tea-reg-status${savedMap ? (dirty ? ' is-dirty' : ' is-saved') : ''}`}>
+              {loading ? 'Loading…' : !savedMap ? 'Not taken yet' : dirty ? 'Unsaved changes' : <><FiCheck size={12} /> Saved</>}
+            </span>
+            <button className="tea-btn tea-btn--sm" onClick={save} disabled={saving || loading || !students.length || (savedMap && !dirty)}>
+              <FiSave size={12} />{saving ? 'Saving…' : 'Save register'}
             </button>
           </div>
         </div>
         <div className="tea-card__body" style={{ padding: '14px 20px' }}>
+          {(weekday === 0 || weekday === 6) && <p className="tea-reg-warn"><FiAlertCircle size={13} /> {dayLabel(date)} is a weekend.</p>}
+
+          {recent.length > 0 && (
+            <div className="tea-reg-days" aria-label="Recent registers">
+              {recent.map(h => (
+                <button key={h.date} type="button" className={`tea-reg-day${h.date === date ? ' is-on' : ''}`} onClick={() => go(h.date)}>
+                  <span>{dayLabel(h.date)}</span>
+                  <small>{h.absentIds.length ? `${h.absentIds.length} absent` : 'All present'}</small>
+                </button>
+              ))}
+            </div>
+          )}
+
           <div className="tea-register-summary">
             <span className="tea-register-stat tea-register-stat--present">Present: {presentCt}</span>
             <span className="tea-register-stat tea-register-stat--absent">Absent: {absentCt}</span>
             <span className="tea-register-stat">Total: {students.length}</span>
+            <span style={{ flex: 1 }} />
+            <button className="tea-btn tea-btn--ghost tea-btn--sm" onClick={() => markAll('present')}>All present</button>
+            <button className="tea-btn tea-btn--ghost tea-btn--sm" onClick={() => markAll('absent')}>All absent</button>
           </div>
+
+          {students.length > 8 && (
+            <input className="tea-input tea-reg-search" value={query} onChange={e => setQuery(e.target.value)} placeholder="Find a student…" aria-label="Find a student" />
+          )}
+
           {students.length === 0 ? <p className="tea-empty">No students in this class.</p> : (
             <div className="tea-register-grid">
-              {students.map((s, i) => {
+              {visible.map(s => {
                 const absent = records[s._id] === 'absent'
                 return (
-                  <div key={s._id} className={`tea-register-row${absent ? ' tea-register-row--absent' : ''}`} onClick={() => toggle(s._id)}>
-                    <span className="tea-register-num">{i + 1}</span>
-                    <span className="tea-register-name">{s.firstName} {s.lastName}</span>
-                    <span className="tea-register-id">{s.studentId}</span>
+                  <button type="button" key={s._id} className={`tea-register-row${absent ? ' tea-register-row--absent' : ''}`} onClick={() => toggle(s._id)} aria-pressed={absent}>
+                    <span className="tea-register-num">{students.indexOf(s) + 1}</span>
+                    <span className="tea-register-name">{s.lastName}, {s.firstName}</span>
+                    <span className="tea-register-id">{s.studentId}{absences[s._id] ? ` · ${absences[s._id]} absence${absences[s._id] > 1 ? 's' : ''}` : ''}</span>
                     <span className={`tea-register-toggle tea-register-toggle--${absent ? 'absent' : 'present'}`}>
                       {absent ? 'Absent' : 'Present'}
                     </span>
-                  </div>
+                  </button>
                 )
               })}
             </div>
           )}
+          <p className="tea-reg-tip">Tap a student to switch between present and absent, then save.</p>
         </div>
       </div>
-    </div>
-  )
-}
-
-// ─── Part 1c — Class Assessment ──────────────────────────────────────────────
-function PartAssessment({ profile, classInfo }) {
-  const classId   = profile?.classTeacherOf?._id
-  const teacherId = profile?.teacherId
-  const subjectId = profile?.subject?._id
-  const students  = classInfo?.students || []
-
-  const [assessments, setAssessments] = useState([])
-  const [selected,    setSelected]    = useState(null)
-  const [creating,    setCreating]    = useState(false)
-  const [scores,      setScores]      = useState({})
-  const [savingScores, setSavingScores] = useState(false)
-  const [form, setForm] = useState({ name: '', type: 'exercise', customType: '', maxScore: 20, date: todayStr() })
-  const [saving, setSaving] = useState(false)
-
-  const load = useCallback(() => {
-    if (!classId || !teacherId) return
-    fetch(`${API}/api/portal/class/${classId}/assessments?teacherId=${teacherId}`)
-      .then(r => r.json()).then(setAssessments).catch(() => {})
-  }, [classId, teacherId])
-
-  useEffect(() => { load() }, [load])
-
-  const create = async (e) => {
-    e.preventDefault(); if (!classId) return; setSaving(true)
-    try {
-      await fetch(`${API}/api/portal/assessments`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ...form, subjectId, classId, teacherId }),
-      })
-      setCreating(false)
-      setForm({ name: '', type: 'exercise', customType: '', maxScore: 20, date: todayStr() })
-      load()
-    } finally { setSaving(false) }
-  }
-
-  const openScoring = (a) => {
-    setSelected(a)
-    const init = {}
-    students.forEach(s => {
-      const found = a.scores?.find(sc => String(sc.student?._id || sc.student) === String(s._id))
-      init[s._id] = found?.score ?? ''
-    })
-    setScores(init)
-  }
-
-  const saveScores = async () => {
-    if (!selected) return; setSavingScores(true)
-    try {
-      const res = await fetch(`${API}/api/portal/assessments/${selected._id}/scores`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ teacherId, scores: Object.entries(scores).map(([student, score]) => ({ student, score: Number(score) })) }),
-      })
-      const updated = await res.json()
-      setAssessments(prev => prev.map(a => a._id === updated._id ? updated : a))
-      setSelected(updated)
-    } finally { setSavingScores(false) }
-  }
-
-  return (
-    <div className="tea-part-content">
-      {/* Create form */}
-      {creating && (
-        <div className="tea-card">
-          <div className="tea-card__head">
-            <span className="tea-card__title">New Assessment</span>
-            <button className="tea-btn tea-btn--ghost tea-btn--sm" onClick={() => setCreating(false)}>Cancel</button>
-          </div>
-          <div className="tea-card__body" style={{ padding: '14px 20px' }}>
-            <form className="tea-assess-form" onSubmit={create}>
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
-                <div className="tea-field">
-                  <span>Name</span>
-                  <input className="tea-input" required value={form.name} onChange={e => setForm(p => ({ ...p, name: e.target.value }))} />
-                </div>
-                <div className="tea-field">
-                  <span>Type</span>
-                  <select className="tea-select" value={form.type} onChange={e => setForm(p => ({ ...p, type: e.target.value }))}>
-                    <option value="exercise">Exercise</option>
-                    <option value="project">Project</option>
-                    <option value="homework">Homework</option>
-                    <option value="custom">Custom</option>
-                  </select>
-                </div>
-              </div>
-              {form.type === 'custom' && (
-                <div className="tea-field">
-                  <span>Custom label</span>
-                  <input className="tea-input" value={form.customType} onChange={e => setForm(p => ({ ...p, customType: e.target.value }))} />
-                </div>
-              )}
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
-                <div className="tea-field">
-                  <span>Max score</span>
-                  <input className="tea-input" type="number" min="1" required value={form.maxScore} onChange={e => setForm(p => ({ ...p, maxScore: Number(e.target.value) }))} />
-                </div>
-                <div className="tea-field">
-                  <span>Date</span>
-                  <input className="tea-input" type="date" value={form.date} onChange={e => setForm(p => ({ ...p, date: e.target.value }))} />
-                </div>
-              </div>
-              <div className="tea-form-actions">
-                <button type="submit" className="tea-btn" disabled={saving}>{saving ? 'Creating…' : 'Create'}</button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
-
-      {/* Score entry */}
-      {selected && (
-        <div className="tea-card">
-          <div className="tea-card__head">
-            <span className="tea-card__title">{selected.name} — max {selected.maxScore}</span>
-            <div className="tea-card__action">
-              <button className="tea-btn tea-btn--ghost tea-btn--sm" onClick={() => setSelected(null)}>Close</button>
-              <button className="tea-btn tea-btn--sm" onClick={saveScores} disabled={savingScores}>
-                <FiSave size={12} />{savingScores ? 'Saving…' : 'Save scores'}
-              </button>
-            </div>
-          </div>
-          <div className="tea-card__body" style={{ padding: '14px 20px' }}>
-            <p className="tea-score-meta">{students.length} students · click score field to edit</p>
-            <div className="tea-score-grid">
-              {students.map((s, i) => (
-                <div key={s._id} className="tea-score-row">
-                  <span className="tea-score-num">{i + 1}</span>
-                  <span className="tea-score-name">{s.firstName} {s.lastName}</span>
-                  <input
-                    className="tea-score-input"
-                    type="number" min="0" max={selected.maxScore}
-                    value={scores[s._id] ?? ''}
-                    onChange={e => setScores(p => ({ ...p, [s._id]: e.target.value }))}
-                  />
-                </div>
-              ))}
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* List header */}
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-        <span style={{ fontSize: '0.85rem', fontWeight: 700, color: 'var(--color-text-primary)' }}>Past Assessments</span>
-        {!creating && (
-          <button className="tea-btn tea-btn--sm" onClick={() => setCreating(true)}>
-            <FiPlus size={13} /> New
-          </button>
-        )}
-      </div>
-
-      {assessments.length === 0 && !creating ? (
-        <p className="tea-empty">No assessments yet.</p>
-      ) : (
-        <div className="tea-card">
-          <div className="tea-assess-wrap">
-            {assessments.map(a => (
-              <div key={a._id} className={`tea-assess-item${selected?._id === a._id ? ' tea-assess-item--active' : ''}`} onClick={() => openScoring(a)}>
-                <div className="tea-assess-item__info">
-                  <span className="tea-assess-item__name">{a.name}</span>
-                  <span className="tea-assess-item__meta">{a.type}{a.customType ? ` · ${a.customType}` : ''} · max {a.maxScore}{a.date ? ` · ${new Date(a.date).toLocaleDateString()}` : ''}</span>
-                </div>
-                <span className="tea-assess-item__count">{a.scores?.length || 0} scored</span>
-                <FiEdit2 size={13} className="tea-assess-item__edit" />
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
     </div>
   )
 }
@@ -542,11 +469,15 @@ function PartAssessment({ profile, classInfo }) {
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri']
 
 const TODAY_ABBR = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][new Date().getDay()]
+// Sep–Dec Term 1, Jan–Apr Term 2, May–Aug Term 3
+const currentTermGuess = () => { const m = new Date().getMonth(); return m >= 8 ? 'Term 1' : m <= 3 ? 'Term 2' : 'Term 3' }
 
 function PartSchedule({ profile }) {
   const teacherId = profile?.teacherId
   const [schedule, setSchedule] = useState(null)
-  const [term,     setTerm]     = useState('Term 1')
+  const [term,     setTerm]     = useState(currentTermGuess)
+  const [now,      setNow]      = useState(() => new Date())
+  useEffect(() => { const t = setInterval(() => setNow(new Date()), 60000); return () => clearInterval(t) }, [])
 
   useEffect(() => {
     if (!teacherId) return
@@ -573,8 +504,25 @@ function PartSchedule({ profile }) {
     return { periods: periods.length, classes: classes.size, subjects: subjects.size }
   }, [schedule])
 
+  // Today's lessons, with the one in progress and the next one.
+  const hhmm = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`
+  const todays = [...(schedule?.[TODAY_ABBR] || [])].sort((a, b) => a.startTime.localeCompare(b.startTime))
+  const current = todays.find(p => p.startTime <= hhmm && hhmm < p.endTime)
+  const next = todays.find(p => p.startTime > hhmm)
+
   return (
     <div className="tea-part-content">
+      {schedule && DAYS.includes(TODAY_ABBR) && (
+        <div className="tea-today">
+          <div className="tea-today__head">
+            <strong>Today</strong>
+            <span>{todays.length ? `${todays.length} lesson${todays.length > 1 ? 's' : ''}` : 'No lessons'}</span>
+          </div>
+          {current && <div className="tea-today__now"><small>Now · until {current.endTime}</small><b>{current.subject?.name || 'Lesson'}</b><span>{current.class?.name}</span></div>}
+          {next && <div className="tea-today__next"><small>Next · {next.startTime}</small><b>{next.subject?.name || 'Lesson'}</b><span>{next.class?.name}</span></div>}
+          {!current && !next && todays.length > 0 && <div className="tea-today__next"><small>Done for today</small><b>All {todays.length} lessons finished</b></div>}
+        </div>
+      )}
       <div className="tea-card">
         <div className="tea-card__head">
           <span className="tea-card__title">Weekly Schedule</span>
@@ -634,7 +582,7 @@ function PartSchedule({ profile }) {
                         return (
                           <div
                             key={day}
-                            className={`tea-schedule-cell${p ? ' tea-schedule-cell--filled' : ''}${day === TODAY_ABBR ? ' tea-schedule-cell--today' : ''}`}
+                            className={`tea-schedule-cell${p ? ' tea-schedule-cell--filled' : ''}${day === TODAY_ABBR ? ' tea-schedule-cell--today' : ''}${p && p === current ? ' tea-schedule-cell--now' : ''}`}
                           >
                             {p && (
                               <div className="tea-schedule-lesson">
@@ -658,91 +606,109 @@ function PartSchedule({ profile }) {
 }
 
 // ─── Part 3 — Lesson Notes ───────────────────────────────────────────────────
+const NOTE_BLANK = { title: '', content: '', term: 'Term 1', visibleOn: ['syllabus', 'library'] }
+
 function PartLessonNotes({ profile }) {
   const teacherId = profile?.teacherId
   const subjectId = profile?.subject?._id
   const classId   = profile?.classTeacherOf?._id
 
   const [notes,   setNotes]   = useState(null)
-  const [editing, setEditing] = useState(null)
-  const [title,   setTitle]   = useState('')
-  const [content, setContent] = useState('')
-  const [term,    setTerm]    = useState('Term 1')
-  const [visible, setVisible] = useState(['syllabus', 'library'])
+  const [editing, setEditing] = useState(null)       // 'new' | note
+  const [draft,   setDraft]   = useState(NOTE_BLANK)
+  const [start,   setStart]   = useState(NOTE_BLANK)
   const [saving,  setSaving]  = useState(false)
+  const [query,   setQuery]   = useState('')
+  const [termF,   setTermF]   = useState('')
+  const [notice, notify, clearNotice] = useNotice()
 
   const load = useCallback(() => {
     if (!teacherId) return
-    fetch(`${API}/api/portal/teacher/${teacherId}/lesson-notes`)
-      .then(r => r.json()).then(setNotes).catch(() => setNotes([]))
-  }, [teacherId])
+    portalFetch(`/api/portal/teacher/${teacherId}/lesson-notes`)
+      .then(setNotes).catch(e => { setNotes([]); notify('error', e.message) })
+  }, [teacherId, notify])
 
   useEffect(() => { load() }, [load])
 
-  const openNew = () => { setEditing('new'); setTitle(''); setContent(''); setTerm('Term 1'); setVisible(['syllabus', 'library']) }
-  const openEdit = (n) => { setEditing(n); setTitle(n.title); setContent(n.content || ''); setTerm(n.term || 'Term 1'); setVisible(n.visibleOn || []) }
+  const open = (n) => {
+    const d = n === 'new' ? NOTE_BLANK : { title: n.title, content: n.content || '', term: n.term || 'Term 1', visibleOn: n.visibleOn || [] }
+    setEditing(n); setDraft(d); setStart(d)
+  }
+  const dirty = editing && JSON.stringify(draft) !== JSON.stringify(start)
+  const close = () => { if (!dirty || window.confirm('Discard your changes to this note?')) setEditing(null) }
+  const set = (k) => (v) => setDraft(d => ({ ...d, [k]: v }))
+  const toggleVis = v => setDraft(d => ({ ...d, visibleOn: d.visibleOn.includes(v) ? d.visibleOn.filter(x => x !== v) : [...d.visibleOn, v] }))
 
   const save = async () => {
-    if (!teacherId) return; setSaving(true)
+    if (!teacherId || !draft.title.trim()) return
+    setSaving(true)
     try {
       if (editing === 'new') {
-        await fetch(`${API}/api/portal/lesson-notes`, {
+        await portalFetch('/api/portal/lesson-notes', {
           method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ teacherId, subjectId, classId, term, title, content, visibleOn: visible }),
+          body: JSON.stringify({ teacherId, subjectId, classId, ...draft }),
         })
       } else {
-        await fetch(`${API}/api/portal/lesson-notes/${editing._id}`, {
+        await portalFetch(`/api/portal/lesson-notes/${editing._id}`, {
           method: 'PUT', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ teacherId, term, title, content, visibleOn: visible }),
+          body: JSON.stringify({ teacherId, ...draft }),
         })
       }
+      notify('success', `“${draft.title}” saved`)
       setEditing(null); load()
-    } finally { setSaving(false) }
+    } catch (e) { notify('error', e.message) } finally { setSaving(false) }
   }
 
-  const toggleVis = v => setVisible(prev => prev.includes(v) ? prev.filter(x => x !== v) : [...prev, v])
+  const remove = async () => {
+    if (!window.confirm(`Delete “${editing.title}”? This can't be undone.`)) return
+    setSaving(true)
+    try {
+      await portalFetch(`/api/portal/lesson-notes/${editing._id}?teacherId=${teacherId}`, { method: 'DELETE' })
+      notify('success', 'Note deleted')
+      setEditing(null); load()
+    } catch (e) { notify('error', e.message) } finally { setSaving(false) }
+  }
 
   if (editing) return (
     <div className="tea-part-content">
+      <Notice notice={notice} onClose={clearNotice} />
       <div className="tea-card">
         <div className="tea-card__head">
-          <span className="tea-card__title">{editing === 'new' ? 'New Lesson Note' : 'Edit Note'}</span>
-          <button className="tea-btn tea-btn--ghost tea-btn--sm" onClick={() => setEditing(null)}>Cancel</button>
+          <span className="tea-card__title">{editing === 'new' ? 'New lesson note' : 'Edit note'}{dirty && <em className="tea-unsaved"> · unsaved</em>}</span>
+          <div className="tea-card__action">
+            {editing !== 'new' && <button className="tea-btn tea-btn--ghost tea-btn--sm tea-btn--danger" onClick={remove} disabled={saving}><FiTrash2 size={12} /> Delete</button>}
+            <button className="tea-btn tea-btn--ghost tea-btn--sm" onClick={close} disabled={saving}>Cancel</button>
+          </div>
         </div>
         <div className="tea-card__body tea-card__body--pad tea-note-editor">
           <div className="tea-field">
             <span>Title</span>
-            <input
-              className="tea-input"
-              placeholder="e.g. Introduction to Quadratic Equations"
-              value={title}
-              onChange={e => setTitle(e.target.value)}
-            />
+            <input className="tea-input" placeholder="e.g. Introduction to Quadratic Equations" value={draft.title} onChange={e => set('title')(e.target.value)} autoFocus={editing === 'new'} />
           </div>
           <div className="tea-note-editor__row">
             <div className="tea-field">
               <span>Term</span>
-              <select className="tea-select" value={term} onChange={e => setTerm(e.target.value)}>
+              <select className="tea-select" value={draft.term} onChange={e => set('term')(e.target.value)}>
                 <option>Term 1</option><option>Term 2</option><option>Term 3</option>
               </select>
             </div>
           </div>
-          <RichEditor value={content} onChange={setContent} minHeight={300} />
+          <RichEditor key={editing === 'new' ? 'new' : editing._id} value={draft.content} onChange={set('content')} minHeight={300} />
 
-          {/* Publish options + Save button */}
           <div className="tea-note-publish">
             <div className="tea-note-publish__row">
               <span className="tea-note-publish__label">Publish to:</span>
               {['syllabus', 'library'].map(v => (
                 <label key={v} className="tea-checkbox tea-note-publish__checkbox">
-                  <input type="checkbox" checked={visible.includes(v)} onChange={() => toggleVis(v)} />
+                  <input type="checkbox" checked={draft.visibleOn.includes(v)} onChange={() => toggleVis(v)} />
                   {v.charAt(0).toUpperCase() + v.slice(1)}
                 </label>
               ))}
+              {!draft.visibleOn.length && <span className="tea-muted-sm">Private: only you will see it</span>}
             </div>
-            <button className="tea-btn tea-btn--wide tea-note-publish__save" onClick={save} disabled={saving}>
+            <button className="tea-btn tea-btn--wide tea-note-publish__save" onClick={save} disabled={saving || !draft.title.trim() || !dirty}>
               <FiSave size={16} />
-              {saving ? 'Saving…' : 'Save & Publish'}
+              {saving ? 'Saving…' : draft.visibleOn.length ? 'Save & publish' : 'Save'}
             </button>
           </div>
         </div>
@@ -750,10 +716,18 @@ function PartLessonNotes({ profile }) {
     </div>
   )
 
+  const needle = query.trim().toLowerCase()
+  const shown = (notes || []).filter(n => (!termF || n.term === termF) && (!needle || `${n.title} ${n.subject?.name || ''}`.toLowerCase().includes(needle)))
+
   return (
     <div className="tea-part-content">
-      <div className="tea-note-list-head" style={{ justifyContent: 'flex-end' }}>
-        <button className="tea-btn tea-btn--sm" onClick={openNew}><FiPlus size={13} /> New note</button>
+      <Notice notice={notice} onClose={clearNotice} />
+      <div className="tea-note-list-head">
+        <input className="tea-input tea-note-search" value={query} onChange={e => setQuery(e.target.value)} placeholder="Search your notes…" aria-label="Search notes" />
+        <select className="tea-select tea-note-term" value={termF} onChange={e => setTermF(e.target.value)} aria-label="Term">
+          <option value="">All terms</option><option>Term 1</option><option>Term 2</option><option>Term 3</option>
+        </select>
+        <button className="tea-btn tea-btn--sm" onClick={() => open('new')}><FiPlus size={13} /> New note</button>
       </div>
 
       {notes === null ? (
@@ -770,19 +744,22 @@ function PartLessonNotes({ profile }) {
             <span>Write your first note and choose whether it appears on the syllabus, the library, or both.</span>
           </div>
         </div>
+      ) : !shown.length ? (
+        <p className="tea-empty">No notes match your search.</p>
       ) : (
         <div className="tea-note-list">
-          {notes.map(n => (
-            <button key={n._id} type="button" className="tea-note-row" onClick={() => openEdit(n)}>
+          {shown.map(n => (
+            <button key={n._id} type="button" className="tea-note-row" onClick={() => open(n)}>
               <div className="tea-note-row__body">
                 <div className="tea-note-row__title">{n.title}</div>
                 <div className="tea-note-row__meta">
-                  {n.subject?.name || ''}{n.term ? ` · ${n.term}` : ''} · {new Date(n.createdAt).toLocaleDateString()}
+                  {[n.subject?.name, n.term, `Updated ${new Date(n.updatedAt || n.createdAt).toLocaleDateString()}`].filter(Boolean).join(' · ')}
                 </div>
                 <div className="tea-note-row__pills">
                   {(n.visibleOn || []).map(v => (
                     <span key={v} className={`tea-note-pill tea-note-pill--${v}`}>{v}</span>
                   ))}
+                  {!(n.visibleOn || []).length && <span className="tea-note-pill">Private</span>}
                   {n.syllabusHidden && (n.visibleOn || []).includes('syllabus') && (
                     <span className="tea-note-pill tea-note-pill--hidden" title={n.syllabusHidden.note || undefined}>
                       Hidden from syllabus by Academics{n.syllabusHidden.note ? `: ${n.syllabusHidden.note}` : ''}
@@ -980,7 +957,9 @@ function PartTimetableBuilder({ profile }) {
   const [teachers,   setTeachers]   = useState([])
   const [selClassId, setSelClassId] = useState(null)
   const [selYg,      setSelYg]      = useState('SHS 1')
-  const [term,       setTerm]       = useState('Term 1')
+  const [term,       setTerm]       = useState(currentTermGuess)
+  const [baseline,   setBaseline]   = useState('{}')   // periods as last loaded/saved
+  const [notice, notify, clearNotice] = useNotice()
   // periods: { 'Mon:07:30': { subjectId, teacherId } }
   const [periods,    setPeriods]    = useState({})
   const [modal,      setModal]      = useState(null)  // { day, start, end } | null
@@ -993,13 +972,13 @@ function PartTimetableBuilder({ profile }) {
   useEffect(() => {
     if (!teacherId || !isHod) return
     Promise.all([
-      fetch(`${API}/api/portal/hod/${teacherId}/classes`).then(r => r.json()),
-      fetch(`${API}/api/portal/hod/${teacherId}/teachers`).then(r => r.json()),
+      portalFetch(`/api/portal/hod/${teacherId}/classes`),
+      portalFetch(`/api/portal/hod/${teacherId}/teachers`),
     ]).then(([cls, tch]) => {
       setClasses(Array.isArray(cls) ? cls : [])
       setTeachers(Array.isArray(tch) ? tch : [])
-    }).catch(() => {})
-  }, [teacherId, isHod])
+    }).catch(e => notify('error', e.message))
+  }, [teacherId, isHod, notify])
 
   // Filtered class list by year group
   const filteredClasses = classes.filter(c => c.yearGroup === selYg)
@@ -1008,8 +987,8 @@ function PartTimetableBuilder({ profile }) {
   useEffect(() => {
     if (!selClassId || !teacherId || !isHod) return
     setLoading(true)
-    fetch(`${API}/api/portal/hod/${teacherId}/timetable/${selClassId}?term=${encodeURIComponent(term)}`)
-      .then(r => r.json())
+    setPeriods({}); setBaseline('{}')
+    portalFetch(`/api/portal/hod/${teacherId}/timetable/${selClassId}?term=${encodeURIComponent(term)}`)
       .then(tt => {
         const map = {}
         ;(tt.periods || []).forEach(p => {
@@ -1021,11 +1000,15 @@ function PartTimetableBuilder({ profile }) {
             teacherName:  p.teacher ? `${p.teacher.firstName || ''} ${p.teacher.lastName || ''}`.trim() : '',
           }
         })
-        setPeriods(map)
+        setPeriods(map); setBaseline(JSON.stringify(map))
       })
-      .catch(() => {})
+      .catch(e => notify('error', e.message))
       .finally(() => setLoading(false))
-  }, [selClassId, term, teacherId, isHod])
+  }, [selClassId, term, teacherId, isHod, notify])
+
+  const dirty = JSON.stringify(periods) !== baseline
+  // Ask before leaving a class/term with unsaved periods.
+  const guard = (fn) => () => { if (!dirty || window.confirm('You have unsaved timetable changes. Discard them?')) fn() }
 
   const openModal = (day, slot) => {
     const key  = `${day}:${slot.start}`
@@ -1070,13 +1053,15 @@ function PartTimetableBuilder({ profile }) {
           teacher:  v.teacherId  || undefined,
         }
       })
-      await fetch(`${API}/api/portal/hod/${teacherId}/timetable/${selClassId}`, {
+      await portalFetch(`/api/portal/hod/${teacherId}/timetable/${selClassId}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ term, createdBy: teacherId, periods: periodsArr }),
       })
+      setBaseline(JSON.stringify(periods))
       setSaved(true); setTimeout(() => setSaved(false), 2500)
-    } finally { setSaving(false) }
+      notify('success', `Timetable saved for ${term}`)
+    } catch (e) { notify('error', e.message) } finally { setSaving(false) }
   }
 
   if (!isHod) return (
@@ -1095,6 +1080,7 @@ function PartTimetableBuilder({ profile }) {
 
   return (
     <div className="tea-part-content">
+      <Notice notice={notice} onClose={clearNotice} />
       {/* Period editor modal */}
       {modal && (
         <div className="tea-tt-modal-backdrop" onClick={e => { if (e.target === e.currentTarget) setModal(null) }}>
@@ -1137,7 +1123,7 @@ function PartTimetableBuilder({ profile }) {
             <React.Fragment key={yg}>
               <button
                 className={`tea-tt-yg-btn${selYg === yg ? ' tea-tt-yg-btn--active' : ''}`}
-                onClick={() => { setSelYg(yg); setSelClassId(null); setPeriods({}) }}
+                onClick={guard(() => { setSelYg(yg); setSelClassId(null); setPeriods({}); setBaseline('{}') })}
               >
                 {yg}
                 <FiChevronRight size={12} style={{ transform: selYg === yg ? 'rotate(90deg)' : 'none', transition: 'transform 0.15s' }} />
@@ -1146,7 +1132,7 @@ function PartTimetableBuilder({ profile }) {
                 <button
                   key={c._id}
                   className={`tea-tt-cls-btn${selClassId === c._id ? ' tea-tt-cls-btn--active' : ''}`}
-                  onClick={() => setSelClassId(c._id)}
+                  onClick={guard(() => setSelClassId(c._id))}
                   title={c.name}
                 >
                   {c.name.replace(/^SHS \d+ [^0-9]+\s*/, '')}
@@ -1178,11 +1164,11 @@ function PartTimetableBuilder({ profile }) {
                 <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
                   <div className="tea-term-switch">
                     {['Term 1', 'Term 2', 'Term 3'].map(t => (
-                      <button key={t} className={`tea-term-btn${term === t ? ' tea-term-btn--active' : ''}`} onClick={() => setTerm(t)}>{t}</button>
+                      <button key={t} className={`tea-term-btn${term === t ? ' tea-term-btn--active' : ''}`} onClick={guard(() => setTerm(t))}>{t}</button>
                     ))}
                   </div>
                   <button className="tea-btn tea-btn--sm" onClick={save} disabled={saving}>
-                    <FiSave size={12} />{saving ? 'Saving…' : saved ? 'Saved!' : 'Save'}
+                    <FiSave size={12} />{saving ? 'Saving…' : saved ? 'Saved!' : dirty ? 'Save changes' : 'Save'}
                   </button>
                 </div>
               </div>
@@ -1300,7 +1286,10 @@ export default function Teacher() {
   const { setSideMenu, setSearchConfig, setNotchText, applyNotchTabs, setNotchActiveTab } = useOutletContext()
   const { unreadCount } = useSocket() || {}
 
-  const [partIdx,   setPartIdx]   = useState(0)
+  // Reopen on the section (and sub-tab) the teacher last used.
+  const [partIdx,   setPartIdx]   = useState(() => {
+    try { return Math.max(0, ALL_PARTS.findIndex(p => p.value === localStorage.getItem(PART_KEY))) } catch { return 0 }
+  })
   const [activeTab, setActiveTab] = useState(null)
   const [profile,   setProfile]   = useState(null)
   const [classInfo, setClassInfo] = useState(null)
@@ -1333,10 +1322,12 @@ export default function Teacher() {
       .then(r => r.json()).then(setClassInfo).catch(() => {})
   }, [profile?.classTeacherOf?._id, profile?.teacherId])
 
-  // Reset active sub-tab when part changes
+  // Restore the sub-tab when the part changes
   useEffect(() => {
-    setActiveTab(tabs ? tabs[0] : null)
-  }, [partIdx])
+    setActiveTab(savedTab(currentPart.value, tabs))
+    try { localStorage.setItem(PART_KEY, currentPart.value) } catch { /* private mode */ }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [currentPart.value])
 
   // Sync notch tabs + sidebar
   useEffect(() => {
@@ -1365,20 +1356,24 @@ export default function Teacher() {
     const t = setTimeout(() => {
       if (tabs) {
         applyNotchTabs(tabs.map(label => ({ label, value: label, icon: TAB_ICON[label] ?? null })))
-        setNotchActiveTab(tabs[0])
+        setNotchActiveTab(savedTab(currentPart.value, tabs))
       } else {
         applyNotchTabs([])
       }
     }, 0)
     return () => clearTimeout(t)
-  }, [partIdx, setSideMenu, setSearchConfig, setNotchText, applyNotchTabs, setNotchActiveTab, tabs, currentPart.label, unreadCount])
+  }, [partIdx, setSideMenu, setSearchConfig, setNotchText, applyNotchTabs, setNotchActiveTab, tabs, currentPart.label, currentPart.value, unreadCount])
 
   // Listen for notch tab changes
   useEffect(() => {
-    const h = e => { if (e.detail?.value) setActiveTab(e.detail.value) }
+    const h = e => {
+      if (!e.detail?.value) return
+      setActiveTab(e.detail.value)
+      try { localStorage.setItem(`${TAB_KEY}:${currentPart.value}`, e.detail.value) } catch { /* private mode */ }
+    }
     window.addEventListener('notchTabChange', h)
     return () => window.removeEventListener('notchTabChange', h)
-  }, [])
+  }, [currentPart.value])
 
   const goToPart = useCallback((idx, parts) => {
     setPartIdx(Math.max(0, Math.min(parts.length - 1, idx)))
@@ -1386,7 +1381,7 @@ export default function Teacher() {
 
   const renderAssessment = () => {
     if (activeTab === 'Register')          return <PartRegister   profile={profile} classInfo={classInfo} />
-    if (activeTab === 'Class Assessment')  return <PartAssessment profile={profile} classInfo={classInfo} />
+    if (activeTab === 'Class Assessment')  return <PartAssessment />
     return <PartRoster profile={profile} classInfo={classInfo} />
   }
 
@@ -1396,11 +1391,11 @@ export default function Teacher() {
         {currentPart.value === 'assessment'   && renderAssessment()}
         {currentPart.value === 'schedule'     && <PartSchedule           profile={profile} />}
         {currentPart.value === 'lesson-notes' && <PartLessonNotes        profile={profile} />}
-        {currentPart.value === 'syllabus'     && <PartSyllabus           profile={profile} />}
-        {currentPart.value === 'media'        && <PartMedia              profile={profile} />}
+        {currentPart.value === 'syllabus'     && <div className="tea-part-content"><PartSyllabus /></div>}
+        {currentPart.value === 'media'        && <div className="tea-part-content"><PartMedia profile={profile} /></div>}
         {currentPart.value === 'profile'      && <PartProfile            tab={activeTab} profile={profile} />}
         {currentPart.value === 'timetable'    && <PartTimetableBuilder   profile={profile} />}
-        {currentPart.value === 'department'   && <PartDepartment         profile={profile} />}
+        {currentPart.value === 'department'   && <div className="tea-part-content"><PartDepartment profile={profile} /></div>}
       </div>
 
       <PartNavButton

@@ -355,6 +355,20 @@ router.put('/lesson-notes/:id', async (req, res) => {
   } catch (err) { res.status(500).json({ error: err.message }) }
 })
 
+//   DELETE /api/portal/lesson-notes/:id?teacherId=   (author only)
+router.delete('/lesson-notes/:id', async (req, res) => {
+  try {
+    const doc = await LessonNote.findById(req.params.id).select('teacher').lean()
+    if (!doc) return res.status(404).json({ error: 'Not found' })
+    const teacher = await resolveTeacher(req.query.teacherId)
+    if (!teacher || doc.teacher.toString() !== teacher._id.toString()) {
+      return res.status(403).json({ error: 'You can only delete your own notes' })
+    }
+    await LessonNote.deleteOne({ _id: doc._id })
+    res.json({ ok: true })
+  } catch (err) { res.status(500).json({ error: err.message }) }
+})
+
 // ---------------------------------------------------------------------------
 // HOD: class list for their department
 //   GET /api/portal/hod/:id/classes?yearGroup=SHS+1

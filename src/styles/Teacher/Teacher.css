@@ -1026,3 +1026,60 @@
   .teacher-portal .tea-nav-prev, .teacher-portal .tea-nav-next { height: 48px; }
   .teacher-portal .tea-nav-menu { width: 100%; transform-origin: bottom center; }
 }
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   Quality-of-life additions (Dec 2026): unsaved markers, register tools,
+   note search, today's lessons.
+═══════════════════════════════════════════════════════════════════════════ */
+.tea-unsaved { font-style: normal; font-size: 0.75rem; font-weight: 600; color: var(--color-warning); }
+.tea-muted-sm { font-size: 0.74rem; color: var(--color-text-muted); }
+.tea-btn--danger { color: var(--color-danger); }
+.tea-btn--danger:hover:not(:disabled) { background: color-mix(in srgb, var(--color-danger) 10%, transparent); }
+
+/* Register */
+.tea-reg-head { flex-wrap: wrap; gap: 10px; }
+.tea-reg-date { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.tea-reg-status { display: inline-flex; align-items: center; gap: 4px; font-size: 0.75rem; font-weight: 600; color: var(--color-text-muted); }
+.tea-reg-status.is-saved { color: var(--color-success); }
+.tea-reg-status.is-dirty { color: var(--color-warning); }
+.tea-reg-warn { display: flex; align-items: center; gap: 6px; margin: 0 0 10px; font-size: 0.78rem; color: var(--color-warning); }
+.tea-reg-days { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 8px; margin-bottom: 4px; scrollbar-width: thin; }
+.tea-reg-day {
+  flex: 0 0 auto; display: grid; gap: 1px; text-align: left; padding: 6px 10px;
+  border: 1px solid var(--border-color); border-radius: 9px; background: var(--background-surface);
+  color: var(--color-text-primary); font: inherit; cursor: pointer;
+}
+.tea-reg-day span { font-size: 0.76rem; font-weight: 600; }
+.tea-reg-day small { font-size: 0.68rem; color: var(--color-text-muted); }
+.tea-reg-day:hover { background: var(--background-hover); }
+.tea-reg-day.is-on { border-color: var(--color-accent); background: color-mix(in srgb, var(--color-accent) 10%, var(--background-surface)); }
+.tea-register-summary { align-items: center; flex-wrap: wrap; }
+.tea-reg-search { margin: 8px 0; }
+button.tea-register-row { width: 100%; border: 0; background: transparent; font: inherit; text-align: left; cursor: pointer; }
+button.tea-register-row.tea-register-row--absent { background: color-mix(in srgb, var(--color-danger) 6%, transparent); }
+button.tea-register-row:focus-visible { outline: 2px solid var(--color-accent); outline-offset: -2px; }
+.tea-reg-tip { margin: 10px 0 0; font-size: 0.74rem; color: var(--color-text-muted); }
+
+/* Lesson notes list */
+.tea-note-list-head { gap: 8px; flex-wrap: wrap; }
+.tea-note-search { flex: 1 1 220px; width: auto; }
+.tea-note-term { width: auto; flex: 0 0 auto; }
+
+/* Schedule: today's lessons */
+.tea-today {
+  display: flex; align-items: stretch; gap: 10px; flex-wrap: wrap; padding: 12px 14px;
+  border: 1px solid var(--border-color); border-radius: 14px; box-shadow: var(--card-shadow);
+  background: radial-gradient(120% 140% at 100% 0%, color-mix(in srgb, var(--color-accent) 12%, transparent) 0%, transparent 60%), var(--background-surface);
+}
+.tea-today__head { display: grid; align-content: center; gap: 2px; min-width: 90px; }
+.tea-today__head strong { font-size: 0.95rem; color: var(--color-text-primary); }
+.tea-today__head span { font-size: 0.74rem; color: var(--color-text-muted); }
+.tea-today__now, .tea-today__next { flex: 1 1 180px; display: grid; gap: 1px; padding: 8px 12px; border-radius: 10px; background: var(--background-hover); }
+.tea-today__now { background: var(--color-accent); color: var(--color-accent-fg, #fff); }
+.tea-today__now small, .tea-today__next small { font-size: 0.68rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; opacity: 0.85; }
+.tea-today__next small { color: var(--color-text-muted); }
+.tea-today__now b, .tea-today__next b { font-size: 0.9rem; }
+.tea-today__next b { color: var(--color-text-primary); }
+.tea-today__now span, .tea-today__next span { font-size: 0.76rem; opacity: 0.9; }
+.tea-today__next span { color: var(--color-text-secondary); }
+.tea-schedule-cell--now { box-shadow: 0 0 0 2px var(--color-accent) !important; }

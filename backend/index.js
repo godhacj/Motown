@@ -46,6 +46,7 @@ app.use('/api/map-locations',  require('./routes/mapLocations'));
 app.use('/api/school-profile', require('./routes/schoolProfile'));
 app.use('/api/posts',          require('./routes/pagePosts'));
 app.use('/api/orders',         require('./routes/orders'));
+app.use('/api/portal/assess',  require('./routes/teacherAssess'));  // before /api/portal
 app.use('/api/portal',         require('./routes/teacherPortal'));
 app.use('/api/classes',        require('./routes/classes'));
 app.use('/api/campus-highlights', require('./routes/campusHighlights'));

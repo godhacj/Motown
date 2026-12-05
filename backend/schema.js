@@ -1040,6 +1040,7 @@ const ClassAttendance = mongoose.models.ClassAttendance || mongoose.model('Class
 const classAssessmentScoreSchema = new mongoose.Schema({
   student: { type: mongoose.Schema.Types.ObjectId, ref: 'Student' },
   score:   { type: Number },
+  absent:  { type: Boolean },   // missed it (counts as no score, shown as "Abs")
 }, { _id: false })
 
 const classAssessmentSchema = new mongoose.Schema({
@@ -1048,13 +1049,20 @@ const classAssessmentSchema = new mongoose.Schema({
   customType: { type: String },
   maxScore:   { type: Number, required: true },
   subject:    { type: mongoose.Schema.Types.ObjectId, ref: 'Subject' },
+  // Curriculum subject name (utils/curriculum.js). Older records only have
+  // the Subject ref above.
+  subjectName:  { type: String },
   class:      { type: mongoose.Schema.Types.ObjectId, ref: 'AchiClass', required: true },
   date:       { type: Date },
+  term:         { type: String, enum: ['Term 1','Term 2','Term 3'] },
+  academicYear: { type: String },
+  notes:        { type: String },
   createdBy:  { type: mongoose.Schema.Types.ObjectId, ref: 'Teacher' },
   scores:     [classAssessmentScoreSchema],
 }, { timestamps: true })
 
 classAssessmentSchema.index({ class: 1, createdAt: -1 })
+classAssessmentSchema.index({ class: 1, subjectName: 1, academicYear: 1 })
 
 const ClassAssessment = mongoose.models.ClassAssessment || mongoose.model('ClassAssessment', classAssessmentSchema)
 
