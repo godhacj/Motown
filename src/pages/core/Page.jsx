@@ -7,6 +7,8 @@ import SignInGateModal from '../../components/SignInGateModal'
 import useIsGuest from '../../hooks/useIsGuest'
 import useReactions from '../../hooks/useReactions'
 import useComments from '../../hooks/useComments'
+import { useSettings } from '../../contexts/SettingsContext.jsx'
+import { lightImage } from '../../config/imageQuality'
 import '../../styles/core/Page.css'
 
 
@@ -58,6 +60,7 @@ function Avatar({ src, name, size = 36 }) {
 }
 
 function PostCard({ post, liked, saved, likeCount, saveCount, shareCount, commentCount: serverCommentCount, onCommentCount, onLike, onSave, onShare, onGuestComment }) {
+  const { settings } = useSettings()
   const [commentsOpen, setCommentsOpen] = useState(false)
   const [commentInput, setCommentInput] = useState('')
   const inputRef = useRef(null)
@@ -100,7 +103,7 @@ function PostCard({ post, liked, saved, likeCount, saveCount, shareCount, commen
 
       {/* ── Image ── */}
       <div className="post-image-wrap">
-        <img src={post.src} alt={post.title} className="post-image" loading="lazy" />
+        <img src={settings.dataSaver ? lightImage(post.src, 800) : post.src} alt={post.title} className="post-image" loading="lazy" />
       </div>
 
       {/* ── Action bar ── */}

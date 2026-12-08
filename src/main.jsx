@@ -11,36 +11,20 @@ import { AdminAuthProvider } from './contexts/AdminAuthContext.jsx'
 import { SocketProvider } from './contexts/SocketContext.jsx'
 import App from './App.jsx'
 import { installAuthFetch } from './config/session'
+import { applySettingsToRoot, readCachedSettings } from './config/settingsStore'
+import { SettingsProvider } from './contexts/SettingsContext.jsx'
 
 // Attach the session token to every API request (see config/session.js).
 installAuthFetch()
 
-// Apply saved or system theme before app renders so the whole page uses correct variables
+// Apply the saved settings (theme is handled by next-themes) before the first
+// paint so the page doesn't flash with the wrong text size or contrast.
 try {
-  const saved = localStorage.getItem('site-theme')
-  if (saved) {
-    document.documentElement.setAttribute('data-theme', saved)
-  } else if (typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) {
-    document.documentElement.setAttribute('data-theme', 'dark')
-    try { localStorage.setItem('site-theme', 'dark') } catch (e) {}
-  }
-} catch (e) {}
-
-// Apply settings attributes before first paint to avoid a flash
-try {
-  const SETTING_DEFAULTS = {
-    fontScale: 'medium', reducedMotion: false,
-    highContrast: false, largeText: false, focusIndicators: true,
-  }
-  const raw = localStorage.getItem('motownSettings')
-  const cfg = raw ? { ...SETTING_DEFAULTS, ...JSON.parse(raw) } : SETTING_DEFAULTS
-  const root = document.documentElement
-  root.setAttribute('data-font-scale',       cfg.fontScale)
-  root.setAttribute('data-reduced-motion',   String(cfg.reducedMotion))
-  root.setAttribute('data-high-contrast',    String(cfg.highContrast))
-  root.setAttribute('data-large-text',       String(cfg.largeText))
-  root.setAttribute('data-focus-indicators', String(cfg.focusIndicators))
-} catch (e) {}
+  const saved = readCachedSettings()
+  applySettingsToRoot(saved)
+  const dark = window.matchMedia?.('(prefers-color-scheme: dark)').matches
+  document.documentElement.setAttribute('data-theme', saved.theme === 'system' ? (dark ? 'dark' : 'light') : saved.theme)
+} catch { /* storage unavailable */ }
 
 createRoot(document.getElementById('root')).render(
   <StrictMode>
@@ -54,7 +38,9 @@ createRoot(document.getElementById('root')).render(
           enableSystem
           themes={["light", "dark", "ocean", "forest", "sunset"]}
         >
-          <App />
+          <SettingsProvider>
+            <App />
+          </SettingsProvider>
         </ThemeProvider>
       </NotchProvider>
       </SocketProvider>

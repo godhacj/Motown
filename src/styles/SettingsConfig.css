@@ -1,29 +1,16 @@
 /* ═══════════════════════════════════════════════════════════════
    SETTINGS CONFIG
    All rules in this file are driven by data-* attributes that
-   useSettingsSync() writes onto <html> whenever motownSettings
-   changes in localStorage.  No JavaScript required at render time.
+   SettingsContext (src/config/settingsStore.js → applySettingsToRoot)
+   writes onto <html> whenever a setting changes.  No JavaScript required at render time.
 ═══════════════════════════════════════════════════════════════ */
 
 /* ── FONT SCALE ─────────────────────────────────────────────── */
 /* Scales the base rem from which everything inherits */
 :root[data-font-scale="small"]  { font-size: 13px; }
 :root[data-font-scale="medium"] { font-size: 16px; }
-:root[data-font-scale="large"]  { font-size: 19px; }
-
-/* ── LARGE TEXT MODE ────────────────────────────────────────── */
-/* Boosts reading content specifically without touching UI chrome */
-:root[data-large-text="true"] body,
-:root[data-large-text="true"] p,
-:root[data-large-text="true"] li,
-:root[data-large-text="true"] td,
-:root[data-large-text="true"] .faq-answer p,
-:root[data-large-text="true"] .about-hero__description,
-:root[data-large-text="true"] .sett-row__hint,
-:root[data-large-text="true"] .badge-popup p {
-  font-size: 1.1em;
-  line-height: 1.75;
-}
+:root[data-font-scale="large"]  { font-size: 18px; }
+:root[data-font-scale="xlarge"] { font-size: 20px; }
 
 /* ── REDUCED MOTION ─────────────────────────────────────────── */
 /* Overrides every transition and animation app-wide */
@@ -73,4 +60,68 @@
 /* Strip the browser default so our rules above are the only source of truth */
 * {
   outline: none;
+}
+
+/* ── LEFT-HANDED CONTROLS ───────────────────────────────────── */
+/* Floating bottom controls (section switchers, sign-in, action buttons)
+   move from the bottom-right corner to the bottom-left. */
+:root[data-hand="left"] .stu-nav-wrapper,
+:root[data-hand="left"] .tea-nav-wrapper,
+:root[data-hand="left"] .sn-wrapper,
+:root[data-hand="left"] .sib-wrapper {
+  right: auto;
+  left: 2.5rem;
+  align-items: flex-start;
+}
+:root[data-hand="left"] .stu-nav-menu,
+:root[data-hand="left"] .tea-nav-menu,
+:root[data-hand="left"] .sn-menu,
+:root[data-hand="left"] .sib-menu { transform-origin: bottom left; }
+:root[data-hand="left"] .ann-fab { right: auto; left: 1.5rem; }
+:root[data-hand="left"] .saved-fab { right: auto; left: 28px; }
+/* Phones: the switchers already span the width — just mirror the order so
+   the main button sits under the left thumb. */
+@media (max-width: 600px) {
+  :root[data-hand="left"] .stu-nav-wrapper,
+  :root[data-hand="left"] .tea-nav-wrapper,
+  :root[data-hand="left"] .sib-wrapper { left: 1.25rem; right: 1.25rem; align-items: stretch; }
+  :root[data-hand="left"] .sn-wrapper { left: 1rem; }
+}
+
+/* ── TAB NAMES IN THE NOTCH (phones) ────────────────────────── */
+/* The current tab shows its name beside its icon; the others stay icons.
+   Its highlighter stretches to a rounded pill around icon + name. */
+@media (max-width: 640px) {
+  :root[data-notch-labels="true"] .notch--nav:not([data-tab-count="7"]):not([data-tab-count="8"]):not([data-tab-count="9"]):not([data-tab-count="10"]) .tooltip-wrapper:has(.notch-tab--active) {
+    flex: 2.4 1 0%;
+  }
+  :root[data-notch-labels="true"] .notch--nav:not([data-tab-count="7"]):not([data-tab-count="8"]):not([data-tab-count="9"]):not([data-tab-count="10"]) .notch-tab--active {
+    gap: 5px;
+    padding: 0 8px;
+  }
+  :root[data-notch-labels="true"] .notch--nav:not([data-tab-count="7"]):not([data-tab-count="8"]):not([data-tab-count="9"]):not([data-tab-count="10"]) .notch-tab--active .notch-tab__label {
+    position: static;
+    width: auto;
+    height: auto;
+    margin: 0;
+    clip: auto;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    font-size: 0.78rem;
+  }
+  :root[data-notch-labels="true"] .notch--nav:not([data-tab-count="7"]):not([data-tab-count="8"]):not([data-tab-count="9"]):not([data-tab-count="10"]) .notch-tab--active::before {
+    left: 0;
+    width: 100%;
+    aspect-ratio: auto;
+    transform: none;
+  }
+}
+
+/* ── GALLERY ANIMATIONS / DATA SAVER ────────────────────────── */
+/* Off (or Data saver on): gallery cards and the photo viewer open instantly. */
+:root[data-gallery-animations="false"] .gallery-main *,
+:root[data-gallery-animations="false"] [class^="gm-"],
+:root[data-gallery-animations="false"] [class*=" gm-"] {
+  animation: none !important;
+  transition: none !important;
 }

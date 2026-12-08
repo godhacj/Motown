@@ -1,111 +1,90 @@
-import React, { useEffect, useState, useCallback } from 'react'
+import { createContext, useContext, useEffect, useId, useMemo, useState } from 'react'
 import { useOutletContext } from 'react-router-dom'
-import { useTheme } from 'next-themes'
 import {
-  FiSun, FiMoon, FiDroplet, FiFeather, FiCloud,
-  FiChevronDown, FiCheck, FiInfo, FiLock, FiAlertCircle,
+  FiSun, FiMoon, FiDroplet, FiFeather, FiCloud, FiMonitor,
+  FiChevronDown, FiCheck, FiLock, FiAlertCircle, FiSmartphone, FiEye,
+  FiBell, FiMessageSquare, FiBook, FiImage, FiCompass, FiCloudOff, FiLoader, FiRotateCcw, FiLogOut,
 } from 'react-icons/fi'
 import { Icons } from '../assets/icons'
 import API from '../config/api'
 import useCurrentSession from '../hooks/useCurrentSession'
-import '../styles/Settings.css'
+import { useSettings } from '../contexts/SettingsContext.jsx'
 import { storeRenewedToken } from '../config/session'
+import { playChime } from '../config/chime'
+import '../styles/Settings.css'
 
-// ── localStorage key ──────────────────────────────────────────────────────
-const LS_KEY = 'motownSettings'
+/* Settings page.
+ *
+ * Every control reads and writes through useSettings(): signed in, each change
+ * is saved to the account (and so follows you to any device); as a guest it
+ * stays on this device. The topbar search filters rows by label, hint and
+ * keywords. */
 
-// ── Default values ────────────────────────────────────────────────────────
-const DEFAULTS = {
-  // Appearance
-  theme: 'light',
-  fontScale: 'medium',
-  reducedMotion: false,
-  highContrast: false,
-  // Notifications
-  notifyAnnouncements: true,
-  notifyMessages: true,
-  notifyEvents: true,
-  notifyGrades: false,
-  notifySound: false,
-  // Privacy
-  showProfile: 'everyone',
-  showActivity: true,
-  allowMessages: 'school',
-  shareUsageData: false,
-  // Gallery
-  galleryColumns: 'auto',
-  galleryLikesSaved: true,
-  galleryAnimations: true,
-  // Account
-  displayName: '',
-  language: 'en',
-  timezone: 'Africa/Accra',
-  // Accessibility
-  largeText: false,
-  focusIndicators: true,
-  screenReader: false,
-}
+const SearchContext = createContext('')
+const RowContext = createContext(null)
 
-function loadSettings() {
-  try {
-    const raw = localStorage.getItem(LS_KEY)
-    return raw ? { ...DEFAULTS, ...JSON.parse(raw) } : { ...DEFAULTS }
-  } catch {
-    return { ...DEFAULTS }
-  }
-}
+const norm = (s) => String(s || '').toLowerCase()
 
-function saveSettings(settings) {
-  try {
-    localStorage.setItem(LS_KEY, JSON.stringify(settings))
-    window.dispatchEvent(new Event('motownSettingsChanged'))
-  } catch { /* storage full */ }
-}
-
-// ── Sub-components ────────────────────────────────────────────────────────
+// ── Building blocks ───────────────────────────────────────────────────────
 
 function Section({ title, icon: Icon, children, defaultOpen = false }) {
+  const query = useContext(SearchContext)
   const [open, setOpen] = useState(defaultOpen)
+  const isOpen = open || !!query   // searching opens every section with a match
+  const bodyId = useId()
   return (
-    <div className="sett-section">
+    <section className="sett-section">
       <button
+        type="button"
         className="sett-section__header"
         onClick={() => setOpen(v => !v)}
-        aria-expanded={open}
+        aria-expanded={isOpen}
+        aria-controls={bodyId}
       >
         <span className="sett-section__title-group">
           {Icon && <Icon className="sett-section__icon" />}
           <span className="sett-section__title">{title}</span>
         </span>
-        <FiChevronDown className={`sett-chevron${open ? ' sett-chevron--open' : ''}`} />
+        <FiChevronDown className={`sett-chevron${isOpen ? ' sett-chevron--open' : ''}`} />
       </button>
-      <div className={`sett-section__body${open ? ' sett-section__body--open' : ''}`}>
+      <div id={bodyId} className={`sett-section__body${isOpen ? ' sett-section__body--open' : ''}`}>
         {children}
       </div>
-    </div>
+    </section>
   )
 }
 
-function Row({ label, hint, children }) {
+/** One setting. `wide` puts the control under the label on phones (segmented
+ *  controls with many options); `stacked` always does. */
+function Row({ label, hint, keywords = '', wide, stacked, children }) {
+  const query = useContext(SearchContext)
+  const labelId = useId()
+  const hidden = !!query && !norm(`${label} ${hint} ${keywords}`).includes(query)
+  const cls = `sett-row${wide ? ' sett-row--wide' : ''}${stacked ? ' sett-row--stacked' : ''}`
   return (
-    <div className="sett-row">
+    <div className={cls} hidden={hidden}>
       <div className="sett-row__label-group">
-        <span className="sett-row__label">{label}</span>
+        <span className="sett-row__label" id={labelId}>{label}</span>
         {hint && <span className="sett-row__hint">{hint}</span>}
       </div>
-      <div className="sett-row__control">{children}</div>
+      <RowContext.Provider value={labelId}>
+        <div className="sett-row__control">{children}</div>
+      </RowContext.Provider>
     </div>
   )
 }
 
 function Toggle({ checked, onChange, disabled }) {
+  const labelId = useContext(RowContext)
   return (
     <button
+      type="button"
       role="switch"
-      aria-checked={checked}
+      aria-checked={!!checked}
+      aria-labelledby={labelId}
+      disabled={disabled}
       className={`sett-toggle${checked ? ' sett-toggle--on' : ''}${disabled ? ' sett-toggle--disabled' : ''}`}
       onClick={() => !disabled && onChange(!checked)}
-      type="button"
     >
       <span className="sett-toggle__thumb" />
     </button>
@@ -113,16 +92,19 @@ function Toggle({ checked, onChange, disabled }) {
 }
 
 function Select({ value, onChange, options }) {
+  const labelId = useContext(RowContext)
   return (
     <div className="sett-select-wrap">
       <select
         className="sett-select"
-        value={value}
-        onChange={e => onChange(e.target.value)}
+        aria-labelledby={labelId}
+        value={String(value)}
+        onChange={e => {
+          const picked = options.find(o => String(o.value) === e.target.value)
+          onChange(picked ? picked.value : e.target.value)
+        }}
       >
-        {options.map(o => (
-          <option key={o.value} value={o.value}>{o.label}</option>
-        ))}
+        {options.map(o => <option key={o.value} value={String(o.value)}>{o.label}</option>)}
       </select>
       <FiChevronDown className="sett-select-arrow" />
     </div>
@@ -130,15 +112,17 @@ function Select({ value, onChange, options }) {
 }
 
 function SegmentedControl({ value, onChange, options }) {
+  const labelId = useContext(RowContext)
   return (
-    <div className="sett-seg" role="group">
+    <div className="sett-seg" role="radiogroup" aria-labelledby={labelId}>
       {options.map(o => (
         <button
           key={o.value}
           type="button"
+          role="radio"
+          aria-checked={value === o.value}
           className={`sett-seg__btn${value === o.value ? ' sett-seg__btn--active' : ''}`}
           onClick={() => onChange(o.value)}
-          aria-pressed={value === o.value}
         >
           {o.icon && <o.icon />}
           {o.label}
@@ -148,32 +132,29 @@ function SegmentedControl({ value, onChange, options }) {
   )
 }
 
-function TextInput({ value, onChange, placeholder }) {
-  return (
-    <input
-      className="sett-input"
-      type="text"
-      value={value}
-      onChange={e => onChange(e.target.value)}
-      placeholder={placeholder}
-    />
-  )
+const STATUS = {
+  device:  { icon: FiSmartphone, text: 'Saved on this device' },
+  loading: { icon: FiLoader,     text: 'Loading your settings…' },
+  saving:  { icon: FiLoader,     text: 'Saving…' },
+  synced:  { icon: FiCheck,      text: 'Saved to your account' },
+  offline: { icon: FiCloudOff,   text: 'Offline — will save when you reconnect' },
 }
 
-function SavedBadge({ show }) {
+function SyncStatus({ status }) {
+  const s = STATUS[status] || STATUS.device
   return (
-    <span className={`sett-saved${show ? ' sett-saved--show' : ''}`}>
-      <FiCheck /> Saved
+    <span className={`sett-sync sett-sync--${status}`} role="status" aria-live="polite">
+      <s.icon size={13} /> {s.text}
     </span>
   )
 }
 
-// One endpoint per role — each keeps its own auth shape (URL param vs
-// bearer token), so this just picks the right request rather than trying
-// to force them into one signature.
+// ── Account: password + other devices ─────────────────────────────────────
+
+// One endpoint per role — each keeps its own auth shape (URL param vs bearer
+// token), so this just picks the right request.
 function changePasswordRequest(session, currentPassword, newPassword) {
   const body = JSON.stringify({ currentPassword, newPassword })
-
   if (session.role === 'admin') {
     return fetch(`${API}/api/admin/password`, {
       method: 'PATCH',
@@ -184,11 +165,7 @@ function changePasswordRequest(session, currentPassword, newPassword) {
   const path = session.role === 'teacher'
     ? `/api/teachers/${session.id}/password`
     : `/api/students/${session.id}/password`
-  return fetch(`${API}${path}`, {
-    method: 'PATCH',
-    headers: { 'Content-Type': 'application/json' },
-    body,
-  })
+  return fetch(`${API}${path}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body })
 }
 
 function ChangePasswordForm({ session }) {
@@ -210,15 +187,15 @@ function ChangePasswordForm({ session }) {
     try {
       const res = await changePasswordRequest(session, currentPassword, newPassword)
       const data = await res.json().catch(() => ({}))
-      if (!res.ok) { setError(data.error || 'Could not update password'); setSaving(false); return }
+      if (!res.ok) { setError(data.error || 'Could not update password'); return }
       // Other sessions are now signed out; keep this one with the new token.
       storeRenewedToken(data.token)
       setDone(true)
       setCurrentPassword(''); setNewPassword(''); setConfirm('')
-      setSaving(false)
       setTimeout(() => setDone(false), 3000)
     } catch {
       setError('Could not connect to server. Please try again.')
+    } finally {
       setSaving(false)
     }
   }
@@ -227,71 +204,108 @@ function ChangePasswordForm({ session }) {
     <form className="sett-pw-form" onSubmit={submit}>
       <div className="sett-pw-field">
         <label htmlFor="sett-pw-current">Current password</label>
-        <input
-          id="sett-pw-current"
-          type="password"
-          className="sett-input"
-          value={currentPassword}
-          onChange={e => setCurrentPassword(e.target.value)}
-          autoComplete="current-password"
-        />
+        <input id="sett-pw-current" type="password" className="sett-input" value={currentPassword}
+          onChange={e => setCurrentPassword(e.target.value)} autoComplete="current-password" />
       </div>
       <div className="sett-pw-field">
         <label htmlFor="sett-pw-new">New password</label>
-        <input
-          id="sett-pw-new"
-          type="password"
-          className="sett-input"
-          value={newPassword}
-          onChange={e => setNewPassword(e.target.value)}
-          placeholder="At least 6 characters"
-          autoComplete="new-password"
-        />
+        <input id="sett-pw-new" type="password" className="sett-input" value={newPassword}
+          onChange={e => setNewPassword(e.target.value)} placeholder="At least 6 characters" autoComplete="new-password" />
       </div>
       <div className="sett-pw-field">
         <label htmlFor="sett-pw-confirm">Confirm new password</label>
-        <input
-          id="sett-pw-confirm"
-          type="password"
-          className="sett-input"
-          value={confirm}
-          onChange={e => setConfirm(e.target.value)}
-          autoComplete="new-password"
-        />
+        <input id="sett-pw-confirm" type="password" className="sett-input" value={confirm}
+          onChange={e => setConfirm(e.target.value)} autoComplete="new-password" />
       </div>
 
       {error && <span className="sett-pw-error"><FiAlertCircle size={13} /> {error}</span>}
       {done && <span className="sett-pw-success"><FiCheck size={13} /> Password updated</span>}
 
       <button type="submit" className="sett-pw-submit" disabled={saving}>
-        {saving ? 'Saving…' : 'Update Password'}
+        {saving ? 'Saving…' : 'Update password'}
       </button>
     </form>
   )
 }
 
-// ── Main page ─────────────────────────────────────────────────────────────
+function SignOutOthers() {
+  const [state, setState] = useState('idle') // idle | confirm | busy | done | error
+  const run = async () => {
+    setState('busy')
+    try {
+      const res = await fetch(`${API}/api/settings/sign-out-others`, { method: 'POST' })
+      const data = await res.json().catch(() => ({}))
+      if (!res.ok || !data.token) throw new Error()
+      storeRenewedToken(data.token)
+      setState('done')
+      setTimeout(() => setState('idle'), 4000)
+    } catch {
+      setState('error')
+    }
+  }
+  if (state === 'confirm') {
+    return (
+      <div className="sett-inline-actions">
+        <button type="button" className="sett-btn" onClick={() => setState('idle')}>Cancel</button>
+        <button type="button" className="sett-btn sett-btn--danger" onClick={run}>Sign them out</button>
+      </div>
+    )
+  }
+  return (
+    <div className="sett-inline-actions">
+      {state === 'done' && <span className="sett-pw-success"><FiCheck size={13} /> Done</span>}
+      {state === 'error' && <span className="sett-pw-error"><FiAlertCircle size={13} /> Try again</span>}
+      <button type="button" className="sett-btn" disabled={state === 'busy'} onClick={() => setState('confirm')}>
+        <FiLogOut size={14} /> {state === 'busy' ? 'Signing out…' : 'Sign out'}
+      </button>
+    </div>
+  )
+}
+
+// ── Options ───────────────────────────────────────────────────────────────
+
+const THEMES = [
+  { value: 'system', label: 'System', icon: FiMonitor },
+  { value: 'light',  label: 'Light',  icon: FiSun },
+  { value: 'dark',   label: 'Dark',   icon: FiMoon },
+  { value: 'ocean',  label: 'Ocean',  icon: FiDroplet },
+  { value: 'forest', label: 'Forest', icon: FiFeather },
+  { value: 'sunset', label: 'Sunset', icon: FiCloud },
+]
+const FONT_SCALES = [
+  { value: 'small', label: 'Small' }, { value: 'medium', label: 'Default' },
+  { value: 'large', label: 'Large' }, { value: 'xlarge', label: 'Largest' },
+]
+const STUDENT_START = [
+  { value: 'status', label: 'Status' }, { value: 'profile', label: 'Profile' },
+  { value: 'records', label: 'Records' }, { value: 'transcript', label: 'Transcript' },
+]
+const TEACHER_START = [
+  { value: 'last', label: 'Where I left off' }, { value: 'assessment', label: 'Assessment' },
+  { value: 'schedule', label: 'Schedule' }, { value: 'lesson-notes', label: 'Lesson notes' },
+  { value: 'syllabus', label: 'Syllabus' }, { value: 'media', label: 'Media' },
+  { value: 'profile', label: 'Profile' },
+]
+
+const notificationsSupported = () => typeof window !== 'undefined' && 'Notification' in window
+
+// ── Page ──────────────────────────────────────────────────────────────────
 
 export default function Settings() {
   const { setSideMenu, setSearchConfig, setNotchText, setNotchIcon } = useOutletContext()
-  const { theme: activeTheme, setTheme } = useTheme()
   const session = useCurrentSession()
-  const [cfg, setCfg] = useState(loadSettings)
+  const { settings: s, update, reset, status, error, isAccount, accountKind } = useSettings()
+  const [query, setQuery] = useState('')
+  const [notifyNote, setNotifyNote] = useState('')
+  const [confirmReset, setConfirmReset] = useState(false)
 
-  // Keep the theme control in sync with next-themes (e.g. changed via topbar ThemeToggle)
-  useEffect(() => {
-    if (activeTheme) setCfg(prev => ({ ...prev, theme: activeTheme }))
-  }, [activeTheme])
-  const [savedFlash, setSavedFlash] = useState(false)
-
-  // Wire up topbar/sidebar
   useEffect(() => {
     setNotchText('Settings')
     setNotchIcon(<Icons.settings />)
     setSearchConfig({
       visible: true,
       placeholder: 'Search settings…',
-      handler: () => {},
+      handler: (v) => setQuery(norm(v).trim()),
     })
     setSideMenu([
       { title: 'Home',     to: '/',         icon: Icons.home },
@@ -305,256 +319,211 @@ export default function Settings() {
     ])
   }, [setSideMenu, setSearchConfig, setNotchText, setNotchIcon])
 
-  // Persist on every change and flash "Saved"
-  const set = useCallback((key, value) => {
-    if (key === 'theme') setTheme(value)
-    setCfg(prev => {
-      const next = { ...prev, [key]: value }
-      saveSettings(next)
-      return next
-    })
-    setSavedFlash(true)
-    setTimeout(() => setSavedFlash(false), 1800)
-  }, [setTheme])
-
-  const resetAll = () => {
-    setTheme(DEFAULTS.theme)
-    setCfg({ ...DEFAULTS })
-    saveSettings({ ...DEFAULTS })
-    setSavedFlash(true)
-    setTimeout(() => setSavedFlash(false), 1800)
+  // Background notifications need the browser's permission first.
+  const setBackgroundNotifications = async (on) => {
+    setNotifyNote('')
+    if (!on) { update('backgroundNotifications', false); return }
+    if (!notificationsSupported()) { setNotifyNote('This browser does not support notifications.'); return }
+    let permission = Notification.permission
+    if (permission === 'default') {
+      try { permission = await Notification.requestPermission() } catch { permission = 'denied' }
+    }
+    if (permission === 'granted') update('backgroundNotifications', true)
+    else setNotifyNote('Notifications are blocked for this site. Allow them in your browser settings, then try again.')
   }
 
+  const isStudent = accountKind === 'student'
+  const isTeacher = accountKind === 'teacher'
+  const libraryTabs = useMemo(() => [
+    { value: 'browse', label: 'Browse' },
+    { value: 'digital', label: 'Digital' },
+    { value: 'saved', label: 'Saved' },
+    ...(isStudent ? [{ value: 'loans', label: 'My loans' }] : []),
+  ], [isStudent])
+
+  const doReset = async () => { setConfirmReset(false); await reset() }
+
   return (
-    <div className="settings-main">
+    <SearchContext.Provider value={query}>
+    <div className={`settings-main${query ? ' settings-main--searching' : ''}`}>
       <div className="settings-page">
 
         <h1 className="ak-sr-only">Settings</h1>
         <div className="sett-header">
-          <SavedBadge show={savedFlash} />
+          <SyncStatus status={status} />
         </div>
+        {error && <p className="sett-banner sett-banner--error"><FiAlertCircle size={14} /> {error}</p>}
 
-        {/* ═══════════════ APPEARANCE ═══════════════ */}
-        <Section title="Appearance" icon={FiSun} defaultOpen>
-
-          <Row label="Theme" hint="Choose the app colour scheme">
-            <SegmentedControl
-              value={cfg.theme}
-              onChange={v => set('theme', v)}
-              options={[
-                { value: 'light',  label: 'Light',  icon: FiSun },
-                { value: 'dark',   label: 'Dark',   icon: FiMoon },
-                { value: 'ocean',  label: 'Ocean',  icon: FiDroplet },
-                { value: 'forest', label: 'Forest', icon: FiFeather },
-                { value: 'sunset', label: 'Sunset', icon: FiCloud },
-              ]}
-            />
+        {/* ═══════════════ APPEARANCE & LAYOUT ═══════════════ */}
+        <Section title="Appearance & layout" icon={FiSun} defaultOpen>
+          <Row label="Theme" hint="System follows your device's light or dark mode" keywords="dark light colour color mode" wide>
+            <SegmentedControl value={s.theme} onChange={v => update('theme', v)} options={THEMES} />
           </Row>
-
-          <Row label="Text size" hint="Adjusts font size across the app">
-            <SegmentedControl
-              value={cfg.fontScale}
-              onChange={v => set('fontScale', v)}
-              options={[
-                { value: 'small',  label: 'Small' },
-                { value: 'medium', label: 'Medium' },
-                { value: 'large',  label: 'Large' },
-              ]}
-            />
+          <Row label="Compact top bar on phones" hint="Fold the top bar into the notch on small screens to leave more room for the page" keywords="topbar header mobile notch">
+            <Toggle checked={s.compactTopbar} onChange={v => update('compactTopbar', v)} />
           </Row>
-
-          <Row label="Reduced motion" hint="Minimise animations and transitions">
-            <Toggle checked={cfg.reducedMotion} onChange={v => set('reducedMotion', v)} />
+          <Row label="Tab names in the notch" hint="On phones, show the name of the current tab beside its icon" keywords="labels notch tabs mobile">
+            <Toggle checked={s.notchLabels} onChange={v => update('notchLabels', v)} />
           </Row>
-
-          <Row label="High contrast" hint="Increase contrast for better readability">
-            <Toggle checked={cfg.highContrast} onChange={v => set('highContrast', v)} />
+          <Row label="Left-handed controls" hint="Move floating buttons and the section menu to the left side" keywords="hand handedness left right buttons thumb" wide>
+            <SegmentedControl value={s.handedness} onChange={v => update('handedness', v)}
+              options={[{ value: 'right', label: 'Right hand' }, { value: 'left', label: 'Left hand' }]} />
           </Row>
-
-        </Section>
-
-        {/* ═══════════════ NOTIFICATIONS ═══════════════ */}
-        <Section title="Notifications" icon={Icons.bell}>
-
-          <Row label="Announcements" hint="School-wide notices and circulars">
-            <Toggle checked={cfg.notifyAnnouncements} onChange={v => set('notifyAnnouncements', v)} />
-          </Row>
-
-          <Row label="Messages" hint="Direct messages from staff or students">
-            <Toggle checked={cfg.notifyMessages} onChange={v => set('notifyMessages', v)} />
-          </Row>
-
-          <Row label="Events &amp; timetable" hint="Upcoming events, class schedule changes">
-            <Toggle checked={cfg.notifyEvents} onChange={v => set('notifyEvents', v)} />
-          </Row>
-
-          <Row label="Grades &amp; results" hint="New grades posted to your profile">
-            <Toggle checked={cfg.notifyGrades} onChange={v => set('notifyGrades', v)} />
-          </Row>
-
-          <Row label="Notification sounds" hint="Play a sound for each notification">
-            <Toggle checked={cfg.notifySound} onChange={v => set('notifySound', v)} />
-          </Row>
-
-        </Section>
-
-        {/* ═══════════════ PRIVACY ═══════════════ */}
-        <Section title="Privacy" icon={Icons.security}>
-
-          <Row label="Profile visibility" hint="Who can see your profile information">
-            <Select
-              value={cfg.showProfile}
-              onChange={v => set('showProfile', v)}
-              options={[
-                { value: 'everyone', label: 'Everyone' },
-                { value: 'school',   label: 'School only' },
-                { value: 'staff',    label: 'Staff only' },
-                { value: 'private',  label: 'Private' },
-              ]}
-            />
-          </Row>
-
-          <Row label="Show activity status" hint="Let others see when you were last active">
-            <Toggle checked={cfg.showActivity} onChange={v => set('showActivity', v)} />
-          </Row>
-
-          <Row label="Allow messages from" hint="Who can send you direct messages">
-            <Select
-              value={cfg.allowMessages}
-              onChange={v => set('allowMessages', v)}
-              options={[
-                { value: 'everyone', label: 'Everyone' },
-                { value: 'school',   label: 'School only' },
-                { value: 'staff',    label: 'Staff only' },
-                { value: 'none',     label: 'No one' },
-              ]}
-            />
-          </Row>
-
-          <Row label="Share usage data" hint="Help improve Motown by sending anonymous usage stats">
-            <Toggle checked={cfg.shareUsageData} onChange={v => set('shareUsageData', v)} />
-          </Row>
-
-        </Section>
-
-        {/* ═══════════════ GALLERY ═══════════════ */}
-        <Section title="Gallery" icon={Icons.gallery}>
-
-          <Row label="Column layout" hint="Number of columns in the photo gallery">
-            <Select
-              value={cfg.galleryColumns}
-              onChange={v => set('galleryColumns', v)}
-              options={[
-                { value: 'auto', label: 'Auto (responsive)' },
-                { value: '2',    label: '2 columns' },
-                { value: '3',    label: '3 columns' },
-                { value: '4',    label: '4 columns' },
-              ]}
-            />
-          </Row>
-
-          <Row label="Remember likes &amp; saves" hint="Keep your liked and saved photos between sessions">
-            <Toggle checked={cfg.galleryLikesSaved} onChange={v => set('galleryLikesSaved', v)} />
-          </Row>
-
-          <Row label="Gallery animations" hint="Fade and scale transitions when opening photos">
-            <Toggle checked={cfg.galleryAnimations} onChange={v => set('galleryAnimations', v)} />
-          </Row>
-
-        </Section>
-
-        {/* ═══════════════ ACCOUNT SETTINGS (real backend account) ═══════════════ */}
-        {session && (
-          <Section title="Account Privacy" icon={FiLock} defaultOpen>
-
-            <Row label={session.role === 'admin' ? 'Username' : 'ID'} hint="Assigned when your account was created — cannot be changed here">
-              <span className="sett-readonly-value">{session.id || session.displayName}</span>
-            </Row>
-
-            <Row label="Role">
-              <span className="sett-readonly-value sett-readonly-value--capitalize">{session.role}</span>
-            </Row>
-
-            <div className="sett-row sett-row--stacked">
-              <div className="sett-row__label-group">
-                <span className="sett-row__label">Password</span>
-                <span className="sett-row__hint">Change the password you sign in with</span>
-              </div>
-              <ChangePasswordForm session={session} />
-            </div>
-
-          </Section>
-        )}
-
-        {/* ═══════════════ ACCOUNT ═══════════════ */}
-        <Section title="Account" icon={Icons.profile}>
-
-          <Row label="Display name" hint="Your name as shown to others">
-            <TextInput
-              value={cfg.displayName}
-              onChange={v => set('displayName', v)}
-              placeholder="e.g. Kwame Mensah"
-            />
-          </Row>
-
-          <Row label="Language" hint="App interface language">
-            <Select
-              value={cfg.language}
-              onChange={v => set('language', v)}
-              options={[
-                { value: 'en',  label: 'English' },
-                { value: 'fr',  label: 'Français' },
-                { value: 'tw',  label: 'Twi' },
-                { value: 'ha',  label: 'Hausa' },
-              ]}
-            />
-          </Row>
-
-          <Row label="Timezone" hint="Used for scheduling and event times">
-            <Select
-              value={cfg.timezone}
-              onChange={v => set('timezone', v)}
-              options={[
-                { value: 'Africa/Accra',    label: 'Accra (GMT+0)' },
-                { value: 'Africa/Lagos',    label: 'Lagos (GMT+1)' },
-                { value: 'Africa/Nairobi',  label: 'Nairobi (GMT+3)' },
-                { value: 'Europe/London',   label: 'London (GMT)' },
-                { value: 'America/New_York',label: 'New York (GMT-5)' },
-              ]}
-            />
-          </Row>
-
         </Section>
 
         {/* ═══════════════ ACCESSIBILITY ═══════════════ */}
-        <Section title="Accessibility" icon={FiInfo}>
-
-          <Row label="Large text mode" hint="Increases base font size for easier reading">
-            <Toggle checked={cfg.largeText} onChange={v => set('largeText', v)} />
+        <Section title="Accessibility" icon={FiEye}>
+          <Row label="Text size" hint="Adjusts the size of text across the app" keywords="font large small zoom read" wide>
+            <SegmentedControl value={s.fontScale} onChange={v => update('fontScale', v)} options={FONT_SCALES} />
           </Row>
-
-          <Row label="Visible focus indicators" hint="Show clear outlines when navigating by keyboard">
-            <Toggle checked={cfg.focusIndicators} onChange={v => set('focusIndicators', v)} />
+          <Row label="High contrast" hint="Stronger borders and text for easier reading" keywords="contrast vision">
+            <Toggle checked={s.highContrast} onChange={v => update('highContrast', v)} />
           </Row>
-
-          <Row label="Screen reader hints" hint="Add extra ARIA labels for screen reader users">
-            <Toggle checked={cfg.screenReader} onChange={v => set('screenReader', v)} />
+          <Row label="Reduce motion" hint="Turn off most animations and transitions" keywords="animation motion vestibular">
+            <Toggle checked={s.reducedMotion} onChange={v => update('reducedMotion', v)} />
           </Row>
-
+          <Row label="Visible focus outlines" hint="Show a clear outline around the item you're on when using a keyboard" keywords="keyboard focus outline tab">
+            <Toggle checked={s.focusIndicators} onChange={v => update('focusIndicators', v)} />
+          </Row>
         </Section>
 
+        {/* ═══════════════ START PAGES ═══════════════ */}
+        {(isStudent || isTeacher) && (
+          <Section title="Start page" icon={FiCompass}>
+            {isStudent && (
+              <Row label="Open my portal on" hint="The section you land on when you open the student portal" keywords="start home default section portal">
+                <Select value={s.studentStartSection} onChange={v => update('studentStartSection', v)} options={STUDENT_START} />
+              </Row>
+            )}
+            {isTeacher && (
+              <Row label="Open my portal on" hint="The section you land on when you open the teacher portal" keywords="start home default section portal">
+                <Select value={s.teacherStartSection} onChange={v => update('teacherStartSection', v)} options={TEACHER_START} />
+              </Row>
+            )}
+          </Section>
+        )}
+
+        {/* ═══════════════ NOTIFICATIONS ═══════════════ */}
+        <Section title="Notifications" icon={FiBell}>
+          <Row label="New message alerts" hint="Show a pop-up when a message arrives while you're on another page" keywords="chat message popup toast">
+            <Toggle checked={s.messageAlerts} onChange={v => update('messageAlerts', v)} />
+          </Row>
+          <Row label="Alert sound" hint="Play a short chime with each alert" keywords="sound audio chime">
+            <div className="sett-inline-actions">
+              <button type="button" className="sett-btn sett-btn--ghost" onClick={playChime}>Test</button>
+              <Toggle checked={s.alertSound} onChange={v => update('alertSound', v)} />
+            </div>
+          </Row>
+          <Row
+            label="Notify me in the background"
+            hint={notifyNote || 'Use your device\'s notifications when Motown is open in another tab or minimised'}
+            keywords="push browser notification background"
+          >
+            <Toggle checked={s.backgroundNotifications} onChange={setBackgroundNotifications} disabled={!notificationsSupported()} />
+          </Row>
+        </Section>
+
+        {/* ═══════════════ CHAT & PRIVACY ═══════════════ */}
+        {isAccount && (
+          <Section title="Chat & privacy" icon={FiMessageSquare}>
+            <Row
+              label="Enter key sends"
+              hint={s.enterToSend ? 'Enter sends · Shift+Enter starts a new line' : 'Enter starts a new line · Ctrl+Enter sends'}
+              keywords="keyboard enter send chat message"
+            >
+              <Toggle checked={s.enterToSend} onChange={v => update('enterToSend', v)} />
+            </Row>
+            {(isStudent || isTeacher) && (
+              <Row label="Who can message me directly" hint="Group chats are not affected" keywords="privacy direct message dm block students staff" wide>
+                <SegmentedControl value={s.allowMessagesFrom} onChange={v => update('allowMessagesFrom', v)}
+                  options={[{ value: 'everyone', label: 'Everyone' }, { value: 'staff', label: 'Staff only' }]} />
+              </Row>
+            )}
+          </Section>
+        )}
+
+        {/* ═══════════════ LIBRARY ═══════════════ */}
+        <Section title="Library" icon={FiBook}>
+          <Row label="Open the library on" hint="The tab shown when you open the library" keywords="start default tab books">
+            <Select value={s.libraryDefaultTab} onChange={v => update('libraryDefaultTab', v)} options={libraryTabs} />
+          </Row>
+          <Row label="Show available books only" hint="Hide books that are all borrowed right now" keywords="filter available borrow">
+            <Toggle checked={s.libraryAvailableOnly} onChange={v => update('libraryAvailableOnly', v)} />
+          </Row>
+          <Row label="Sort books by" keywords="order sort title author newest">
+            <Select value={s.librarySort} onChange={v => update('librarySort', v)}
+              options={[{ value: 'title', label: 'Title' }, { value: 'author', label: 'Author' }, { value: 'newest', label: 'Newest first' }]} />
+          </Row>
+          {isStudent && (
+            <Row label="Due-date reminder" hint="Mark a loan as due soon this many days before it's due" keywords="due loan return reminder overdue">
+              <Select value={s.libraryDueReminderDays} onChange={v => update('libraryDueReminderDays', v)}
+                options={[1, 2, 3, 5, 7].map(n => ({ value: n, label: `${n} day${n === 1 ? '' : 's'} before` }))} />
+            </Row>
+          )}
+        </Section>
+
+        {/* ═══════════════ GALLERY & DATA ═══════════════ */}
+        <Section title="Gallery & data usage" icon={FiImage}>
+          <Row label="Gallery columns" hint="Auto picks a layout to suit your screen" keywords="grid layout photos" wide>
+            <SegmentedControl value={s.galleryColumns} onChange={v => update('galleryColumns', v)}
+              options={[{ value: 'auto', label: 'Auto' }, { value: '1', label: '1' }, { value: '2', label: '2' }, { value: '3', label: '3' }]} />
+          </Row>
+          <Row label="Gallery animations" hint="Fade and zoom effects when browsing photos" keywords="animation motion photos">
+            <Toggle checked={s.galleryAnimations} onChange={v => update('galleryAnimations', v)} />
+          </Row>
+          <Row label="Data saver" hint="Load smaller images in the gallery and on pages, and skip gallery animations" keywords="mobile data bandwidth images quality">
+            <Toggle checked={s.dataSaver} onChange={v => update('dataSaver', v)} />
+          </Row>
+        </Section>
+
+        {/* ═══════════════ ACCOUNT & SECURITY ═══════════════ */}
+        {session && (
+          <Section title="Account & security" icon={FiLock} defaultOpen={false}>
+            <Row label={session.role === 'admin' ? 'Username' : 'ID'} hint="Assigned when your account was created" keywords="account username id">
+              <span className="sett-readonly-value">{session.id || session.displayName}</span>
+            </Row>
+            <Row label="Role" keywords="account">
+              <span className="sett-readonly-value sett-readonly-value--capitalize">{session.role}</span>
+            </Row>
+            <Row label="Where your settings are kept" keywords="sync account device save"
+              hint={isAccount ? 'Saved to your account, so they follow you to any device you sign in on' : 'Saved on this device only'}>
+              <span className="sett-readonly-value sett-readonly-value--capitalize">{isAccount ? 'Account' : 'This device'}</span>
+            </Row>
+            <Row label="Password" hint="Change the password you sign in with" keywords="password security change" stacked>
+              <ChangePasswordForm session={session} />
+            </Row>
+            {isAccount && (
+              <Row label="Sign out other devices" hint="Signs you out everywhere except here — use it if you signed in on a shared or lost device" keywords="security sessions devices logout sign out">
+                <SignOutOthers />
+              </Row>
+            )}
+          </Section>
+        )}
+
         {/* ── Reset ── */}
-        <div className="sett-danger-zone">
+        <div className="sett-danger-zone" hidden={!!query && !'reset defaults restore'.includes(query)}>
           <div className="sett-danger-zone__text">
             <strong>Reset all settings</strong>
-            <span>Restore every setting to its default value. Your account and saved content are unaffected.</span>
+            <span>
+              Restore every setting above to its default{isAccount ? ' on all your devices' : ''}. Your account and saved content are unaffected.
+            </span>
           </div>
-          <button className="sett-danger-zone__btn" onClick={resetAll} type="button">
-            Reset to defaults
-          </button>
+          {confirmReset ? (
+            <div className="sett-inline-actions">
+              <button className="sett-btn" onClick={() => setConfirmReset(false)} type="button">Cancel</button>
+              <button className="sett-danger-zone__btn" onClick={doReset} type="button">Reset</button>
+            </div>
+          ) : (
+            <button className="sett-danger-zone__btn" onClick={() => setConfirmReset(true)} type="button">
+              <FiRotateCcw size={14} /> Reset to defaults
+            </button>
+          )}
         </div>
+
+        <p className="sett-empty" hidden={!query}>No settings match “{query}”.</p>
 
       </div>
     </div>
+    </SearchContext.Provider>
   )
 }

@@ -5,6 +5,7 @@ import {
 } from 'react-icons/fi'
 import API from '../../config/api'
 import EmojiPanel from './EmojiPanel'
+import { useSettings } from '../../contexts/SettingsContext.jsx'
 import VoiceNotePlayer from './VoiceNotePlayer'
 import { fmtDuration, resolveMediaUrl } from './format'
 import uploadAttachment from './uploadAttachment'
@@ -272,8 +273,13 @@ export default function MessageComposer({
     doSend()
   }
 
+  // Settings → Chat → "Enter sends": on, Enter sends and Shift+Enter adds a
+  // line; off, Enter adds a line and only the send button (or Ctrl/⌘+Enter) sends.
+  const { settings } = useSettings()
   const handleKey = e => {
-    if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); handleSendClick() }
+    if (e.key !== 'Enter' || e.nativeEvent?.isComposing) return
+    const sends = settings.enterToSend ? !e.shiftKey : (e.ctrlKey || e.metaKey)
+    if (sends) { e.preventDefault(); handleSendClick() }
   }
 
   const insertEmoji = emoji => {
@@ -408,6 +414,7 @@ export default function MessageComposer({
             onChange={e => { setDraft(e.target.value); signalTyping() }}
             onBlur={stopTyping}
             onKeyDown={handleKey}
+            enterKeyHint={settings.enterToSend ? 'send' : 'enter'}
             rows={1}
             disabled={disabled}
           />

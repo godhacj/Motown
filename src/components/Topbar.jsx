@@ -5,6 +5,7 @@ import { Icons } from '../assets/icons.js'
 import ThemeToggle from './ThemeToggle'
 import Tooltip from './Tooltip'
 import { useNotch } from '../contexts/NotchContext.jsx'
+import { useSettings } from '../contexts/SettingsContext.jsx'
 import { FiX, FiLogOut, FiSettings, FiChevronRight, FiUser, FiChevronLeft, FiShield, FiMoreVertical } from 'react-icons/fi'
 import { adminHome } from '../config/adminRoutes'
 import '../styles/components/Topbar.css'
@@ -117,8 +118,10 @@ function Topbar({ isOpen, setIsOpen, searchConfig, setSearchConfig, conversation
   // 'none' | 'left' | 'right'
   const [expandedSide, setExpandedSide] = React.useState('none')
 
-  // Whether the student-portal expand UI is currently active
-  const spActive = isMobileNarrow
+  // Small phones fold the side buttons behind arrows, unless the user turned
+  // "Compact top bar" off in Settings.
+  const { settings } = useSettings()
+  const spActive = isMobileNarrow && settings.compactTopbar
 
   // Reset expand state when leaving student portal or viewport grows past 400px
   React.useEffect(() => {

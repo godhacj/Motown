@@ -7,6 +7,7 @@ import GalleryModal from '../../components/GalleryModal'
 import ShareDialog from '../../components/ShareDialog'
 import SignInGateModal from '../../components/SignInGateModal'
 import useColumnCount from '../../components/useColumnCount'
+import { useSettings } from '../../contexts/SettingsContext.jsx'
 import useIsGuest from '../../hooks/useIsGuest'
 import useReactions from '../../hooks/useReactions'
 import '../../styles/core/Gallery.css'
@@ -27,7 +28,8 @@ function normalise(item) {
 
 export default function Gallery() {
   const { setSideMenu, setNotchText, setSearchConfig } = useOutletContext()
-  const columnCount = useColumnCount()
+  const { settings } = useSettings()
+  const columnCount = useColumnCount(settings.galleryColumns)
   const isGuest = useIsGuest()
 
   const [images,         setImages]         = useState([])

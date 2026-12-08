@@ -1,6 +1,8 @@
 import { useState, useEffect, useRef } from 'react';
 
-function useColumnCount() {
+// `preferred` is Settings → Gallery → Columns: 'auto' picks by screen width;
+// '1' / '2' / '3' fix it (capped at what the screen can sensibly fit).
+function useColumnCount(preferred = 'auto') {
   const [columnCount, setColumnCount] = useState(1);
   const debounceRef = useRef();
 
@@ -28,7 +30,9 @@ function useColumnCount() {
     };
   }, []);
 
-  return columnCount;
+  if (preferred === 'auto') return columnCount;
+  const maxFit = typeof window !== 'undefined' && window.innerWidth < 340 ? 2 : 3;
+  return Math.min(Number(preferred) || columnCount, maxFit);
 }
 
 export default useColumnCount;
