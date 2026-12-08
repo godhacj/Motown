@@ -454,3 +454,12 @@
   overflow: hidden; clip: rect(0 0 0 0); clip-path: inset(50%);
   white-space: nowrap; border: 0;
 }
+
+/* Phones: the status pill and chevron left the title ~100px, one word per
+   line. Wrap the pill under the text and keep the chevron top-right. */
+@media (max-width: 520px) {
+  .ak-placeholders__head { flex-wrap: wrap; align-items: flex-start; }
+  .ak-placeholders__head > div { flex: 1 1 calc(100% - 2rem); }
+  .ak-placeholders__head > .ak-placeholders__chev { order: 1; margin-top: 0.15rem; }
+  .ak-placeholders__head > :not(div):not(.ak-placeholders__chev) { order: 2; }
+}

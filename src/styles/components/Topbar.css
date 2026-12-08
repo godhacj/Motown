@@ -59,6 +59,9 @@
   color: var(--color-text-primary);
   padding: 0 0.75rem;
   min-width: 0;
+  /* rounded so the focus-indicator ring (Settings → accessibility) follows
+     the pill instead of drawing a square box inside it */
+  border-radius: 999px;
 }
 
 .topbar-search-full__input::placeholder {
@@ -190,12 +193,17 @@
 
 /* ═══════════════════════════════════════════
    MIDDLE — NOTCH
+   One component, three looks:
+     • text  — the page name (optionally with an icon on phones)
+     • nav   — a segmented strip of tabs
+     • collapsed — shrinks to a single icon while a side panel opens
+   Surfaces use theme tokens (color-mix on --color-text-primary) so the
+   notch reads as a soft "well" in every theme, light or dark.
 ═══════════════════════════════════════════ */
 .topbar-middle {
   display: flex;
   align-items: center;
   justify-content: center;
-  /* Let the notch take available space but don't let it grow infinitely */
   flex: 1 1 auto;
   min-width: 0;
   height: 100%;
@@ -203,41 +211,41 @@
 }
 
 .notch {
+  --notch-pad: 4px;
+  --notch-radius: 999px;
+  --notch-tab-radius: 999px;
+  --notch-well: color-mix(in srgb, var(--color-text-primary) 5%, transparent);
+  --notch-line: color-mix(in srgb, var(--color-text-primary) 9%, transparent);
+
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: center;
-  height: 80%;
+  gap: 6px;
+  height: calc(100% - 16px);
+  min-height: 2.4em;
   width: 55%;
-  max-width: 300px;
+  max-width: 320px;
   min-width: 2.8em;
-  font-size: 1.1rem;
-  font-weight: 500;
+  padding: 0 14px;
+  box-sizing: border-box;
+  font-family: var(--font-name);
+  font-size: 1rem;
+  font-weight: 600;
+  letter-spacing: 0.01em;
   color: var(--color-text-primary);
-  text-align: center;
-  opacity: 0.85;
   white-space: nowrap;
   overflow: hidden;
-  text-overflow: ellipsis;
-  /* Was a fixed rgba(255,255,255,X) glass pill, which trended toward white
-     regardless of theme — fine in light theme (dark text on light glass)
-     but produced light text on a still-near-white pill in dark/ocean/
-     forest/sunset, the same inversion as the sidebar's active-item bug.
-     --background-elevated tracks each theme's actual surface tone, so the
-     pill darkens/lightens along with everything else instead of always
-     trending white. */
-  background: color-mix(in srgb, var(--background-elevated) 55%, transparent);
-  border-radius: 1.5em;
-  box-shadow: inset var(--card-shadow);
-  cursor: pointer;
+  background: var(--notch-well);
+  border: 1px solid var(--notch-line);
+  border-radius: var(--notch-radius);
+  box-shadow: inset 0 1px 2px color-mix(in srgb, var(--color-text-primary) 6%, transparent);
+  cursor: default;
   transition: width 0.3s cubic-bezier(0.4, 0, 0.2, 1),
               min-width 0.3s cubic-bezier(0.4, 0, 0.2, 1),
               max-width 0.3s cubic-bezier(0.4, 0, 0.2, 1),
-              opacity 0.2s ease,
+              background 0.2s ease,
               transform 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-}
-
-.notch:hover {
-  background: color-mix(in srgb, var(--background-elevated) 75%, transparent);
 }
 
 .notch-icon,
@@ -245,76 +253,43 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 100%;
-  height: 100%;
+  min-width: 0;
   pointer-events: none;
 }
-
-.notch-icon svg {
-  width: 1.2em;
-  height: 1.2em;
+.notch-text {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
+.notch-icon svg { width: 1.2em; height: 1.2em; }
+.notch > .notch-tab__icon { color: var(--color-accent); }
 
-/* Collapsed — shrinks to icon button size */
+/* Collapsed — shrinks to icon-button size */
 .notch[data-collapsed="true"] {
   width: var(--icon-btn-size);
   min-width: var(--icon-btn-size);
   max-width: var(--icon-btn-size);
-  border-radius: 50%;
+  padding: 0;
 }
+.notch[data-shift="left"]  { transform: translateX(-24px); }
+.notch[data-shift="right"] { transform: translateX(24px); }
 
-/* Shift notch left/right when a panel opens on the same side */
-.notch[data-shift="left"] {
-  transform: translateX(-24px);
-}
-.notch[data-shift="right"] {
-  transform: translateX(24px);
-}
-
-/* ═══════════════════════════════════════════
-   NOTCH — TAB-NAV MODE
-   Stretches across most of the topbar centre
-   and renders a segmented tab strip.
-═══════════════════════════════════════════ */
-
-/* In nav mode the topbar-middle gets more horizontal space, and the notch
-   keeps a guaranteed 5px clearance from the side button clusters. */
-.topbar--nav-mode {
-  gap: 5px;
-}
-
-.topbar--nav-mode .topbar-middle {
-  flex: 1 1 auto;
-}
+/* ── Tab-nav mode ─────────────────────────── */
+.topbar--nav-mode { gap: 6px; }
 
 .notch--nav {
-  /* Override plain-notch sizing — fills whatever .topbar-middle gives it
-     rather than a hard cap, so it uses the space actually available.
-     flex-grow is required here: as a flex item of .topbar-middle,
-     width:100% alone doesn't claim the parent's space, it just caps how
-     large the item is ALLOWED to be — without flex:1 it shrinks to fit
-     its content instead of filling the row. */
   flex: 1 1 100%;
   width: 100%;
-  max-width: 100%;
-  height: 80%;
+  max-width: 560px;
   min-width: 0;
-  cursor: default;
-  /* Same pill shape + glass surface */
-  display: flex;
-  align-items: center;
   gap: 2px;
-  padding: 4px;
-  box-sizing: border-box;
-  overflow: hidden;
+  padding: var(--notch-pad);
+  justify-content: flex-start;
 }
 
-/* Tooltip wraps each tab button in its own .tooltip-wrapper div, and that
-   wrapper — not the button inside it — is the actual flex child of
-   .notch--nav. It must carry the equal-distribution + shrink rules or the
-   .notch-tab's own `flex: 1` below is inert: sizing happens one level up.
-   min-width: 0 overrides the wrapper's intrinsic (content) minimum so tabs
-   can shrink below their label's min-content width instead of overflowing. */
+/* Tooltip wraps each tab in a .tooltip-wrapper — that wrapper is the real
+   flex child, so it carries the equal-share + shrink rules. */
 .notch--nav .tooltip-wrapper {
   display: flex;
   flex: 1 1 0%;
@@ -322,9 +297,9 @@
   height: 100%;
 }
 
-/* Individual tab button */
 .notch-tab {
   position: relative;
+  isolation: isolate;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -334,9 +309,9 @@
   min-width: 0;
   height: 100%;
   padding: 0 10px;
-  border: none;
+  border: 0;
   background: transparent;
-  border-radius: 1.2em;
+  border-radius: var(--notch-tab-radius);
   font-family: var(--font-name);
   font-size: 0.82rem;
   font-weight: 500;
@@ -344,190 +319,214 @@
   cursor: pointer;
   white-space: nowrap;
   overflow: hidden;
-  text-overflow: ellipsis;
-  transition:
-    color 0.18s ease,
-    background 0.18s ease;
+  -webkit-tap-highlight-color: transparent;
   -webkit-user-select: none;
   user-select: none;
+  transition: color 0.18s ease, background 0.18s ease, transform 0.15s ease;
 }
-
 .notch-tab:hover:not(.notch-tab--active) {
   color: var(--color-text-primary);
-  /* Same fixed-white-glass issue as .notch above: trended toward white on
-     hover regardless of theme, which put the light --color-text-primary
-     used in dark/ocean/forest/sunset on a background nearly as light. */
-  background: color-mix(in srgb, var(--background-elevated) 35%, transparent);
+  background: color-mix(in srgb, var(--color-text-primary) 6%, transparent);
 }
+.notch-tab:focus-visible { outline: 2px solid var(--color-accent); outline-offset: -2px; }
+.notch-tab:active { transform: scale(0.95); }
 
-/* Active tab */
 .notch-tab--active {
-  background: var(--background-elevated);
   color: var(--color-text-primary);
   font-weight: 700;
-  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.13);
+  background: var(--background-elevated);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12), 0 0 0 1px var(--notch-line);
 }
 
 .notch-tab__icon {
   display: flex;
   align-items: center;
+  justify-content: center;
   flex-shrink: 0;
-  font-size: 0.9em;
+  font-size: 0.95em;
 }
+.notch-tab__icon svg { width: 1em; height: 1em; stroke: currentColor; fill: none; }
+.notch-tab__label { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 
-.notch-tab__icon svg {
-  width: 1em;
-  height: 1em;
-  stroke: currentColor;
-  fill: none;
-}
-
-.notch-tab__label {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-/* Active pip — small accent dot under label */
+/* Accent pip under the active tab (wide screens only) */
 .notch-tab__pip {
   position: absolute;
-  bottom: 4px;
+  bottom: 3px;
   left: 50%;
   transform: translateX(-50%);
-  width: 16px;
+  width: 14px;
   height: 3px;
   border-radius: 99px;
   background: var(--color-accent);
+  animation: notch-pip-in 0.25s ease;
 }
 
-/* ─── Below 640px: widen the notch so full tab labels fit ───
-   .topbar-middle is the direct flex child of .topbar, so the 80% must go
-   there (a % on .notch--nav would resolve against .topbar-middle, not the
-   topbar). The side sections shrink to let it through. */
-/* ─── Tier B (<=640px): icon-only notch, fixed 65% width ───
-   Single unified breakpoint replacing the old overlapping 640/700/480/500px
-   rules. Below this point the notch is a fixed 65% of the topbar and tabs
-   drop their label (icon only — the Tooltip wrapping each tab shows the
-   name on hover/long-press instead). Tabs still stretch to equally fill
-   the notch's width (same flex: 1 1 0% wrapper rule as the wide tier) —
-   fixed-size boxes would leave empty track for low tab counts, which the
-   spec calls out explicitly. Each tab's rendered width is therefore
-   notch-inner-width ÷ tab-count; that number, not a hardcoded guess, is
-   what decides whether a page needs the scrollable fallback below. */
-@media (max-width: 640px) {
-  .topbar--nav-mode .topbar-middle {
-    flex: 0 0 65%;
-    width: 65%;
-    max-width: 65%;
-  }
+/* Count badge (e.g. items waiting for review) */
+.notch-tab__badge {
+  display: inline-grid;
+  place-items: center;
+  flex-shrink: 0;
+  min-width: 17px;
+  height: 17px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--color-danger);
+  color: #fff;
+  font-size: 0.65rem;
+  font-weight: 700;
+  line-height: 1;
+  animation: notch-badge-pop 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
 
-  .notch--nav {
-    flex: 1 1 100%;
-    width: 100%;
+/* ═══════════════════════════════════════════
+   NOTCH ON PHONES / SMALL TABLETS (≤ 640px)
+   • Tabs go icon-only; the highlighter is a rounded SQUARE that keeps
+     its shape however wide each tab's share of the strip is (it used to
+     stretch with the tab into a long, pointed ellipse).
+   • The notch is a rounded rectangle whose corners stay concentric with
+     the highlighter (outer radius = inner radius + padding).
+   • The notch flexes with the space the side buttons leave instead of a
+     fixed 65%, so those buttons can't be pushed out of the topbar.
+═══════════════════════════════════════════ */
+@media (max-width: 640px) {
+  .notch {
+    --notch-pad: 3px;
+    --notch-tab-radius: 11px;
+    --notch-radius: calc(var(--notch-tab-radius) + var(--notch-pad) + 1px);
+    font-size: 0.92rem;
+    height: calc(100% - 14px);
+    min-height: 2.3em;
+    width: auto;
+    flex: 0 1 280px;
     max-width: 100%;
-    padding: 3px;
-    gap: 0;
+    padding: 0 12px;
   }
+  .notch[data-collapsed="true"] { flex: 0 0 var(--icon-btn-size); padding: 0; }
+
+  .notch--nav { flex: 1 1 100%; max-width: 100%; padding: var(--notch-pad); gap: 2px; }
 
   .notch-tab {
     padding: 0;
     gap: 0;
-    justify-content: center;
-    align-items: center;
+    background: transparent;
+    box-shadow: none;
+  }
+  /* The highlighter: a centred rounded square, independent of tab width */
+  .notch-tab::before {
+    content: '';
+    position: absolute;
+    z-index: -1;
+    top: 0;
+    bottom: 0;
+    left: 50%;
+    height: 100%;
+    aspect-ratio: 1.15 / 1;
+    max-width: 100%;
+    transform: translateX(-50%) scale(0.6);
+    border-radius: var(--notch-tab-radius);
+    background: transparent;
+    opacity: 0;
+    transition: transform 0.25s cubic-bezier(0.34, 1.4, 0.64, 1), opacity 0.18s ease, background 0.18s ease;
+  }
+  .notch-tab:hover:not(.notch-tab--active) { background: transparent; }
+  .notch-tab:hover:not(.notch-tab--active)::before {
+    opacity: 1;
+    transform: translateX(-50%) scale(1);
+    background: color-mix(in srgb, var(--color-text-primary) 7%, transparent);
+  }
+  .notch-tab--active {
+    color: var(--color-accent-fg);
+    background: transparent;
+    box-shadow: none;
+  }
+  .notch-tab--active::before {
+    opacity: 1;
+    transform: translateX(-50%) scale(1);
+    background: var(--color-accent);
+    box-shadow: 0 2px 6px color-mix(in srgb, var(--color-accent) 40%, transparent);
+  }
+  .notch-tab:focus-visible { outline: none; }
+  .notch-tab:focus-visible::before {
+    opacity: 1;
+    transform: translateX(-50%) scale(1);
+    outline: 2px solid var(--color-accent);
+    outline-offset: 1px;
   }
 
+  /* Labels: visually hidden; aria-label (and the tooltip) carry the name */
   .notch-tab__label {
-    /* Not display:none — that would drop the accessible name along with
-       the visible text. Visually hide only; aria-label on the button is
-       the real accessible name, this is redundant-but-harmless for AT. */
     position: absolute;
     width: 1px;
     height: 1px;
-    padding: 0;
     margin: -1px;
+    padding: 0;
     overflow: hidden;
     clip: rect(0, 0, 0, 0);
-    white-space: nowrap;
     border: 0;
   }
-
-  .notch-tab__icon {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    pointer-events: none;
+  .notch-tab__icon svg { width: 18px; height: 18px; }
+  .notch-tab__pip { display: none; }
+  .notch-tab__badge {
+    position: absolute;
+    top: 1px;
+    right: calc(50% - 1.25em);
+    min-width: 15px;
+    height: 15px;
+    padding: 0 3px;
+    font-size: 0.58rem;
+    box-shadow: 0 0 0 2px var(--background-elevated);
   }
 
-  .notch-tab__icon svg {
-    width: 18px;
-    height: 18px;
-    flex-shrink: 0;
-  }
-
-  /* Side buttons shrink here (not in the fluid tier above 640px) since the
-     notch now claims a fixed 65%, leaving less natural room for the sides. */
-  .topbar--nav-mode .sidebar-toggle,
-  .topbar--nav-mode .search-wrapper,
-  .topbar--nav-mode .search-btn,
-  .topbar--nav-mode .profile-btn,
-  .topbar--nav-mode .conv-tray-btn {
-    width: 2.1em;
-    min-width: 2.1em;
-    height: 2.1em;
-  }
-
-  .topbar--nav-mode .sidebar-toggle svg,
-  .topbar--nav-mode .search-btn svg,
-  .topbar--nav-mode .profile-btn svg {
-    width: 1.1rem;
-    height: 1.1rem;
-  }
-
-  /* High tab-count pages (e.g. ProspectStudent's 9 wizard stages) — equally
-     dividing the notch would push each tap target below a usable size, so
-     switch to a horizontally scrollable strip of fixed-size icon buttons
-     instead (same proven pattern already used by SP-mode below). The
-     threshold is tab count, not viewport width, per the spec: 7+ tabs
-     never fits comfortably at this tier's ~65%-of-topbar notch width,
-     regardless of how wide the viewport is within this tier. */
+  /* 7+ tabs can't share the strip and stay tappable: scroll instead */
   .notch--nav[data-tab-count="7"],
   .notch--nav[data-tab-count="8"],
   .notch--nav[data-tab-count="9"],
   .notch--nav[data-tab-count="10"] {
     overflow-x: auto;
     overflow-y: hidden;
-    justify-content: flex-start;
+    scroll-snap-type: x proximity;
     scrollbar-width: none;
-    -ms-overflow-style: none;
     -webkit-overflow-scrolling: touch;
+    /* soft fade at the edges hints that the strip scrolls */
+    -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 18px), transparent);
+            mask-image: linear-gradient(90deg, #000 calc(100% - 18px), transparent);
   }
   .notch--nav[data-tab-count="7"]::-webkit-scrollbar,
   .notch--nav[data-tab-count="8"]::-webkit-scrollbar,
   .notch--nav[data-tab-count="9"]::-webkit-scrollbar,
-  .notch--nav[data-tab-count="10"]::-webkit-scrollbar {
-    display: none;
-  }
-
-  /* Scrollable tab strip: tabs revert to a fixed comfortable tap target
-     (can't equally divide — the row is intentionally wider than the
-     viewport) and the wrapper follows suit so sizing isn't fought by the
-     base flex: 1 1 0% rule above. */
+  .notch--nav[data-tab-count="10"]::-webkit-scrollbar { display: none; }
   .notch--nav[data-tab-count="7"] .tooltip-wrapper,
   .notch--nav[data-tab-count="8"] .tooltip-wrapper,
   .notch--nav[data-tab-count="9"] .tooltip-wrapper,
-  .notch--nav[data-tab-count="10"] .tooltip-wrapper {
-    flex: 0 0 44px;
-  }
-
+  .notch--nav[data-tab-count="10"] .tooltip-wrapper { flex: 0 0 40px; scroll-snap-align: center; }
   .notch--nav[data-tab-count="7"] .notch-tab,
   .notch--nav[data-tab-count="8"] .notch-tab,
   .notch--nav[data-tab-count="9"] .notch-tab,
-  .notch--nav[data-tab-count="10"] .notch-tab {
-    flex: 0 0 44px;
-    width: 44px;
-  }
+  .notch--nav[data-tab-count="10"] .notch-tab { flex: 0 0 40px; width: 40px; }
 }
 
+/* Phones ≤ 400px: the side clusters fold behind chevrons (see below), so
+   the notch simply fills whatever is left between them. When a side is
+   unfolded it shows the current section's icon + name, centred together. */
+@media (max-width: 400px) {
+  .topbar--sp-active .topbar-middle { padding: 0 2px; }
+  .topbar--sp-active .notch--sp {
+    flex: 1 1 0;
+    width: auto;
+    max-width: none;
+    min-width: 0;
+    font-size: 0.88rem;
+  }
+  .topbar--sp-active .notch--sp:not(.notch--nav) { padding: 0 10px; }
+}
+
+@keyframes notch-badge-pop { from { transform: scale(0.4); opacity: 0; } }
+@keyframes notch-pip-in { from { width: 0; opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .notch-tab__badge, .notch-tab__pip { animation: none; }
+  .notch-tab, .notch-tab::before { transition: none; }
+  .notch-tab:active { transform: none; }
+}
 /* ═══════════════════════════════════════════
    RIGHT SECTION
 ═══════════════════════════════════════════ */
@@ -1020,10 +1019,6 @@
     gap: 0.3rem;
   }
 
-  .notch {
-    font-size: 0.9rem;
-    width: 50%;
-  }
 
   .search-wrapper[data-open="true"] {
     width: min(260px, 45vw);
@@ -1038,9 +1033,6 @@
     gap: 0.25rem;
   }
 
-  .notch {
-    font-size: 0.85rem;
-  }
 
   /* On tight screens the search-wrapper is icon-only (takeover handles the rest) */
   .search-wrapper {
@@ -1056,9 +1048,6 @@
     gap: 0.2rem;
   }
 
-  .notch {
-    font-size: 0.85rem;
-  }
 }
 
 @media (max-width: 400px) {
@@ -1071,18 +1060,6 @@
     border-radius: 1.5em;
   }
 
-  .notch {
-    font-size: 0.85rem;
-    /* Grow to fill the space between left and right control groups */
-    flex: 1 1 0;
-    width: auto;
-    max-width: none;
-    min-width: 0;
-    /* Truncate long page names cleanly */
-    overflow: hidden;
-    white-space: nowrap;
-    text-overflow: ellipsis;
-  }
 }
 
 @media (max-width: 320px) {
@@ -1100,15 +1077,19 @@
     background: rgba(0, 0, 0, 0.4);
   }
 
+  /* Was width 70% capped by max-width 50% — about 180px on a phone, which
+     cut the name off under the close button. */
   .profile-dialog {
-    top: auto;
-    top: 4.7em;
-    right: 0.5em;
-    width: 70%;
-    max-width: 50%;
-    border-radius: 1rem;
+    top: calc(6px + 3.6em + 0.5rem);
+    right: 3%;
+    width: min(320px, 94%);
+    max-width: none;
+    box-sizing: border-box;
+    border-radius: 1.25rem;
     padding: 1rem;
   }
+  .pd-hero { padding-right: 2rem; }
+  .pd-identity { min-width: 0; }
 
   .search-wrapper[data-open="true"] .search-input{
     outline: none;
@@ -1128,37 +1109,7 @@
   /* Topbar row stays a single horizontal flex row — no changes needed to .topbar
      itself; this block only adds/tweaks SP-active-specific children. */
 
-  /* Undo the 640px tier's fixed "flex: 0 0 65%" on .topbar-middle. That
-     number assumes both side clusters are always their full collapsed
-     icon-cluster width, which is true in ordinary tab-nav mode but not
-     here: topbar-left/-right swap between a single ~2.8em chevron and a
-     fully expanded cluster depending on expandedSide, so a fixed
-     non-shrinking basis doesn't track the space they actually leave.
-     Revert to flex:1 1 auto so .topbar-middle (and the notch--sp rule
-     below, which already assumes this) fills whatever remains — this is
-     what was overflowing the topbar's right edge when the left cluster
-     was expanded. */
-  .topbar--sp-active .topbar-middle {
-    flex: 1 1 auto;
-    width: auto;
-    max-width: none;
-    min-width: 0;
-  }
 
-  /* Notch in SP mode: flex: 1 so it grows/shrinks to fill available space.
-     min-width: 0 is essential — without it the notch won't shrink below its
-     content width and the revealed icons get squeezed off screen.
-     text-overflow: ellipsis ensures the label stays readable when narrow. */
-  .topbar--sp-active .notch--sp {
-    flex: 1 1 0;
-    min-width: 0;
-    width: auto;
-    max-width: none;
-    overflow: hidden;
-    white-space: nowrap;
-    text-overflow: ellipsis;
-    transition: width 200ms ease;
-  }
 
   /* Expand buttons: fixed size, sit as normal flex children of topbar-left/right.
      The parent topbar-left / topbar-right already has display:flex; flex-direction:row;
@@ -1204,132 +1155,4 @@
     min-width: var(--icon-btn-size);
   }
 
-  /* ── SP mobile: icon-only tab strip inside the notch ──
-     Labels are already hidden at <480px by the global rule above.
-     Low tab counts (<=6) equally fill the notch, same flex: 1 1 0%
-     wrapper pattern as the main tab-nav tier — a fixed 2em box here left
-     visible empty track on the right for e.g. Chat's 4 tabs. High counts
-     (7+) can't divide the notch and stay above a usable tap target, so
-     they fall back to a fixed-size horizontally scrollable strip. */
-  .topbar--sp-active .notch--sp.notch--nav {
-    display: flex;
-    flex-direction: row;
-    flex-wrap: nowrap;
-    align-items: center;
-    gap: 2px;
-    padding: 3px 4px;
-  }
-
-  .topbar--sp-active .notch--sp .notch-tab {
-    border-radius: 50%;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 0;
-  }
-
-  .topbar--sp-active .notch--sp[data-tab-count="7"],
-  .topbar--sp-active .notch--sp[data-tab-count="8"],
-  .topbar--sp-active .notch--sp[data-tab-count="9"],
-  .topbar--sp-active .notch--sp[data-tab-count="10"] {
-    /* Scrollable strip: overflow-x allows swipe when too many icons to fit */
-    overflow-x: auto;
-    overflow-y: hidden;
-    scrollbar-width: none;
-    -ms-overflow-style: none;
-    -webkit-overflow-scrolling: touch;
-  }
-
-  .topbar--sp-active .notch--sp[data-tab-count="7"]::-webkit-scrollbar,
-  .topbar--sp-active .notch--sp[data-tab-count="8"]::-webkit-scrollbar,
-  .topbar--sp-active .notch--sp[data-tab-count="9"]::-webkit-scrollbar,
-  .topbar--sp-active .notch--sp[data-tab-count="10"]::-webkit-scrollbar {
-    display: none;
-  }
-
-  /* High tab-count: fixed compact circle, never shrinks, row scrolls instead */
-  .topbar--sp-active .notch--sp[data-tab-count="7"] .tooltip-wrapper,
-  .topbar--sp-active .notch--sp[data-tab-count="8"] .tooltip-wrapper,
-  .topbar--sp-active .notch--sp[data-tab-count="9"] .tooltip-wrapper,
-  .topbar--sp-active .notch--sp[data-tab-count="10"] .tooltip-wrapper {
-    flex: 0 0 auto;
-  }
-
-  .topbar--sp-active .notch--sp[data-tab-count="7"] .notch-tab,
-  .topbar--sp-active .notch--sp[data-tab-count="8"] .notch-tab,
-  .topbar--sp-active .notch--sp[data-tab-count="9"] .notch-tab,
-  .topbar--sp-active .notch--sp[data-tab-count="10"] .notch-tab {
-    flex: 0 0 auto;
-    width: 2em;
-    height: 2em;
-    padding: 0;
-  }
-
-  /* Icon inside the tab: match the button size */
-  .topbar--sp-active .notch--sp .notch-tab__icon {
-    font-size: 1em;
-  }
-  .topbar--sp-active .notch--sp .notch-tab__icon svg {
-    width: 1em;
-    height: 1em;
-  }
-
-  /* Active tab: filled background + accent color, no pip (no room) */
-  .topbar--sp-active .notch--sp .notch-tab--active {
-    background: var(--color-accent);
-    color: var(--color-accent-fg);
-    box-shadow: none;
-  }
-
-  /* Inactive tab hover — see the base .notch-tab:hover rule above for why
-     this needs to track the theme's surface tone instead of a fixed white. */
-  .topbar--sp-active .notch--sp .notch-tab:hover:not(.notch-tab--active) {
-    background: color-mix(in srgb, var(--background-elevated) 35%, transparent);
-    color: var(--color-text-primary);
-  }
-
-  /* Hide the pip — no room in icon-only mode */
-  .topbar--sp-active .notch--sp .notch-tab__pip {
-    display: none;
-  }
-
-  /* SP expanded plain notch: row with icon + name */
-  .topbar--sp-active .notch--sp:not(.notch--nav) {
-    display: flex;
-    flex-direction: row;
-    align-items: center;
-    justify-content: center;
-    gap: 5px;
-    overflow: hidden;
-  }
-}
-
-/* Count badge on a notch tab (e.g. items waiting for review) */
-.notch-tab__badge {
-  display: inline-grid;
-  place-items: center;
-  flex-shrink: 0;
-  min-width: 17px;
-  height: 17px;
-  padding: 0 5px;
-  border-radius: 999px;
-  background: var(--color-danger);
-  color: #fff;
-  font-size: 0.65rem;
-  font-weight: 700;
-  line-height: 1;
-  animation: notch-badge-pop 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
-}
-/* Icon-only notch on small screens: badge sits on the icon's corner */
-@media (max-width: 400px) {
-  .notch-tab__badge { position: absolute; top: 2px; right: 2px; min-width: 14px; height: 14px; padding: 0 3px; font-size: 0.58rem; }
-}
-.notch-tab { transition: color 0.18s ease, background 0.18s ease, transform 0.15s ease; }
-.notch-tab:active { transform: scale(0.96); }
-.notch-tab__pip { animation: notch-pip-in 0.25s ease; }
-@keyframes notch-badge-pop { from { transform: scale(0.4); opacity: 0; } }
-@keyframes notch-pip-in { from { width: 0; opacity: 0; } }
-@media (prefers-reduced-motion: reduce) {
-  .notch-tab__badge, .notch-tab__pip { animation: none; }
-  .notch-tab:active { transform: none; }
 }
