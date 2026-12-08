@@ -1099,3 +1099,9 @@ button.tea-register-row:focus-visible { outline: 2px solid var(--color-accent); 
 .tea-today__now span, .tea-today__next span { font-size: 0.76rem; opacity: 0.9; }
 .tea-today__next span { color: var(--color-text-secondary); }
 .tea-schedule-cell--now { box-shadow: 0 0 0 2px var(--color-accent) !important; }
+
+/* Same fix as the student portal: the fixed nav wrapper (tall because of its
+   hidden drop-up menu, full width on phones) blocked swipes over the page.
+   Only the buttons and the open menu take touches. */
+.tea-nav-wrapper { pointer-events: none; }
+.tea-nav-controls > * { pointer-events: auto; }

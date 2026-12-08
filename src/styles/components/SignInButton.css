@@ -10,7 +10,12 @@
   flex-direction: column;
   align-items: flex-end;
   gap: 10px;
+  /* The wrapper is as tall as its hidden drop-up menu and spans the width on
+     phones: without this it sat over the badge and swallowed every tap.
+     The trigger (and the menu, while open) opt back in below. */
+  pointer-events: none;
 }
+.sib-trigger { pointer-events: auto; }
 
 /* ═══════════════════════════════════════════
    TRIGGER BUTTON

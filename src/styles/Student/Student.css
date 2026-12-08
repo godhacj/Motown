@@ -1123,3 +1123,10 @@
     padding-top: calc(3.4em + 6px + 10px);
   }
 }
+
+/* The nav wrapper is a fixed box as tall as its (hidden) drop-up menu, and on
+   phones it spans the full width — so it sat invisibly over the lower half of
+   the page and ate every swipe. Let touches through everything except the
+   buttons themselves and the menu while it is open. */
+.stu-nav-wrapper { pointer-events: none; }
+.stu-nav-controls > * { pointer-events: auto; }
