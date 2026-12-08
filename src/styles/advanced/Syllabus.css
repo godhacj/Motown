@@ -226,6 +226,8 @@ button.trk-chip:disabled { opacity: 0.45; cursor: not-allowed; }
 .trk-subject__empty { margin: 0; padding: 0 0.9rem 0.9rem; font-size: 0.84rem; color: var(--color-text-muted); }
 
 @media (max-width: 560px) {
+  .trk-picker { grid-template-columns: 1fr 1fr; }
+  .trk-picker label:first-child { grid-column: 1 / -1; }
   .syl-bar__spacer { display: none; }
   .syl-subjects, .syl-programs { grid-template-columns: 1fr; }
   .syl-program { min-height: 0; }

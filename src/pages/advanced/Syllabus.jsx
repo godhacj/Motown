@@ -224,7 +224,7 @@ function SubjectModal({ subject, program, form, onClose }) {
 function TrackView({ profile }) {
   const [gate, setGate] = useState(false)
   if (profile?.token && profile.role === 'student') return <TrackStudent />
-  if (profile?.token && profile.role === 'teacher') return <TrackTeacher />
+  if (profile?.token && ['teacher', 'hod', 'hod_assistant'].includes(profile.role)) return <TrackTeacher />
   return (
     <>
       <div className="syl-track-guest">

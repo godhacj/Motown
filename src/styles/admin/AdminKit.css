@@ -151,13 +151,16 @@
 
 @media (max-width: 720px) {
   .ak-table thead { display: none; }
-  .ak-table, .ak-table tbody, .ak-table tr, .ak-table td { display: block; width: 100%; }
+  /* border-box: without it each card was 100% + padding + border wide and
+     the table wrapper clipped its right edge (values and selects cut off). */
+  .ak-table, .ak-table tbody, .ak-table tr, .ak-table td { display: block; width: 100%; box-sizing: border-box; }
   .ak-table tr {
     padding: 0.65rem 0.75rem; margin-bottom: 0.6rem;
     border: 1px solid var(--border-color); border-radius: var(--radius-md);
     background: var(--background-surface);
   }
-  .ak-table td { display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; padding: 0.35rem 0; border: 0; text-align: right; }
+  .ak-table td { display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; padding: 0.35rem 0; border: 0; text-align: right; min-width: 0; overflow-wrap: anywhere; }
+  .ak-table td > * { min-width: 0; max-width: 100%; }
   .ak-table td::before { content: attr(data-label); color: var(--color-text-muted); font-size: 0.72rem; font-weight: 600; text-align: left; flex-shrink: 0; }
   .ak-table td.is-primary { display: block; text-align: left; padding-bottom: 0.5rem; }
   .ak-table td.is-primary::before { display: none; }

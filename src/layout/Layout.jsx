@@ -2,7 +2,7 @@ import Topbar from "../components/Topbar";
 import Sidebar from "../components/Sidebar";
 import LoadScreen from "../components/LoadScreen";
 import { Outlet, useLocation } from "react-router-dom";
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useLayoutEffect, useCallback } from "react";
 import { useNotch } from '../contexts/NotchContext.jsx'
 import { useSocket } from '../contexts/SocketContext.jsx'
 import { Icons } from '../assets/icons.js'
@@ -164,7 +164,10 @@ function Layout() {
 
   // Reset notch to plain-text mode whenever the route changes.
   // Pages that want tab mode will call applyNotchTabs() in their own useEffect.
-  useEffect(() => {
+  // A layout effect so this reset runs BEFORE the page's own effects: as a
+  // plain effect it ran after them (parents run effects after children) and
+  // overwrote every page's notch name with "Home".
+  useLayoutEffect(() => {
     const pathToName = {
       '/': 'Home',
       '/gallery': 'Gallery',

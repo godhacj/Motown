@@ -115,6 +115,12 @@
 .tas-book__table tfoot th, .tas-book__table tfoot td { background: var(--background-hover); font-weight: 700; border-bottom: 0; }
 
 @media (max-width: 640px) {
+  /* Subject and Class get a full row each; Form and Term share one. */
+  .tas-picker { grid-template-columns: 1fr 1fr; }
+  .tas-picker label:nth-child(1) { grid-column: 1 / -1; order: 1; }
+  .tas-picker label:nth-child(3) { grid-column: 1 / -1; order: 2; }
+  .tas-picker label:nth-child(2) { order: 3; }
+  .tas-picker label:nth-child(4) { order: 4; }
   .tas-item__side { width: 100%; justify-content: space-between; padding-top: 0; }
   .tas-sheet__row { grid-template-columns: 22px minmax(0, 1fr) 70px 64px; }
   .tas-sheet__out { display: none; }

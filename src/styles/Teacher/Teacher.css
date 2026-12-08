@@ -816,9 +816,25 @@
     grid-template-columns: 1fr;
   }
 
+  /* Class picker becomes a compact chip panel so the grid is in view:
+     SHS 1 / 2 / 3 in one row, that year's classes as wrapping chips. */
   .teacher-portal .tea-tt-sidebar {
     position: static;
+    display: flex; flex-wrap: wrap; gap: 6px; padding: 10px;
   }
+  .teacher-portal .tea-tt-sidebar__head { flex: 1 0 100%; border: 0; padding: 0 2px 2px; }
+  .teacher-portal .tea-tt-yg-btn {
+    order: 1; flex: 1 1 0; width: auto; justify-content: center; gap: 4px;
+    min-height: 38px; border: 1px solid var(--border-color); border-radius: 9px;
+  }
+  .teacher-portal .tea-tt-yg-btn svg { display: none; }
+  .teacher-portal .tea-tt-yg-btn--active { border-color: var(--color-accent); background: color-mix(in srgb, var(--color-accent) 10%, transparent); }
+  .teacher-portal .tea-tt-cls-btn {
+    order: 2; width: auto; min-width: 44px; min-height: 38px; padding: 6px 12px; text-align: center;
+    border: 1px solid var(--border-color); border-radius: 999px;
+  }
+  .teacher-portal .tea-tt-cls-btn:last-child { border-bottom: 1px solid var(--border-color); }
+  .teacher-portal .tea-tt-cls-btn--active { border-color: var(--color-accent); }
 
   .tea-part-content { padding: 0 12px; }
 
