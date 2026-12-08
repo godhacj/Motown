@@ -8,8 +8,9 @@ import '../../styles/admin/SectionNav.css'
  * every section and count badges.
  *
  * tabs: [{ id, label, icon?: Component, badge?: number }]
+ * className: extra class on the wrapper, for pages that place it differently.
  */
-export default function SectionNav({ tabs, value, onChange, title = 'Go to section' }) {
+export default function SectionNav({ tabs, value, onChange, title = 'Go to section', className = '', ariaLabel = 'Page sections' }) {
   const [open, setOpen] = useState(false)
   const wrapRef = useRef(null)
   const menuRef = useRef(null)
@@ -40,7 +41,7 @@ export default function SectionNav({ tabs, value, onChange, title = 'Go to secti
   const CurIcon = current.icon
 
   return (
-    <nav className="sn-wrapper" ref={wrapRef} aria-label="Page sections">
+    <nav className={`sn-wrapper${className ? ` ${className}` : ''}`} ref={wrapRef} aria-label={ariaLabel}>
       <div ref={menuRef} className={`sn-menu${open ? ' is-open' : ''}`} role="menu" aria-hidden={!open} onKeyDown={onMenuKey}>
         <div className="sn-menu__header">{title}</div>
         {tabs.map((t, i) => {

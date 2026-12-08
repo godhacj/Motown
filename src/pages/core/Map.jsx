@@ -2,10 +2,13 @@ import React, { useEffect, useState, useRef, useCallback, useMemo } from 'react'
 import { MapContainer, TileLayer, Marker, Popup, Tooltip, useMap } from 'react-leaflet'
 import L from 'leaflet'
 import { useOutletContext } from 'react-router-dom'
-import { FiX, FiNavigation, FiHome, FiPlus, FiMinus, FiLayers } from 'react-icons/fi'
+import { FiX, FiNavigation, FiHome, FiPlus, FiMinus, FiLayers, FiGrid } from 'react-icons/fi'
 import { Icons } from '../../assets/icons'
 import { LOCATIONS as FALLBACK_LOCATIONS, SCHOOL_CENTER, SCHOOL_BOUNDS, CATEGORY_META } from './files/mapLocations'
 import API from '../../config/api'
+import SectionNav from '../../components/admin/SectionNav'
+import MapToolDock from './files/MapToolDock'
+import { useSettings } from '../../contexts/SettingsContext.jsx'
 
 // DB rows → the shape the map components use. locationId is the stable public key.
 const normaliseLocation = (l) => ({
@@ -93,6 +96,16 @@ function MarkerLayer({ locations, activeId, onSelect, icons }) {
   ))
 }
 
+// ── Location tags: one switcher tab per category ──────────────────────────
+// SectionNav takes an icon component per tab; each category gets a dot in
+// its map colour.
+const dotIcon = (color) => function CategoryDot({ size = 15 }) {
+  const d = Math.round(size * 0.66)
+  return <span className="map-tag-dot" style={{ width: d, height: d, background: color }} aria-hidden="true" />
+}
+const ALL_TAG = 'all'
+const CATEGORY_ICONS = Object.fromEntries(Object.entries(CATEGORY_META).map(([cat, meta]) => [cat, dotIcon(meta.color)]))
+
 // ── Main component ────────────────────────────────────────────────────────
 export default function Map() {
   const { setSideMenu, setSearchConfig, setNotchText, setNotchIcon } = useOutletContext()
@@ -118,6 +131,7 @@ export default function Map() {
       .catch(() => {})
     return () => { cancelled = true }
   }, [])
+  const { settings } = useSettings()
   const mapRef        = useRef(null)
   const clearInputRef = useRef(null)
 
@@ -190,6 +204,18 @@ export default function Map() {
 
   const tileLayer = TILE_LAYERS[activeLayer]
 
+  // Location tags for the bottom switcher, with how many places each has.
+  const tagTabs = useMemo(() => {
+    const counts = {}
+    locations.forEach(l => { counts[l.category] = (counts[l.category] || 0) + 1 })
+    return [
+      { id: ALL_TAG, label: `All locations (${locations.length})`, icon: FiGrid },
+      ...Object.entries(CATEGORY_META)
+        .filter(([cat]) => counts[cat])
+        .map(([cat, meta]) => ({ id: cat, label: `${meta.label} (${counts[cat]})`, icon: CATEGORY_ICONS[cat] })),
+    ]
+  }, [locations])
+
   return (
     <div className="map-shell">
 
@@ -223,29 +249,8 @@ export default function Map() {
         />
       </MapContainer>
 
-      {/* ── Filter chips + results (top-left, below topbar) ── */}
+      {/* ── Search results (top-left, below topbar) ── */}
       <div className="map-search-panel">
-
-        {/* Category filter chips */}
-        <div className="map-filter-chips">
-          <button
-            className={`map-chip${!filterCat ? ' map-chip--active' : ''}`}
-            onClick={() => setFilterCat(null)}
-          >
-            All
-          </button>
-          {Object.entries(CATEGORY_META).map(([cat, meta]) => (
-            <button
-              key={cat}
-              className={`map-chip${filterCat === cat ? ' map-chip--active' : ''}`}
-              style={filterCat === cat ? { background: meta.color, borderColor: meta.color, color: '#fff' } : { '--chip-dot': meta.color }}
-              onClick={() => setFilterCat(prev => prev === cat ? null : cat)}
-            >
-              <span className="map-chip__dot" style={{ background: meta.color }} />
-              {meta.label}
-            </button>
-          ))}
-        </div>
 
         {/* Search results dropdown */}
         {query && (
@@ -276,8 +281,27 @@ export default function Map() {
         )}
       </div>
 
-      {/* ── Map controls (bottom-right) ── */}
-      <div className="map-controls">
+      {/* ── Map tools: tap the handle to tuck them away, drag it to move ── */}
+      <MapToolDock
+        leftHanded={settings.handedness === 'left'}
+        onCollapse={() => setLayerOpen(false)}
+        popover={layerOpen && (
+          <div className="map-layer-picker" role="menu" aria-label="Map style">
+            {Object.entries(TILE_LAYERS).map(([key, layer]) => (
+              <button
+                key={key}
+                type="button"
+                role="menuitemradio"
+                aria-checked={activeLayer === key}
+                className={`map-layer-btn${activeLayer === key ? ' map-layer-btn--active' : ''}`}
+                onClick={() => { setActiveLayer(key); setLayerOpen(false) }}
+              >
+                {layer.label}
+              </button>
+            ))}
+          </div>
+        )}
+      >
         <button className="map-ctrl-btn" onClick={zoomIn}  aria-label="Zoom in">  <FiPlus /> </button>
         <button className="map-ctrl-btn" onClick={zoomOut} aria-label="Zoom out"> <FiMinus /></button>
         <div className="map-ctrl-divider" />
@@ -288,25 +312,11 @@ export default function Map() {
           className={`map-ctrl-btn${layerOpen ? ' map-ctrl-btn--active' : ''}`}
           onClick={() => setLayerOpen(v => !v)}
           aria-label="Switch tile layer"
+          aria-expanded={layerOpen}
         >
           <FiLayers />
         </button>
-      </div>
-
-      {/* Layer switcher popup */}
-      {layerOpen && (
-        <div className="map-layer-picker">
-          {Object.entries(TILE_LAYERS).map(([key, layer]) => (
-            <button
-              key={key}
-              className={`map-layer-btn${activeLayer === key ? ' map-layer-btn--active' : ''}`}
-              onClick={() => { setActiveLayer(key); setLayerOpen(false) }}
-            >
-              {layer.label}
-            </button>
-          ))}
-        </div>
-      )}
+      </MapToolDock>
 
       {/* ── Location detail panel ── */}
       {selected && (
@@ -345,9 +355,21 @@ export default function Map() {
       )}
 
       {/* ── Location count badge ── */}
-      <div className="map-count-badge">
-        {filtered.length} / {locations.length} locations
-      </div>
+      {!query && (
+        <div className="map-count-badge">
+          {filtered.length} / {locations.length} locations
+        </div>
+      )}
+
+      {/* ── Location tags: switch between categories (bottom) ── */}
+      <SectionNav
+        className="map-tags"
+        tabs={tagTabs}
+        value={filterCat || ALL_TAG}
+        onChange={(id) => setFilterCat(id === ALL_TAG ? null : id)}
+        title="Show locations"
+        ariaLabel="Location tags"
+      />
     </div>
   )
 }
