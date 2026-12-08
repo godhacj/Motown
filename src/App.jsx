@@ -4,7 +4,6 @@ import './styles/App.css'
 import './styles/global.css'
 import './styles/backgrounds.css'
 import './styles/SettingsConfig.css'
-import { useSettingsSync } from './hooks/useSettingsSync'
 
 import {
   Layout, Home, Library, Management, Settings, SignOut, NotFound,
@@ -41,7 +40,6 @@ function HomeOrStatus() {
 }
 
 function App() {
-  useSettingsSync()
   return (
     <div className="App-content">
         <Routes>

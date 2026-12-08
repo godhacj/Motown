@@ -1,9 +1,12 @@
 import React, { useState } from 'react'
 import { Icons } from '../assets/icons'
 import { FiMapPin, FiMaximize2 } from 'react-icons/fi'
+import { useSettings } from '../contexts/SettingsContext.jsx'
+import { lightImage } from '../config/imageQuality'
 
 export default function ImageCard({ image, liked, onLike, onShare, onOpen }) {
   const [imgError, setImgError] = useState(false)
+  const { settings } = useSettings()
 
   const handleKeyDown = (e) => {
     if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onOpen() }
@@ -30,7 +33,7 @@ export default function ImageCard({ image, liked, onLike, onShare, onOpen }) {
       ) : (
         <img
           className="masonry-image"
-          src={image.src}
+          src={settings.dataSaver ? lightImage(image.src, 600) : image.src}
           alt={image.title}
           loading="lazy"
           onError={() => setImgError(true)}

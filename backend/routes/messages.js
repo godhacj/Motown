@@ -1,6 +1,6 @@
 const express  = require('express')
 const mongoose = require('mongoose')
-const { Message, Student, Teacher } = require('../schema')
+const { Message, Student, Teacher, UserSettings } = require('../schema')
 const { emitToUser, isUserOnline } = require('../socket')
 const { requireUser, mustBeSelf } = require('../middleware/auth')
 const router   = express.Router()
@@ -22,6 +22,17 @@ async function resolveParticipant(id) {
   const teacher = await Teacher.findById(id).select('firstName lastName photo role').lean()
   if (teacher) return { name: `${teacher.firstName} ${teacher.lastName}`, photo: teacher.photo || null, role: teacher.role === 'teacher' ? 'Teacher' : 'HOD' }
   return { name: 'Unknown', photo: null, role: 'Unknown' }
+}
+
+// Settings → Privacy → "Who can message me". A student who chose "Staff only"
+// can't be messaged directly by other students (staff are never blocked).
+// Returns an error message, or null when the message may go through.
+async function directMessageBlocked(senderKind, recipientId) {
+  if (senderKind !== 'student') return null
+  const prefs = await UserSettings.findOne({ userId: recipientId }).select('settings.allowMessagesFrom').lean()
+  return prefs?.settings?.allowMessagesFrom === 'staff'
+    ? 'This person only accepts direct messages from staff.'
+    : null
 }
 
 function initials(name) {
@@ -226,6 +237,8 @@ router.post('/direct', requireUser('student', 'teacher'), mustBeSelf({ body: ['u
     if (!rid) return res.status(404).json({ error: 'Recipient not found' })
     if (String(uid) === String(rid))
       return res.status(400).json({ error: 'Cannot start a conversation with yourself' })
+    const blocked = await directMessageBlocked(req.auth.kind, rid)
+    if (blocked) return res.status(403).json({ error: blocked })
 
     let thread = await Message.findOne({
       type: 'direct',
@@ -277,6 +290,10 @@ router.post('/:threadId/send', requireUser('student', 'teacher'), mustBeSelf({ b
       return res.status(403).json({ error: 'You are not part of this conversation' })
     }
     const recipients = thread.participants.filter(p => String(p) !== String(senderId))
+    if (thread.type === 'direct' && recipients.length === 1) {
+      const blocked = await directMessageBlocked(req.auth.kind, recipients[0])
+      if (blocked) return res.status(403).json({ error: blocked })
+    }
     // Anyone with a live socket right now counts as delivered immediately;
     // the rest are caught up by the sweep in socket.js when they reconnect.
     const deliveredTo = recipients.filter(rid => isUserOnline(rid))

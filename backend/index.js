@@ -58,6 +58,7 @@ app.use('/api/subjects',       require('./routes/subjects'));
 app.use('/api/messages',       require('./routes/messages'));
 app.use('/api/reports',        require('./routes/reports'));
 app.use('/api/conferences',    require('./routes/conferences'));
+app.use('/api/settings',       require('./routes/settings'));
 // ── Admin portal family ───────────────────────────────────────────────────────
 app.use('/api/admin',             require('./routes/adminPortal'));
 // Phase 2: specific sub-paths BEFORE house router (house has /:id wildcard)

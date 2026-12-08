@@ -9,6 +9,7 @@ import {
 } from 'react-icons/fi'
 import { Icons } from '../../assets/icons'
 import API from '../../config/api'
+import { useSettings } from '../../contexts/SettingsContext.jsx'
 import { useSocket } from '../../contexts/SocketContext.jsx'
 import PartSyllabus from './PartSyllabus'
 import PartAssessment from './PartAssessment'
@@ -1286,8 +1287,12 @@ export default function Teacher() {
   const { setSideMenu, setSearchConfig, setNotchText, applyNotchTabs, setNotchActiveTab } = useOutletContext()
   const { unreadCount } = useSocket() || {}
 
-  // Reopen on the section (and sub-tab) the teacher last used.
+  // Opens on the section chosen in Settings → Start pages; by default, the
+  // section (and sub-tab) the teacher last used.
+  const { settings } = useSettings()
   const [partIdx,   setPartIdx]   = useState(() => {
+    const start = settings.teacherStartSection
+    if (start && start !== 'last') return Math.max(0, ALL_PARTS.findIndex(p => p.value === start))
     try { return Math.max(0, ALL_PARTS.findIndex(p => p.value === localStorage.getItem(PART_KEY))) } catch { return 0 }
   })
   const [activeTab, setActiveTab] = useState(null)

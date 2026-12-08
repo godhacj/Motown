@@ -12,6 +12,7 @@ import LibraryDialog from '../components/LibraryDialog'
 import SignInGateModal from '../components/SignInGateModal'
 import uploadMedia from '../components/uploadMedia'
 import useCurrentSession from '../hooks/useCurrentSession'
+import { useSettings } from '../contexts/SettingsContext.jsx'
 import '../styles/PageContent.css'
 import '../styles/Library.css'
 
@@ -59,6 +60,8 @@ const isoDay = (date) => {
 const formatDate = (value) => (value ? new Date(value).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) : '—')
 const isOverdue = (request) => ['issued', 'approved'].includes(request.status) && request.dueDate && new Date(request.dueDate) < new Date()
 const PAGE_SIZE = 24
+// How many days before the due date a loan counts as "due soon" — the
+// default for Settings → Library → Due-date reminder.
 const DUE_SOON_DAYS = 3
 
 // Whole days from today until `date` (negative once it has passed).
@@ -69,7 +72,7 @@ const daysUntil = (date) => {
 }
 
 // Countdown for a book that is out on loan: label, tone and how far through the loan we are.
-function loanProgress(request) {
+function loanProgress(request, dueSoonDays = DUE_SOON_DAYS) {
   if (!['issued', 'approved'].includes(request.status) || !request.dueDate) return null
   const left = daysUntil(request.dueDate)
   const startedAt = new Date(request.approvedAt || request.createdAt)
@@ -80,7 +83,7 @@ function loanProgress(request) {
   else if (left === 0) label = 'Due today'
   else if (left === 1) label = 'Due tomorrow'
   else label = `${left} days left`
-  const tone = left < 0 ? 'danger' : left <= DUE_SOON_DAYS ? 'warning' : 'ok'
+  const tone = left < 0 ? 'danger' : left <= dueSoonDays ? 'warning' : 'ok'
   return { left, label, tone, pct }
 }
 
@@ -489,10 +492,14 @@ export default function Library() {
   const [loadError, setLoadError] = useState('')
   const [reloadKey, setReloadKey] = useState(0)
 
-  const [activeTab, setActiveTab] = useState('browse')
+  // Starting tab, filter and sort come from Settings → Library.
+  const { settings } = useSettings()
+  const dueSoonDays = settings.libraryDueReminderDays
+  const startTab = settings.libraryDefaultTab === 'loans' && !isStudent ? 'browse' : settings.libraryDefaultTab
+  const [activeTab, setActiveTab] = useState(startTab)
   const [category, setCategory] = useState('')
-  const [availableOnly, setAvailableOnly] = useState(false)
-  const [sortBy, setSortBy] = useState('title')
+  const [availableOnly, setAvailableOnly] = useState(settings.libraryAvailableOnly)
+  const [sortBy, setSortBy] = useState(settings.librarySort)
   const [searchQuery, setSearchQuery] = useState('')
   const [selectedBook, setSelectedBook] = useState(null)
   const [gateAction, setGateAction] = useState(null)
@@ -502,10 +509,13 @@ export default function Library() {
   const closeDialog = useCallback(() => setDialog(null), [])
   const [favorites, setFavorites] = useState(() => (favoritesKey ? readFavorites(favoritesKey) : []))
 
+  const startTabRef = React.useRef(startTab)
+
   // Page chrome: notch tabs, search, side menu
   useEffect(() => {
     setNotchText?.('Library')
     applyNotchTabs?.(LIBRARY_TABS)
+    setNotchActiveTab?.(startTabRef.current)
     setSearchConfig?.({
       visible: true,
       placeholder: 'Search title, author, subject…',
@@ -522,7 +532,7 @@ export default function Library() {
       window.removeEventListener('notchTabChange', onTab)
       applyNotchTabs?.([])
     }
-  }, [setSideMenu, setNotchText, setSearchConfig, applyNotchTabs])
+  }, [setSideMenu, setNotchText, setSearchConfig, applyNotchTabs, setNotchActiveTab])
 
   const goToTab = useCallback((value) => {
     setActiveTab(value)
@@ -633,8 +643,8 @@ export default function Library() {
     .filter((r) => OPEN_STATUSES.includes(r.status))
     .sort((a, b) => new Date(a.dueDate || 8.64e15) - new Date(b.dueDate || 8.64e15))
   const dueSoon = currentRequests.filter((r) => {
-    const p = loanProgress(r)
-    return p && p.left <= DUE_SOON_DAYS
+    const p = loanProgress(r, dueSoonDays)
+    return p && p.left <= dueSoonDays
   })
   const pastRequests = myRequests.filter((r) => !OPEN_STATUSES.includes(r.status))
   const physicalCount = catalogue.filter((b) => !b.isDigital).length
@@ -855,7 +865,7 @@ export default function Library() {
 
   const renderRequest = (request) => {
     const book = request.resourceId || {}
-    const progress = loanProgress(request)
+    const progress = loanProgress(request, dueSoonDays)
     return (
       <div key={request._id} className={`library-request${progress ? ` is-${progress.tone}` : ''}`}>
         <BookCover book={book} />
@@ -914,7 +924,7 @@ export default function Library() {
             <span>
               {dueSoon.some(isOverdue)
                 ? `You have ${dueSoon.filter(isOverdue).length === 1 ? 'a book' : `${dueSoon.filter(isOverdue).length} books`} past the return date. Please bring ${dueSoon.filter(isOverdue).length === 1 ? 'it' : 'them'} back to the library — overdue books hold up your clearance.`
-                : `${dueSoon.length === 1 ? `“${dueSoon[0].resourceId?.title || 'A book'}” is` : `${dueSoon.length} books are`} due back within ${DUE_SOON_DAYS} days.`}
+                : `${dueSoon.length === 1 ? `“${dueSoon[0].resourceId?.title || 'A book'}” is` : `${dueSoon.length} books are`} due back within ${dueSoonDays} ${dueSoonDays === 1 ? 'day' : 'days'}.`}
             </span>
           </div>
         )}

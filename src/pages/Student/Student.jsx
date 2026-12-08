@@ -8,6 +8,7 @@ import {
 } from 'react-icons/fi'
 import { Icons } from '../../assets/icons'
 import { useSocket } from '../../contexts/SocketContext.jsx'
+import { useSettings } from '../../contexts/SettingsContext.jsx'
 import StatusScreen from '../../components/StatusScreen'
 import { describeLoadError } from '../../components/statusMessages'
 import '../../styles/Student/Student.css'
@@ -781,7 +782,12 @@ export default function Student() {
   const { setSideMenu, setSearchConfig, setNotchText, applyNotchTabs, setNotchActiveTab } = useOutletContext()
   const { unreadCount } = useSocket() || {}
 
-  const [partIdx,   setPartIdx]   = useState(2)
+  // Opens on the section chosen in Settings → Start pages (Status by default).
+  const { settings } = useSettings()
+  const [partIdx,   setPartIdx]   = useState(() => {
+    const i = VISIBLE_PARTS.findIndex(p => p.value === settings.studentStartSection)
+    return i >= 0 ? i : VISIBLE_PARTS.findIndex(p => p.value === 'status')
+  })
   const [activeTab, setActiveTab] = useState(null)
   const [data,      setData]      = useState(null)   // { student, assessments, attendance, achievement, clearance }
   const [loading,   setLoading]   = useState(true)

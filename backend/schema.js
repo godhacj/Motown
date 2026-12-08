@@ -1371,6 +1371,23 @@ reactionSchema.index({ userId: 1, kind: 1, targetType: 1, createdAt: -1 })
 const Reaction = mongoose.models.Reaction || mongoose.model('Reaction', reactionSchema)
 
 // ─────────────────────────────────────────────────────────────────────────────
+// 37. USER SETTINGS  (Settings page preferences, one document per account)
+// Keys and allowed values live in utils/settingsSchema.js; routes/settings.js
+// validates against it, so `settings` only ever holds known keys.
+// ─────────────────────────────────────────────────────────────────────────────
+
+const userSettingsSchema = new mongoose.Schema({
+  userKind: { type: String, enum: ['student', 'teacher', 'admin'], required: true },
+  userId:   { type: mongoose.Schema.Types.ObjectId, required: true },
+  settings: { type: mongoose.Schema.Types.Mixed, default: {} },
+}, { timestamps: true, minimize: false })
+
+userSettingsSchema.index({ userKind: 1, userId: 1 }, { unique: true })
+userSettingsSchema.index({ userId: 1 })
+
+const UserSettings = mongoose.models.UserSettings || mongoose.model('UserSettings', userSettingsSchema)
+
+// ─────────────────────────────────────────────────────────────────────────────
 // EXPORTS  — import any model in any route/seed file
 // ─────────────────────────────────────────────────────────────────────────────
 
@@ -1393,6 +1410,7 @@ const models = {
   CampusHighlight,
   AuditLog,
   Reaction,
+  UserSettings,
 }
 
 module.exports = models

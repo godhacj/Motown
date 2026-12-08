@@ -1,6 +1,7 @@
 import Topbar from "../components/Topbar";
 import Sidebar from "../components/Sidebar";
 import LoadScreen from "../components/LoadScreen";
+import MessageAlerts from "../components/MessageAlerts.jsx";
 import { Outlet, useLocation } from "react-router-dom";
 import { useState, useEffect, useLayoutEffect, useCallback } from "react";
 import { useNotch } from '../contexts/NotchContext.jsx'
@@ -220,6 +221,7 @@ function Layout() {
         sideMenu={finalMenu}
         activeMenu={activeMenu}
       />
+      <MessageAlerts />
       <Outlet context={{
         setIsOpen,
         setSideMenu,
