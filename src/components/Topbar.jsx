@@ -268,7 +268,6 @@ function Topbar({ isOpen, setIsOpen, searchConfig, setSearchConfig, conversation
   const QUICK_LINKS = [
     { label: 'Home',     to: '/',         icon: Icons.home },
     { label: 'Gallery',  to: '/gallery',  icon: Icons.gallery },
-    { label: 'Settings', to: '/settings', icon: Icons.settings },
   ]
 
   // Student portal expand toggle handlers (mutually exclusive, single state)
