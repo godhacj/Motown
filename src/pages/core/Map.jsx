@@ -1,13 +1,17 @@
 import React, { useEffect, useState, useRef, useCallback, useMemo } from 'react'
-import { MapContainer, TileLayer, Marker, Popup, Tooltip, useMap } from 'react-leaflet'
+import { MapContainer, TileLayer, Marker, Tooltip, Circle, CircleMarker, Polyline, useMap, useMapEvents } from 'react-leaflet'
 import L from 'leaflet'
-import { useOutletContext } from 'react-router-dom'
-import { FiX, FiNavigation, FiHome, FiPlus, FiMinus, FiLayers, FiGrid } from 'react-icons/fi'
+import { useOutletContext, useSearchParams } from 'react-router-dom'
+import { FiNavigation, FiHome, FiPlus, FiMinus, FiLayers, FiGrid } from 'react-icons/fi'
 import { Icons } from '../../assets/icons'
 import { LOCATIONS as FALLBACK_LOCATIONS, SCHOOL_CENTER, SCHOOL_BOUNDS, CATEGORY_META } from './files/mapLocations'
 import API from '../../config/api'
+import { mediaUrl } from '../../components/admin/adminUtils'
 import SectionNav from '../../components/admin/SectionNav'
 import MapToolDock from './files/MapToolDock'
+import LocationDetail from './files/LocationDetail'
+import RoutePanel from './files/RoutePanel'
+import { ME, useLiveLocation, insideBounds, distanceM, formatDistance, walkingRoute } from './files/mapUtils'
 import { useSettings } from '../../contexts/SettingsContext.jsx'
 
 // DB rows → the shape the map components use. locationId is the stable public key.
@@ -17,6 +21,10 @@ const normaliseLocation = (l) => ({
   coords: l.coords,
   category: l.category,
   description: l.description,
+  images: (l.images || []).map(mediaUrl).filter(Boolean),
+  hours: l.hours || [],
+  hoursNote: l.hoursNote || '',
+  contact: l.contact || '',
 })
 import 'leaflet/dist/leaflet.css'
 import '../../styles/core/Map.css'
@@ -47,13 +55,26 @@ function makeIcon(color, isActive = false) {
 }
 
 // ── Imperative map controls (must live inside MapContainer) ───────────────
+// flyTo: { coords, zoom } fly there · { coords, pan: true } glide (following
+// you) · { bounds, padding } fit a route on screen
 function MapController({ flyTo, onReady }) {
   const map = useMap()
   useEffect(() => { onReady(map) }, [map, onReady])
   useEffect(() => {
     if (!flyTo) return
-    map.flyTo(flyTo.coords, flyTo.zoom ?? 19, { duration: 1.2 })
+    if (flyTo.bounds) map.flyToBounds(flyTo.bounds, { ...flyTo.padding, maxZoom: 19, duration: 1 })
+    else if (flyTo.pan) map.panTo(flyTo.coords, { animate: true, duration: 0.6 })
+    else map.flyTo(flyTo.coords, flyTo.zoom ?? 19, { duration: 1.2 })
   }, [flyTo, map])
+  return null
+}
+
+// Zoom level (for name labels) and "you moved the map" (stops following).
+function MapEvents({ onZoom, onUserMove }) {
+  const map = useMapEvents({
+    zoomend: () => onZoom(map.getZoom()),
+    dragstart: onUserMove,
+  })
   return null
 }
 
@@ -75,26 +96,74 @@ const TILE_LAYERS = {
   },
 }
 
-// ── Active marker syncs popup without re-mounting the whole tree ──────────
-function MarkerLayer({ locations, activeId, onSelect, icons }) {
+// Place names stay on the map from this zoom in.
+const LABEL_ZOOM = 18
+
+// ── Markers, with a name tooltip (a permanent label when zoomed in) ───────
+function MarkerLayer({ locations, onSelect, icons, labelled }) {
   return locations.map(loc => (
     <Marker
       key={loc.id}
       position={loc.coords}
       icon={icons[loc.id] || icons._default}
       eventHandlers={{ click: () => onSelect(loc) }}
+      keyboard
+      title={loc.name}
     >
       <Tooltip
-        direction="top"
-        offset={[0, -14]}
-        opacity={0.92}
-        className="map-tooltip"
+        key={labelled ? 'label' : 'hover'}
+        direction={labelled ? 'bottom' : 'top'}
+        offset={labelled ? [0, 12] : [0, -14]}
+        opacity={labelled ? 1 : 0.92}
+        permanent={labelled}
+        className={`map-tooltip${labelled ? ' map-tooltip--label' : ''}`}
       >
         {loc.name}
       </Tooltip>
     </Marker>
   ))
 }
+
+// ── "You are here": blue dot with a pulse, inside its accuracy ring ───────
+const meIcon = L.divIcon({
+  html: '<span class="map-me"><span class="map-me__pulse"></span></span>',
+  className: '',
+  iconSize: [20, 20],
+  iconAnchor: [10, 10],
+})
+
+function LiveDot({ pos, accuracy }) {
+  return (
+    <>
+      {accuracy > 8 && (
+        <Circle center={pos} radius={accuracy} interactive={false}
+          pathOptions={{ color: '#2563eb', weight: 1, opacity: 0.35, fillColor: '#2563eb', fillOpacity: 0.1 }} />
+      )}
+      <Marker position={pos} icon={meIcon} interactive={false} keyboard={false} zIndexOffset={1000} />
+    </>
+  )
+}
+
+// ── Walking route: white casing under a blue line, dashed when estimated ──
+function RouteLine({ coords, routed, showStart }) {
+  return (
+    <>
+      <Polyline positions={coords} interactive={false}
+        pathOptions={{ color: '#ffffff', weight: 9, opacity: 0.9, lineCap: 'round', lineJoin: 'round' }} />
+      <Polyline positions={coords} interactive={false}
+        pathOptions={{ color: '#2563eb', weight: 5, opacity: 1, lineCap: 'round', lineJoin: 'round', dashArray: routed ? null : '1 10' }} />
+      {showStart && (
+        <CircleMarker center={coords[0]} radius={7} interactive={false}
+          pathOptions={{ color: '#ffffff', weight: 3, fillColor: '#16a34a', fillOpacity: 1 }} />
+      )}
+    </>
+  )
+}
+
+// Room left for the panels when a route is fitted on screen.
+const fitPadding = () => (window.innerWidth <= 600
+  ? { paddingTopLeft: [30, 90], paddingBottomRight: [30, Math.round(window.innerHeight * 0.42)] }
+  : { paddingTopLeft: [Math.min(400, window.innerWidth * 0.4), 110], paddingBottomRight: [90, 90] })
 
 // ── Location tags: one switcher tab per category ──────────────────────────
 // SectionNav takes an icon component per tab; each category gets a dot in
@@ -109,15 +178,22 @@ const CATEGORY_ICONS = Object.fromEntries(Object.entries(CATEGORY_META).map(([ca
 // ── Main component ────────────────────────────────────────────────────────
 export default function Map() {
   const { setSideMenu, setSearchConfig, setNotchText, setNotchIcon } = useOutletContext()
+  const [searchParams, setSearchParams] = useSearchParams()
 
-  const [selected,    setSelected]    = useState(null)
+  const [selectedId,  setSelectedId]  = useState(null)
   const [query,       setQuery]       = useState('')
   const [activeLayer, setActiveLayer] = useState('satellite')
   const [layerOpen,   setLayerOpen]   = useState(false)
   const [filterCat,   setFilterCat]   = useState(null)   // null = all
   const [flyTo,       setFlyTo]       = useState(null)
-  const [panelOpen,   setPanelOpen]   = useState(false)  // mobile: detail panel
   const [locations,   setLocations]   = useState(FALLBACK_LOCATIONS)
+  const [apiDone,     setApiDone]     = useState(false)
+  const [zoom,        setZoom]        = useState(17)
+  const [follow,      setFollow]      = useState(false)  // keep the map on you as you walk
+  const [toast,       setToast]       = useState(null)
+  const [route,       setRoute]       = useState(null)   // { from, to }: place id, ME or ''
+  const [routeResult, setRouteResult] = useState(null)   // { coords, metres, minutes, routed, pair }
+  const [meAnchor,    setMeAnchor]    = useState(null)   // where "where I am" routes start
 
   // Live locations managed from Admin → Media → Map; static file if the API is down/empty.
   useEffect(() => {
@@ -129,13 +205,26 @@ export default function Map() {
         setLocations(data.filter(l => Array.isArray(l.coords) && l.coords.length === 2).map(normaliseLocation))
       })
       .catch(() => {})
+      .finally(() => { if (!cancelled) setApiDone(true) })
     return () => { cancelled = true }
   }, [])
   const { settings } = useSettings()
+  const live          = useLiveLocation()
   const mapRef        = useRef(null)
   const clearInputRef = useRef(null)
+  const toastTimer    = useRef(null)
 
   const onMapReady = useCallback((map) => { mapRef.current = map }, [])
+
+  const byId = useMemo(() => Object.fromEntries(locations.map(l => [l.id, l])), [locations])
+  const selected = selectedId ? byId[selectedId] || null : null
+
+  const say = useCallback((text) => {
+    clearTimeout(toastTimer.current)
+    setToast({ text, id: Date.now() })
+    toastTimer.current = setTimeout(() => setToast(null), 3800)
+  }, [])
+  useEffect(() => () => clearTimeout(toastTimer.current), [])
 
   // ── Topbar wiring ──────────────────────────────────────────────────────
   useEffect(() => {
@@ -169,38 +258,183 @@ export default function Map() {
     })
   }, [query, filterCat, locations])
 
-  // ── Per-marker icons (rebuild when active selection changes) ──────────
+  // The open place and a route's ends stay on the map whatever the filter.
+  const pinned = useMemo(() => new Set([selectedId, route?.from, route?.to].filter(Boolean)), [selectedId, route])
+  const shown = useMemo(() => {
+    const ids = new Set(filtered.map(l => l.id))
+    return [...filtered, ...locations.filter(l => !ids.has(l.id) && pinned.has(l.id))]
+  }, [filtered, locations, pinned])
+
+  // ── Per-marker icons (rebuild when the highlighted places change) ─────
   const icons = useMemo(() => {
     const map = { _default: makeIcon('#94a3b8') }
     locations.forEach(loc => {
       const color = CATEGORY_META[loc.category]?.color ?? '#94a3b8'
-      map[loc.id] = makeIcon(color, selected?.id === loc.id)
+      map[loc.id] = makeIcon(color, pinned.has(loc.id))
     })
     return map
-  }, [selected, locations])
+  }, [pinned, locations])
 
-  // ── Select a location ─────────────────────────────────────────────────
+  // ── Selection ↔ ?place= in the address bar (shareable links) ──────────
+  const setPlaceParam = useCallback((id) => {
+    setSearchParams(prev => {
+      const next = new URLSearchParams(prev)
+      if (id) next.set('place', id); else next.delete('place')
+      return next
+    }, { replace: true })
+  }, [setSearchParams])
+
   const selectLocation = useCallback((loc) => {
-    setSelected(loc)
+    setSelectedId(loc.id)
     setFlyTo({ coords: loc.coords, zoom: 19 })
-    setPanelOpen(true)
-  }, [])
+    setFollow(false)
+    setRoute(null)
+    setPlaceParam(loc.id)
+  }, [setPlaceParam])
 
-  const clearSelection = () => {
-    setSelected(null)
-    setPanelOpen(false)
+  const clearSelection = useCallback(() => {
+    setSelectedId(null)
+    setPlaceParam(null)
+  }, [setPlaceParam])
+
+  // Opened from a shared link: select that place once it is known.
+  const wantedPlace = useRef(searchParams.get('place'))
+  useEffect(() => {
+    const want = wantedPlace.current
+    if (!want) return
+    const loc = locations.find(l => l.id === want)
+    if (loc) { wantedPlace.current = null; selectLocation(loc) }
+    else if (apiDone) { wantedPlace.current = null; setPlaceParam(null); say('That place is no longer on the map') }
+  }, [locations, apiDone, selectLocation, setPlaceParam, say])
+
+  // ── Live location ─────────────────────────────────────────────────────
+  const liveOnCampus = !!live.pos && insideBounds(live.pos, SCHOOL_BOUNDS, 300)
+  const firstFix = useRef(true)
+
+  useEffect(() => {
+    if (live.status === 'off') firstFix.current = true
+    if (live.status === 'denied') { setFollow(false); say('Location is blocked — allow it for this site in your browser to see where you are') }
+    if (live.status === 'unavailable') { setFollow(false); say("Couldn't find your location") }
+  }, [live.status, say])
+
+  useEffect(() => {
+    if (!live.pos) return
+    if (firstFix.current) {
+      firstFix.current = false
+      if (!insideBounds(live.pos, SCHOOL_BOUNDS, 300)) {
+        setFollow(false)
+        say(`You're about ${formatDistance(distanceM(live.pos, SCHOOL_CENTER))} from campus`)
+        return
+      }
+      if (follow) setFlyTo({ coords: live.pos, zoom: Math.max(mapRef.current?.getZoom() ?? 18, 18) })
+      return
+    }
+    if (follow && insideBounds(live.pos, SCHOOL_BOUNDS, 300)) setFlyTo({ coords: live.pos, pan: true })
+  }, [live.pos, follow, say])
+
+  const tracking = live.status === 'on' || live.status === 'locating'
+  const onLocate = () => {
+    if (!tracking) { live.start(); setFollow(true); return }
+    if (!follow) {
+      if (live.pos && !liveOnCampus) { say(`You're about ${formatDistance(distanceM(live.pos, SCHOOL_CENTER))} from campus`); return }
+      setFollow(true)
+      return
+    }
+    live.stop()
+    setFollow(false)
+    if (route?.from === ME) setRoute(r => ({ ...r, from: '' }))
+    say('Stopped showing your location')
   }
+  const locateLabel = !tracking ? 'Show my location' : follow ? 'Stop showing my location' : 'Centre on my location'
+
+  // ── Walking route ─────────────────────────────────────────────────────
+  // "Where I am" re-routes only once you've moved 30 m, not on every GPS tick.
+  useEffect(() => {
+    if (route?.from !== ME || !liveOnCampus) return
+    setMeAnchor(a => (!a || distanceM(a, live.pos) > 30 ? live.pos : a))
+  }, [route?.from, live.pos, liveOnCampus])
+
+  const fromCoords = route?.from === ME ? (liveOnCampus ? meAnchor : null) : byId[route?.from]?.coords
+  const toCoords   = byId[route?.to]?.coords
+  const pair       = route ? `${route.from}>${route.to}` : ''
+  const fromKey    = fromCoords ? fromCoords.join(',') : ''
+  const toKey      = toCoords ? toCoords.join(',') : ''
+
+  useEffect(() => {
+    if (!fromKey || !toKey || route?.from === route?.to) return
+    const ctrl = new AbortController()
+    const thisPair = pair
+    walkingRoute(fromCoords, toCoords, { signal: ctrl.signal })
+      .then(r => setRouteResult({ ...r, pair: thisPair }))
+      .catch(() => { /* superseded */ })
+    return () => ctrl.abort()
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- re-route when the ends move, not on every render
+  }, [fromKey, toKey])
+
+  const result = routeResult?.pair === pair && fromKey && toKey ? routeResult : null
+
+  // Fit each new route on screen once.
+  const fittedPair = useRef('')
+  useEffect(() => {
+    if (!result || fittedPair.current === result.pair) return
+    fittedPair.current = result.pair
+    setFlyTo({ bounds: L.latLngBounds(result.coords), padding: fitPadding() })
+  }, [result])
+
+  const startWalk = useCallback((place) => {
+    let from = ''
+    if (liveOnCampus) from = ME
+    else if (live.status === 'off' || live.status === 'locating') { from = ME; live.start() }
+    setFollow(false)
+    setRoute({ from, to: place.id })
+    if (!from) say('Choose where you\'re walking from')
+  }, [liveOnCampus, live, say])
+
+  const changeRoute = (which, value) => {
+    if (value === ME && !tracking) live.start()
+    setRoute(r => ({ ...r, [which]: value }))
+  }
+  const swapRoute = () => setRoute(r => ({ from: r.to, to: r.from }))
+  const closeRoute = useCallback(() => { setRoute(null); fittedPair.current = '' }, [])
+
+  const meNote = route?.from !== ME ? null
+    : live.status === 'denied' ? 'Location is blocked in your browser — choose a starting place.'
+    : live.status === 'unavailable' ? "Couldn't find you — choose a starting place."
+    : live.pos && !liveOnCampus ? "You're off campus — choose a starting place."
+    : null
+
+  // ── Share a place ─────────────────────────────────────────────────────
+  const sharePlace = useCallback(async (place) => {
+    const url = `${window.location.origin}/map?place=${encodeURIComponent(place.id)}`
+    // Phones get the share sheet; computers copy the link.
+    if (navigator.share && window.matchMedia?.('(pointer: coarse)').matches) {
+      try { await navigator.share({ title: place.name, text: `${place.name} on the campus map`, url }); return }
+      catch (err) { if (err?.name === 'AbortError') return }
+    }
+    try {
+      await navigator.clipboard.writeText(url)
+      say('Link copied — it opens the map on this place')
+    } catch {
+      window.prompt('Copy this link:', url)
+    }
+  }, [say])
+
+  // Escape closes the route, then the place.
+  useEffect(() => {
+    const onKey = (e) => {
+      if (e.key !== 'Escape' || e.defaultPrevented || e.target.closest?.('.sn-wrapper, input, select, textarea')) return
+      if (route) closeRoute()
+      else if (selectedId) clearSelection()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [route, selectedId, closeRoute, clearSelection])
 
   // ── Map controls ──────────────────────────────────────────────────────
   const zoomIn  = () => mapRef.current?.zoomIn()
   const zoomOut = () => mapRef.current?.zoomOut()
-  const goHome  = () => setFlyTo({ coords: SCHOOL_CENTER, zoom: 17 })
-  const locate  = () => {
-    navigator.geolocation?.getCurrentPosition(
-      ({ coords }) => setFlyTo({ coords: [coords.latitude, coords.longitude], zoom: 18 }),
-      () => {}
-    )
-  }
+  const goHome  = () => { setFollow(false); setFlyTo({ coords: SCHOOL_CENTER, zoom: 17 }) }
+  const stopFollowing = useCallback(() => setFollow(false), [])
 
   const tileLayer = TILE_LAYERS[activeLayer]
 
@@ -228,7 +462,7 @@ export default function Map() {
         maxBounds={SCHOOL_BOUNDS}
         maxBoundsViscosity={0.85}
         zoomControl={false}
-        className="map-canvas"
+        className={`map-canvas${zoom >= LABEL_ZOOM ? ' map-canvas--labelled' : ''}`}
         scrollWheelZoom
       >
         <TileLayer
@@ -240,13 +474,18 @@ export default function Map() {
         />
 
         <MapController flyTo={flyTo} onReady={onMapReady} />
+        <MapEvents onZoom={setZoom} onUserMove={stopFollowing} />
+
+        {result && <RouteLine coords={result.coords} routed={result.routed} showStart={route?.from !== ME} />}
 
         <MarkerLayer
-          locations={filtered}
-          activeId={selected?.id}
+          locations={shown}
           onSelect={selectLocation}
           icons={icons}
+          labelled={zoom >= LABEL_ZOOM}
         />
+
+        {live.pos && liveOnCampus && <LiveDot pos={live.pos} accuracy={live.accuracy} />}
       </MapContainer>
 
       {/* ── Search results (top-left, below topbar) ── */}
@@ -306,7 +545,15 @@ export default function Map() {
         <button className="map-ctrl-btn" onClick={zoomOut} aria-label="Zoom out"> <FiMinus /></button>
         <div className="map-ctrl-divider" />
         <button className="map-ctrl-btn" onClick={goHome}  aria-label="Back to school"> <FiHome /> </button>
-        <button className="map-ctrl-btn" onClick={locate}  aria-label="My location">   <FiNavigation /></button>
+        <button
+          className={`map-ctrl-btn${follow && tracking ? ' map-ctrl-btn--active' : tracking ? ' map-ctrl-btn--on' : ''}${live.status === 'locating' ? ' map-ctrl-btn--locating' : ''}`}
+          onClick={onLocate}
+          aria-label={locateLabel}
+          title={locateLabel}
+          aria-pressed={tracking}
+        >
+          <FiNavigation />
+        </button>
         <div className="map-ctrl-divider" />
         <button
           className={`map-ctrl-btn${layerOpen ? ' map-ctrl-btn--active' : ''}`}
@@ -318,40 +565,30 @@ export default function Map() {
         </button>
       </MapToolDock>
 
-      {/* ── Location detail panel ── */}
-      {selected && (
-        <div className={`map-detail${panelOpen ? ' map-detail--open' : ''}`}>
-          <div className="map-detail__header">
-            <div className="map-detail__title-row">
-              <span
-                className="map-detail__cat-dot"
-                style={{ background: CATEGORY_META[selected.category]?.color }}
-              />
-              <div>
-                <div className="map-detail__name">{selected.name}</div>
-                <div className="map-detail__cat">{CATEGORY_META[selected.category]?.label}</div>
-              </div>
-            </div>
-            <button className="map-detail__close" onClick={clearSelection} aria-label="Close">
-              <FiX />
-            </button>
-          </div>
-
-          <p className="map-detail__desc">{selected.description}</p>
-
-          <div className="map-detail__coords">
-            <span>{selected.coords[0].toFixed(6)}, {selected.coords[1].toFixed(6)}</span>
-          </div>
-
-          <a
-            className="map-detail__directions"
-            href={`https://www.google.com/maps/dir/?api=1&destination=${selected.coords[0]},${selected.coords[1]}`}
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Get directions
-          </a>
-        </div>
+      {/* ── Walking route, or the open place ── */}
+      {route ? (
+        <RoutePanel
+          from={route.from}
+          to={route.to}
+          places={locations}
+          result={result}
+          loading={!result && !!fromKey && !!toKey && route.from !== route.to}
+          locating={route.from === ME && !meNote && !fromKey}
+          meNote={meNote}
+          onChange={changeRoute}
+          onSwap={swapRoute}
+          onClose={closeRoute}
+        />
+      ) : selected && (
+        <LocationDetail
+          place={selected}
+          places={locations}
+          myPos={liveOnCampus ? live.pos : null}
+          onClose={clearSelection}
+          onSelect={selectLocation}
+          onWalk={startWalk}
+          onShare={sharePlace}
+        />
       )}
 
       {/* ── Location count badge ── */}
@@ -360,6 +597,9 @@ export default function Map() {
           {filtered.length} / {locations.length} locations
         </div>
       )}
+
+      {/* ── Short messages (link copied, off campus…) ── */}
+      {toast && <div key={toast.id} className="map-toast" role="status">{toast.text}</div>}
 
       {/* ── Location tags: switch between categories (bottom) ── */}
       <SectionNav

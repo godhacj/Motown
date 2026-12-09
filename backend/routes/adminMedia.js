@@ -202,7 +202,37 @@ function cleanLocation(body) {
     }
     data.coords = coords
   }
+  if (data.images !== undefined) {
+    if (!Array.isArray(data.images) || data.images.length > MAX_PLACE_PHOTOS || data.images.some((u) => typeof u !== 'string' || !u.trim() || u.length > 500)) {
+      throw invalid(`Up to ${MAX_PLACE_PHOTOS} photos per place`)
+    }
+    data.images = data.images.map((u) => u.trim())
+  }
+  if (data.hours !== undefined) data.hours = cleanHours(data.hours)
+  for (const k of ['hoursNote', 'contact']) {
+    if (data[k] === undefined) continue
+    data[k] = String(data[k] ?? '').trim()
+    if (data[k].length > 200) throw invalid(`${k === 'contact' ? 'Contact' : 'Hours note'} must be 200 characters or fewer`)
+  }
   return data
+}
+
+const MAX_PLACE_PHOTOS = 8
+const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/
+const invalid = (msg) => Object.assign(new Error(msg), { name: 'ValidationError' })
+
+// Opening hours: [{ days: [0-6], open: 'HH:MM', close: 'HH:MM' }], close after open.
+function cleanHours(hours) {
+  if (!Array.isArray(hours)) throw invalid('Opening hours must be a list of rows')
+  if (hours.length > 14) throw invalid('Up to 14 opening-hours rows')
+  return hours.map((h) => {
+    const days = [...new Set((Array.isArray(h?.days) ? h.days : []).map(Number))].sort()
+    if (!days.length) throw invalid('Each opening-hours row needs at least one day')
+    if (days.some((d) => !Number.isInteger(d) || d < 0 || d > 6)) throw invalid('Days must be 0 (Sunday) to 6 (Saturday)')
+    if (!HHMM.test(h.open || '') || !HHMM.test(h.close || '')) throw invalid('Opening hours must be times like 07:30')
+    if (h.close <= h.open) throw invalid('Closing time must be after opening time')
+    return { days, open: h.open, close: h.close }
+  })
 }
 
 router.get('/map', async (req, res) => {

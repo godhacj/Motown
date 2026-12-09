@@ -913,6 +913,16 @@ const mapLocationSchema = new mongoose.Schema({
   coords:      { type: [Number], required: true },  // [lat, lng]
   color:       { type: String },
   icon:        { type: String },
+  // Shown in the public map's details panel (Admin → Media → Map)
+  images:      [{ type: String }],                       // up to 8 photo URLs
+  hours:       [{                                        // weekly opening times, school time (Africa/Accra)
+    _id:   false,
+    days:  [{ type: Number, min: 0, max: 6 }],           // 0 = Sunday … 6 = Saturday
+    open:  { type: String },                             // 'HH:MM'
+    close: { type: String },                             // 'HH:MM', after open
+  }],
+  hoursNote:   { type: String, maxlength: 200 },         // e.g. 'Closed on public holidays'
+  contact:     { type: String, maxlength: 200 },         // phone, email, office or person to ask
   isActive:    { type: Boolean, default: true },
 }, { timestamps: true })
 
