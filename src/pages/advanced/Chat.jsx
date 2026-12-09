@@ -1,11 +1,11 @@
 import React, { useEffect, useState, useRef, useCallback } from 'react'
 import { useOutletContext } from 'react-router-dom'
 import {
-  FiInbox, FiUsers, FiRadio, FiFileText,
+  FiInbox, FiUsers, FiRadio,
   FiSend, FiPaperclip, FiSmile, FiMoreVertical,
   FiPhone, FiVideo, FiMic, FiMicOff, FiVideoOff, FiMonitor,
-  FiUserPlus, FiHash, FiLock, FiChevronDown, FiCheck, FiCheckCircle,
-  FiEdit3, FiClock, FiAlertCircle, FiX, FiPlus,
+  FiUserPlus, FiHash, FiLock, FiChevronDown, FiCheck,
+  FiEdit3, FiAlertCircle, FiX, FiPlus,
   FiSettings, FiArrowLeft,
 } from 'react-icons/fi'
 import { Icons } from '../../assets/icons'
@@ -15,7 +15,8 @@ import MessageList from '../../components/chat/MessageList'
 import MessageComposer from '../../components/chat/MessageComposer'
 import AttachmentLightbox from '../../components/chat/AttachmentLightbox'
 import CreateGroupDialog from '../../components/chat/CreateGroupDialog'
-import { fmtDate, fmtListTime, previewOf, resolveMediaUrl } from '../../components/chat/format'
+import ReportPanel from '../../components/chat/ReportPanel'
+import { fmtListTime, previewOf, resolveMediaUrl } from '../../components/chat/format'
 import { io } from 'socket.io-client'
 import { useSocket } from '../../contexts/SocketContext.jsx'
 
@@ -52,12 +53,6 @@ const CONFERENCES = [
   },
 ]
 
-const REPORT_TEMPLATES = [
-  { id: 'r1', label: 'Incident Report', icon: <FiAlertCircle size={16} /> },
-  { id: 'r2', label: 'Absence Report', icon: <FiClock size={16} /> },
-  { id: 'r3', label: 'Feedback to Teacher', icon: <FiEdit3 size={16} /> },
-  { id: 'r4', label: 'General Report', icon: <FiFileText size={16} /> },
-]
 
 
 /* ─────────────────────────────────────────────
@@ -1411,134 +1406,6 @@ function PartConference({ setHideTopbar }) {
 /* ─────────────────────────────────────────────
    PART 4 — WRITE REPORT
 ───────────────────────────────────────────── */
-function PartReport() {
-  const userId = currentUserId()
-  const [selected, setSelected] = useState(null)
-  const [subject, setSubject] = useState('')
-  const [body, setBody] = useState('')
-  const [anonymous, setAnonymous] = useState(false)
-  const [sent, setSent] = useState(false)
-  const [pastReports, setPastReports] = useState([])
-  const [loading, setLoading] = useState(true)
-
-  useEffect(() => {
-    if (!userId) { setLoading(false); return }
-    fetch(`${API}/api/reports/${userId}`)
-      .then(r => r.json())
-      .then(json => { setPastReports(json); setLoading(false) })
-      .catch(() => setLoading(false))
-  }, [userId])
-
-  const handleSubmit = e => {
-    e.preventDefault()
-    if (!selected || !subject.trim() || !body.trim() || !userId) return
-    fetch(`${API}/api/reports`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ submitterId: userId, type: selected, subject: subject.trim(), body: body.trim(), anonymous }),
-    })
-      .then(r => r.json())
-      .then(created => { setPastReports(prev => [created, ...prev]); setSent(true) })
-      .catch(() => {})
-  }
-
-  if (sent) {
-    return (
-      <div className="ch-report-wrap">
-        <div className="ch-report-success">
-          <FiCheckCircle size={48} style={{ color: 'var(--color-success)' }} />
-          <h3>Report Submitted</h3>
-          <p>Your {selected} has been sent to the relevant authority. You will be notified once it is reviewed.</p>
-          <button className="ch-report-new-btn" onClick={() => { setSent(false); setSelected(null); setSubject(''); setBody(''); }}>
-            Write Another
-          </button>
-        </div>
-      </div>
-    )
-  }
-
-  return (
-    <div className="ch-report-wrap">
-      <div className="ch-report-cols">
-
-        {/* Left — form */}
-        <div className="ch-report-form-col">
-          <h3 className="ch-report-heading">New Report</h3>
-          <p className="ch-report-sub">Select a report type and fill in the details below.</p>
-
-          <div className="ch-report-type-grid">
-            {REPORT_TEMPLATES.map(t => (
-              <button
-                key={t.id}
-                className={`ch-report-type${selected === t.label ? ' ch-report-type--active' : ''}`}
-                onClick={() => setSelected(t.label)}
-              >
-                <span className="ch-report-type-icon">{t.icon}</span>
-                <span className="ch-report-type-label">{t.label}</span>
-              </button>
-            ))}
-          </div>
-
-          <form className="ch-report-form" onSubmit={handleSubmit}>
-            <label className="ch-report-label">Subject</label>
-            <input
-              className="ch-report-input"
-              placeholder="Brief summary of the report…"
-              value={subject}
-              onChange={e => setSubject(e.target.value)}
-              required
-            />
-
-            <label className="ch-report-label">Details</label>
-            <textarea
-              className="ch-report-textarea"
-              placeholder="Describe the situation in detail…"
-              value={body}
-              onChange={e => setBody(e.target.value)}
-              rows={7}
-              required
-            />
-
-            <label className="ch-report-anon">
-              <input type="checkbox" checked={anonymous} onChange={e => setAnonymous(e.target.checked)} />
-              Submit anonymously
-            </label>
-
-            <button
-              type="submit"
-              className={`ch-report-submit${selected && subject.trim() && body.trim() ? ' ch-report-submit--active' : ''}`}
-              disabled={!selected || !subject.trim() || !body.trim()}
-            >
-              <FiSend size={15} /> Submit Report
-            </button>
-          </form>
-        </div>
-
-        {/* Right — past reports */}
-        <div className="ch-report-history-col">
-          <h3 className="ch-report-heading">Past Reports</h3>
-          {loading
-            ? <p className="ch-report-empty">Loading…</p>
-            : pastReports.length === 0
-              ? <p className="ch-report-empty">No reports submitted yet.</p>
-              : pastReports.map(r => (
-                <div key={r._id} className="ch-report-item">
-                  <div className="ch-report-item-top">
-                    <span className="ch-report-item-type">{r.type}</span>
-                    <span className={`ch-report-item-status ch-report-item-status--${r.status}`}>
-                      {r.status === 'reviewed' ? <><FiCheckCircle size={11} /> Reviewed</> : <><FiClock size={11} /> Pending</>}
-                    </span>
-                  </div>
-                  <p className="ch-report-item-subject">{r.subject}</p>
-                  <span className="ch-report-item-date">{fmtDate(r.createdAt)}</span>
-                </div>
-              ))
-          }
-        </div>
-      </div>
-    </div>
-  )
-}
 
 /* ─────────────────────────────────────────────
    PARTS CONFIG + MAIN
@@ -1622,7 +1489,7 @@ export default function Chat() {
         {part === 'inbox'      && <PartInbox setSearchConfig={setSearchConfig} setConversationActions={setConversationActions} onOpenGroup={openGroup} />}
         {part === 'groups'     && <PartGroups setSearchConfig={setSearchConfig} setConversationActions={setConversationActions} openGroupId={openGroupId} onOpenedGroup={clearOpenGroup} />}
         {part === 'conference' && <PartConference setHideTopbar={setHideTopbar} />}
-        {part === 'report'     && <PartReport />}
+        {part === 'report'     && <ReportPanel />}
       </div>
     </div>
   )

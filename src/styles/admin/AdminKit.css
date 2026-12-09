@@ -90,7 +90,7 @@
 .ak-toolbar > .ak-spacer { flex: 1; }
 
 .ak-input, .ak-field select, .ak-field textarea, .ak-toolbar select {
-  width: 100%; min-height: 38px;
+  width: 100%; min-height: 38px; box-sizing: border-box;
   padding: 0.5rem 0.7rem;
   border: 1px solid var(--input-border, var(--border-color));
   border-radius: var(--radius-md);
@@ -462,4 +462,14 @@
   .ak-placeholders__head > div { flex: 1 1 calc(100% - 2rem); }
   .ak-placeholders__head > .ak-placeholders__chev { order: 1; margin-top: 0.15rem; }
   .ak-placeholders__head > :not(div):not(.ak-placeholders__chev) { order: 2; }
+}
+
+/* ── Reports desk (components/admin/ReportsDesk.jsx) ───────── */
+.ak-report-meta { display: flex; flex-wrap: wrap; gap: 0.4rem 1rem; margin-bottom: 0.75rem; font-size: 0.84rem; color: var(--color-text-secondary); }
+.ak-report-meta span { display: inline-flex; align-items: center; gap: 0.35rem; }
+.ak-report-body {
+  margin: 0 0 1rem; padding: 0.85rem 1rem;
+  border-radius: var(--radius-md); background: var(--background-hover);
+  color: var(--color-text-primary); font-size: 0.92rem; line-height: 1.6;
+  white-space: pre-wrap; overflow-wrap: anywhere;
 }

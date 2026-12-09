@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react'
-import { FiBarChart2, FiBookOpen, FiActivity, FiFileText } from 'react-icons/fi'
+import { FiBarChart2, FiBookOpen, FiActivity, FiFileText, FiFlag } from 'react-icons/fi'
 import { useAdminPortal } from '../../hooks/useAdminPortal'
 import usePortalTabs from '../../hooks/usePortalTabs'
 import { useAdminAuth } from '../../contexts/AdminAuthContext'
@@ -11,6 +11,7 @@ import SyllabusNotes from './academics/SyllabusNotes'
 import '../../styles/admin/Academics.css'
 import '../../styles/PageContent.css'
 import SectionNav from '../../components/admin/SectionNav'
+import ReportsDesk from '../../components/admin/ReportsDesk'
 
 
 function Overview({ notify }) {
@@ -60,6 +61,7 @@ export default function Academics() {
     { id: 'subjects', label: 'Subjects', icon: FiBookOpen },
     { id: 'completion', label: 'Completion', icon: FiActivity },
     { id: 'notes', label: 'Lesson notes', icon: FiFileText },
+    { id: 'reports', label: 'Reports', icon: FiFlag },
   ])
 
   if (!session) return null
@@ -73,6 +75,7 @@ export default function Academics() {
         {tab === 'subjects' && <SubjectsAdmin notify={notify} />}
         {tab === 'completion' && <CompletionMonitor notify={notify} />}
         {tab === 'notes' && <SyllabusNotes notify={notify} />}
+        {tab === 'reports' && <ReportsDesk notify={notify} portal={session.portal} />}
       </TabPanel>
       <SectionNav {...sectionNav} />
     </div>
