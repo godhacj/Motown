@@ -77,6 +77,8 @@ function Avatar({ initials, src, size = 40, online = false, color }) {
   )
 }
 
+const photoUrl = (p) => (p ? (p.startsWith('/media/') ? `${API}${p}` : p) : null)
+
 const GROUP_COLORS = { class: '#2563eb', club: '#10b981', prefect: '#f59e0b' }
 
 /* ─────────────────────────────────────────────
@@ -324,6 +326,7 @@ function PartInbox({ setSearchConfig, setConversationActions, onOpenGroup }) {
   }, [userId])
 
   const active = threads.find(t => t.id === activeId)
+  const activePhoto = photoUrl(active?.photo)
   const typingNamesFor = usePeerTyping(socket)
   useReceipts(socket, 'direct', setThreads)
   const { editing, startEdit, cancelEdit, saveEdit } = useMessageEditing({
@@ -515,7 +518,7 @@ function PartInbox({ setSearchConfig, setConversationActions, onOpenGroup }) {
               className={`ch-thread${activeId === t.id ? ' ch-thread--active' : ''}`}
               onClick={() => { setActiveId(t.id); enterConversation() }}
             >
-              <Avatar initials={t.initials} src={t.photo ? (t.photo.startsWith('/media/') ? `${API}${t.photo}` : t.photo) : null} online={t.online} />
+              <Avatar initials={t.initials} src={photoUrl(t.photo)} online={t.online} />
               <div className="ch-thread-body">
                 <div className="ch-thread-top">
                   <span className="ch-thread-name">{t.name}</span>
@@ -541,13 +544,25 @@ function PartInbox({ setSearchConfig, setConversationActions, onOpenGroup }) {
         </div>
       ) : (
         <div className="ch-convo">
-          <button className="ch-back-btn" onClick={returnToList} aria-label="Back to conversations">
-            <FiArrowLeft size={18} />
-          </button>
+          {/* Who this conversation is with — and, on phones, the way back to the list */}
+          <div className="ch-convo-head ch-group-head">
+            <button className="ch-back-btn" onClick={returnToList} aria-label="Back to conversations">
+              <FiArrowLeft size={18} />
+            </button>
+            <Avatar initials={active.initials} src={activePhoto} online={active.online} size={38} />
+            <div className="ch-convo-head-info">
+              <span className="ch-convo-name">{active.name}</span>
+              <span className="ch-convo-sub">
+                {typingNamesFor(active.id).length
+                  ? <em className="ch-thread-typing">typing…</em>
+                  : <>{active.online && <span className="ch-online-text">Online</span>}{active.online && active.role ? ' · ' : ''}{active.role}</>}
+              </span>
+            </div>
+          </div>
 
           <MessageList
             messages={active.messages}
-            renderAvatar={() => <Avatar initials={active.initials} size={28} />}
+            renderAvatar={() => <Avatar initials={active.initials} src={activePhoto} size={28} />}
             typingNames={typingNamesFor(active.id)}
             onReply={m => { cancelEdit(); setReplyTo(m) }}
             onOpenImage={setLightbox}

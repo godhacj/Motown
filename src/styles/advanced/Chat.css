@@ -3247,3 +3247,63 @@
   .ch-report-row { grid-template-columns: 1fr; }
   .ch-report-type-grid { grid-template-columns: 1fr 1fr; }
 }
+
+/* ═══════════════════════════════════════════
+   POLISH — headers, message runs, widths
+═══════════════════════════════════════════ */
+/* Lighter bubbles: a hairline lift instead of a card shadow on every message */
+.ch-msg-bubble { box-shadow: 0 1px 1.5px rgba(15, 23, 42, 0.06); }
+.ch-msg--me .ch-msg-bubble { box-shadow: 0 1px 2px color-mix(in srgb, var(--color-accent) 30%, transparent); }
+
+/* Runs of messages from one sender sit closer together; only the last one
+   carries the avatar and the bubble "tail". */
+.ch-msg-slot--cont { margin-top: -5px; }
+.ch-msg-avatar-gap { width: 28px; flex-shrink: 0; }
+.ch-msg--more .ch-msg-bubble { border-bottom-left-radius: 16px; }
+.ch-msg--cont .ch-msg-bubble { border-top-left-radius: 6px; }
+.ch-msg--me.ch-msg--more .ch-msg-bubble { border-bottom-right-radius: 16px; }
+.ch-msg--me.ch-msg--cont .ch-msg-bubble { border-top-left-radius: 16px; border-top-right-radius: 6px; }
+
+/* Wide screens: keep the conversation a readable column instead of letting
+   bubbles stretch across a 1440px pane. */
+.ch-msg { max-width: min(70%, 600px); }
+.ch-messages-inner { max-width: 900px; margin: 0 auto; width: 100%; }
+
+/* Conversation header (direct chats now have one too) */
+.ch-convo-head { min-height: 60px; box-sizing: border-box; }
+.ch-convo-sub .ch-thread-typing { font-size: inherit; }
+.ch-online-text { color: var(--color-success); font-weight: 600; }
+
+/* Thread list: a clear marker for the open conversation */
+.ch-thread { position: relative; }
+.ch-thread--active::before {
+  content: ''; position: absolute; left: 0; top: 10px; bottom: 10px;
+  width: 3px; border-radius: 0 3px 3px 0; background: var(--color-accent);
+}
+.ch-thread:focus-visible { outline: 2px solid var(--color-accent); outline-offset: -2px; }
+
+@media (min-width: 1280px) {
+  .ch-split { grid-template-columns: 360px 1fr; }
+}
+
+/* Live conference landing: a centred card, not a full-width banner */
+.vcr-empty { width: 100%; max-width: 560px; margin: 0 auto; box-sizing: border-box; }
+.vcr-landing { align-items: center; }
+.vcr-landing > * { width: 100%; max-width: 760px; }
+.vcr-landing > .vcr-empty { max-width: 560px; }
+
+/* Report: centre the two columns on very wide screens */
+.ch-report-cols { max-width: 1100px; margin-left: auto; margin-right: auto; }
+
+@media (max-width: 640px) {
+  /* The header holds the back button now; it no longer floats over messages */
+  .ch-group-head { padding: 8px 10px; gap: 10px; min-height: 56px; }
+  .ch-group-head .ch-back-btn { border: none; background: transparent; width: 36px; height: 36px; }
+  .ch-msg { max-width: 84%; }
+  .ch-messages-inner { max-width: none; }
+  .ch-thread { padding: 12px 14px; }
+  .vcr-landing { padding: 20px 14px 32px; gap: 24px; }
+  .vcr-empty { padding: 32px 18px; }
+  .ch-report-wrap { padding: 18px 14px calc(28px + env(safe-area-inset-bottom, 0px)); }
+  .ch-composer { padding-bottom: calc(10px + env(safe-area-inset-bottom, 0px)); }
+}

@@ -8,8 +8,18 @@ import VoiceNotePlayer from './VoiceNotePlayer'
 import { canEditMessage, fmtDate, fmtTime, previewOf, resolveMediaUrl } from './format'
 
 const NEAR_BOTTOM_PX = 120
+const RUN_GAP_MS = 5 * 60 * 1000
 
-function MessageRow({ message, isGroup, renderAvatar, onReply, onEdit, isEditing, onOpenImage, onJumpToQuote, onRetry, registerNode, onInviteRespond, onOpenGroup }) {
+// Consecutive messages from the same sender, a few minutes apart, read as one
+// run: one avatar (on the last), one sender name (on the first), tighter gaps.
+function sameRun(a, b) {
+  if (!a || !b || a.kind === 'system' || b.kind === 'system') return false
+  if (a.from !== b.from) return false
+  if (fmtDate(a.date) !== fmtDate(b.date)) return false
+  return Math.abs(new Date(b.time) - new Date(a.time)) < RUN_GAP_MS
+}
+
+function MessageRow({ message, isGroup, renderAvatar, runStart = true, runEnd = true, onReply, onEdit, isEditing, onOpenImage, onJumpToQuote, onRetry, registerNode, onInviteRespond, onOpenGroup }) {
   const isMe = message.from === 'me'
   const editable = !!onEdit && canEditMessage(message)
   const attachment = message.attachments?.[0]
@@ -29,14 +39,14 @@ function MessageRow({ message, isGroup, renderAvatar, onReply, onEdit, isEditing
 
   return (
     <div
-      className={`ch-msg${isMe ? ' ch-msg--me' : ''}${showActions ? ' ch-msg--actions' : ''}${isEditing ? ' ch-msg--editing' : ''}`}
+      className={`ch-msg${isMe ? ' ch-msg--me' : ''}${runStart ? '' : ' ch-msg--cont'}${runEnd ? '' : ' ch-msg--more'}${showActions ? ' ch-msg--actions' : ''}${isEditing ? ' ch-msg--editing' : ''}`}
       ref={node => registerNode(message.id, node)}
       {...longPress}
     >
-      {!isMe && renderAvatar?.(message)}
+      {!isMe && renderAvatar && (runEnd ? renderAvatar(message) : <span className="ch-msg-avatar-gap" aria-hidden="true" />)}
 
       <div className="ch-msg-bubble">
-        {isGroup && !isMe && <span className="ch-msg-sender">{message.name}</span>}
+        {isGroup && !isMe && runStart && <span className="ch-msg-sender">{message.name}</span>}
 
         {message.replyTo && (
           <button
@@ -225,16 +235,20 @@ export default function MessageList({
         <div className="ch-messages-inner" ref={contentRef}>
         {messages.map((m, i) => {
           const showDate = i === 0 || fmtDate(messages[i - 1].date) !== fmtDate(m.date)
+          const runStart = !sameRun(messages[i - 1], m)
+          const runEnd = !sameRun(m, messages[i + 1])
           return (
             <React.Fragment key={m.id}>
               {showDate && <div className="ch-date-divider">{fmtDate(m.date)}</div>}
               {m.kind === 'system' ? (
                 <div className="ch-system-line" ref={node => registerNode(m.id, node)}>{m.text}</div>
-              ) : <div className={`ch-msg-slot${highlighted === m.id ? ' ch-msg-slot--highlight' : ''}`}>
+              ) : <div className={`ch-msg-slot${runStart ? '' : ' ch-msg-slot--cont'}${highlighted === m.id ? ' ch-msg-slot--highlight' : ''}`}>
                 <MessageRow
                   message={m}
                   isGroup={isGroup}
                   renderAvatar={renderAvatar}
+                  runStart={runStart}
+                  runEnd={runEnd}
                   onReply={msg => onReply({
                     id: msg.id,
                     name: msg.from === 'me' ? 'You' : (msg.name || 'Message'),
