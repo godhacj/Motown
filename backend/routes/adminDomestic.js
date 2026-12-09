@@ -10,11 +10,15 @@
  * POST /clearance         — raise a clearance item for a student's outstanding DC case
  * GET  /clearance         — DC clearance items (?status=outstanding|cleared)
  * PATCH /clearance/:id    — mark a DC clearance item cleared
+ * GET  /referrals         — discipline records houses sent (?status=proposed|accepted|declined)
+ * POST /referrals/:id/accept  — open a DC case from it { title?, detail?, severity? }
+ * POST /referrals/:id/decline — send it back { note }
  */
 
 const express  = require('express')
 const mongoose = require('mongoose')
-const { Achievement, Student, ClearanceItem, Announcement } = require('../schema')
+const { Achievement, Student, ClearanceItem, Announcement, HouseLog } = require('../schema')
+const { serializeLogs } = require('./houseOps')
 const { requireAdminPortal } = require('../middleware/adminAuth')
 
 const router = express.Router()
@@ -189,6 +193,66 @@ router.patch('/clearance/:id', guard, async (req, res) => {
     item.announcementId = null
     await item.save()
     res.json(item)
+  } catch (err) {
+    console.error(err)
+    res.status(500).json({ error: err.message })
+  }
+})
+
+// ── House discipline referrals ───────────────────────────────────────────────
+// A housemaster files a 'discipline' logbook entry; it arrives here as a
+// proposed case. Accepting it adds a DC case to the student's record.
+router.get('/referrals', guard, async (req, res) => {
+  try {
+    const status = ['proposed', 'accepted', 'declined'].includes(req.query.status) ? req.query.status : 'proposed'
+    const logs = await HouseLog.find({ kind: 'discipline', 'referral.status': status }).sort({ date: -1 }).limit(300).lean()
+    res.json({ referrals: await serializeLogs(logs) })
+  } catch (err) {
+    console.error(err)
+    res.status(500).json({ error: err.message })
+  }
+})
+
+async function loadReferral(req, res) {
+  if (!mongoose.isValidObjectId(req.params.id)) { res.status(404).json({ error: 'Referral not found' }); return null }
+  const log = await HouseLog.findById(req.params.id)
+  if (!log || log.kind !== 'discipline' || !log.referral?.status) { res.status(404).json({ error: 'Referral not found' }); return null }
+  if (log.referral.status !== 'proposed') { res.status(409).json({ error: `Already ${log.referral.status}` }); return null }
+  return log
+}
+
+router.post('/referrals/:id/accept', guard, async (req, res) => {
+  try {
+    const log = await loadReferral(req, res); if (!log) return
+    const severity = ['Minor', 'Major', 'Expulsion'].includes(req.body?.severity) ? req.body.severity : log.severity
+    const title = String(req.body?.title || log.title).trim().slice(0, 150)
+    const detail = String(req.body?.detail ?? log.body ?? '').trim()
+    await Achievement.findOneAndUpdate(
+      { studentId: log.student },
+      { $push: { disciplinaryCases: { title, date: log.date || new Date(), detail, severity } } },
+      { upsert: true, new: true }
+    )
+    const u = req.adminUser
+    log.referral = { status: 'accepted', decidedBy: u._id, decidedByName: u.displayName || u.username, decidedAt: new Date() }
+    await log.save()
+    const [out] = await serializeLogs([typeof log.toObject === 'function' ? log.toObject() : log])
+    res.json(out)
+  } catch (err) {
+    console.error(err)
+    res.status(500).json({ error: err.message })
+  }
+})
+
+router.post('/referrals/:id/decline', guard, async (req, res) => {
+  try {
+    const log = await loadReferral(req, res); if (!log) return
+    const note = String(req.body?.note || '').trim().slice(0, 500)
+    if (!note) return res.status(400).json({ error: 'Tell the house why' })
+    const u = req.adminUser
+    log.referral = { status: 'declined', decidedBy: u._id, decidedByName: u.displayName || u.username, decidedAt: new Date(), note }
+    await log.save()
+    const [out] = await serializeLogs([typeof log.toObject === 'function' ? log.toObject() : log])
+    res.json(out)
   } catch (err) {
     console.error(err)
     res.status(500).json({ error: err.message })

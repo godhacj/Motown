@@ -6,8 +6,9 @@
  * GET  /api/admin/house             — all 19 houses (senior/management only)
  * GET  /api/admin/house/:id         — single house + students
  * PATCH /api/admin/house/:id/students — reassign a student to a different house
- * POST  /api/admin/house/:id/events   — log an event + award points (senior)
+ * POST  /api/admin/house/:id/events   — log an event + award points (own house, senior, management)
  * DELETE /api/admin/house/:id/events/:eventId — remove an event, reverse its points
+ *                                       (whoever logged it, senior, management)
  */
 
 const express  = require('express')
@@ -131,18 +132,23 @@ router.patch('/:id/students', requireHouseSenior, async (req, res) => {
 })
 
 
-// ── POST /:id/events — log a house event and award points (senior / management)
+const isSeniorUser = (u) => u.portal === 'management' || u.scope?.level === 'senior'
+const ownsHouse = (u, id) => isSeniorUser(u) || String(u.scope?.house || '') === String(id)
+
+// ── POST /:id/events — log a house event and award points
+// Housemasters for their own house; senior / management for any.
 // Body: { eventName, date, result, pointsEarned }
-router.post('/:id/events', requireHouseSenior, async (req, res) => {
+router.post('/:id/events', requireHouseOwn, async (req, res) => {
   try {
     if (!mongoose.isValidObjectId(req.params.id)) return res.status(400).json({ error: 'Invalid house ID' })
+    if (!ownsHouse(req.adminUser, req.params.id)) return res.status(403).json({ error: 'You can only log events for your own house' })
     const { eventName, date, result } = req.body
     const pointsEarned = Number(req.body.pointsEarned) || 0
     if (!String(eventName || '').trim()) return res.status(400).json({ error: 'eventName is required' })
     if (Math.abs(pointsEarned) > 1000) return res.status(400).json({ error: 'Points must be between -1000 and 1000' })
     const house = await AchiHouse.findByIdAndUpdate(
       req.params.id,
-      { $push: { events: { eventName: String(eventName).trim(), date: date || new Date(), result, pointsEarned } }, $inc: { points: pointsEarned } },
+      { $push: { events: { eventName: String(eventName).trim(), date: date || new Date(), result, pointsEarned, loggedBy: req.adminUser._id, loggedByName: req.adminUser.displayName || req.adminUser.username } }, $inc: { points: pointsEarned } },
       { new: true, runValidators: true }
     ).select('-students').lean()
     if (!house) return res.status(404).json({ error: 'House not found' })
@@ -154,14 +160,17 @@ router.post('/:id/events', requireHouseSenior, async (req, res) => {
 })
 
 // ── DELETE /:id/events/:eventId — remove an event and take its points back
-router.delete('/:id/events/:eventId', requireHouseSenior, async (req, res) => {
+// Whoever logged it, or senior / management.
+router.delete('/:id/events/:eventId', requireHouseOwn, async (req, res) => {
   try {
     const { id, eventId } = req.params
     if (!mongoose.isValidObjectId(id) || !mongoose.isValidObjectId(eventId)) return res.status(400).json({ error: 'Invalid ID' })
+    if (!ownsHouse(req.adminUser, id)) return res.status(403).json({ error: 'You can only change your own house' })
     const house = await AchiHouse.findById(id)
     if (!house) return res.status(404).json({ error: 'House not found' })
     const ev = house.events.id(eventId)
     if (!ev) return res.status(404).json({ error: 'Event not found' })
+    if (!isSeniorUser(req.adminUser) && String(ev.loggedBy || '') !== String(req.adminUser._id)) return res.status(403).json({ error: 'Only the senior housemaster can remove events you didn’t log' })
     house.points = (house.points || 0) - (ev.pointsEarned || 0)
     house.events.pull(eventId)
     await house.save()

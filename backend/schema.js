@@ -1257,10 +1257,150 @@ const achiHouseSchema = new mongoose.Schema({
     date:         { type: Date },
     result:       { type: String },
     pointsEarned: { type: Number },
+    loggedBy:     { type: mongoose.Schema.Types.ObjectId, ref: 'AdminUser' },
+    loggedByName: { type: String },
+  }],
+
+  // Dormitories, who sleeps where, and house prefects (set by house staff)
+  dorms: [{
+    name:     { type: String, required: true, trim: true },
+    capacity: { type: Number, default: 0, min: 0 },
+  }],
+  allocations: [{
+    _id:     false,
+    student: { type: mongoose.Schema.Types.ObjectId, ref: 'Student', required: true },
+    dorm:    { type: mongoose.Schema.Types.ObjectId },   // dorms[]._id
+    bed:     { type: String, trim: true },
+  }],
+  prefects: [{
+    _id:     false,
+    student: { type: mongoose.Schema.Types.ObjectId, ref: 'Student', required: true },
+    role:    { type: String, required: true, trim: true },
   }],
 }, { timestamps: true })
 
 const AchiHouse = mongoose.models.AchiHouse || mongoose.model('AchiHouse', achiHouseSchema)
+
+// ─────────────────────────────────────────────────────────────────────────────
+// 31b. HOUSE OPERATIONS  (routes/houseOps.js, routes/houseStudent.js)
+// Exeats, roll calls, pastoral notes, merits, notices and the house logbook.
+// Every record carries its house so housemasters only see their own.
+// ─────────────────────────────────────────────────────────────────────────────
+
+const OID = mongoose.Schema.Types.ObjectId
+
+const exeatSchema = new mongoose.Schema({
+  student:       { type: OID, ref: 'Student', required: true },
+  house:         { type: OID, ref: 'AchiHouse', required: true },
+  from:          { type: Date, required: true },
+  to:            { type: Date, required: true },
+  reason:        { type: String, required: true, trim: true },
+  destination:   { type: String, trim: true },
+  guardianName:  { type: String, trim: true },
+  guardianPhone: { type: String, trim: true },
+  status:        { type: String, enum: ['pending', 'approved', 'declined', 'cancelled', 'out', 'returned'], default: 'pending' },
+  decidedBy:     { type: OID, ref: 'AdminUser' },
+  decidedByName: { type: String },
+  decidedAt:     { type: Date },
+  decisionNote:  { type: String },
+  leftAt:        { type: Date },
+  returnedAt:    { type: Date },
+}, { timestamps: true })
+exeatSchema.index({ house: 1, status: 1, from: -1 })
+exeatSchema.index({ student: 1, createdAt: -1 })
+const Exeat = mongoose.models.Exeat || mongoose.model('Exeat', exeatSchema)
+
+const rollCallSchema = new mongoose.Schema({
+  house:   { type: OID, ref: 'AchiHouse', required: true },
+  date:    { type: String, required: true },          // YYYY-MM-DD (school day)
+  session: { type: String, enum: ['morning', 'evening'], required: true },
+  entries: [{
+    _id:     false,
+    student: { type: OID, ref: 'Student', required: true },
+    status:  { type: String, enum: ['present', 'absent', 'exeat', 'sick', 'excused'], required: true },
+    note:    { type: String, trim: true },
+  }],
+  takenBy:     { type: OID, ref: 'AdminUser' },
+  takenByName: { type: String },
+}, { timestamps: true })
+rollCallSchema.index({ house: 1, date: 1, session: 1 }, { unique: true })
+rollCallSchema.index({ 'entries.student': 1, date: -1 })
+const RollCall = mongoose.models.RollCall || mongoose.model('RollCall', rollCallSchema)
+
+const pastoralNoteSchema = new mongoose.Schema({
+  student:       { type: OID, ref: 'Student', required: true },
+  house:         { type: OID, ref: 'AchiHouse', required: true },
+  category:      { type: String, enum: ['welfare', 'health', 'family', 'behaviour', 'academic', 'other'], default: 'welfare' },
+  text:          { type: String, required: true, trim: true },
+  createdBy:     { type: OID, ref: 'AdminUser' },
+  createdByName: { type: String },
+}, { timestamps: true })
+pastoralNoteSchema.index({ student: 1, createdAt: -1 })
+const PastoralNote = mongoose.models.PastoralNote || mongoose.model('PastoralNote', pastoralNoteSchema)
+
+const meritEntrySchema = new mongoose.Schema({
+  student:        { type: OID, ref: 'Student', required: true },
+  house:          { type: OID, ref: 'AchiHouse', required: true },
+  points:         { type: Number, required: true },  // negative = demerit
+  reason:         { type: String, required: true, trim: true },
+  countsForHouse: { type: Boolean, default: false }, // also added to AchiHouse.points
+  awardedBy:      { type: OID, ref: 'AdminUser' },
+  awardedByName:  { type: String },
+  date:           { type: Date, default: Date.now },
+}, { timestamps: true })
+meritEntrySchema.index({ house: 1, date: -1 })
+meritEntrySchema.index({ student: 1, date: -1 })
+const MeritEntry = mongoose.models.MeritEntry || mongoose.model('MeritEntry', meritEntrySchema)
+
+const houseNoticeSchema = new mongoose.Schema({
+  house:         { type: OID, ref: 'AchiHouse', required: true },
+  title:         { type: String, required: true, trim: true },
+  body:          { type: String, required: true, trim: true },
+  priority:      { type: String, enum: ['normal', 'urgent'], default: 'normal' },
+  createdBy:     { type: OID, ref: 'AdminUser' },
+  createdByName: { type: String },
+}, { timestamps: true })
+houseNoticeSchema.index({ house: 1, createdAt: -1 })
+const HouseNotice = mongoose.models.HouseNotice || mongoose.model('HouseNotice', houseNoticeSchema)
+
+// Records a house files for the senior housemaster and Domestic office.
+// kind 'discipline' names a student and is offered to Domestic as a DC case.
+const houseLogSchema = new mongoose.Schema({
+  house:         { type: OID, ref: 'AchiHouse', required: true },
+  kind:          { type: String, enum: ['report', 'inspection', 'incident', 'maintenance', 'discipline', 'other'], required: true },
+  title:         { type: String, required: true, trim: true },
+  body:          { type: String, trim: true },
+  date:          { type: Date, default: Date.now },
+  photos:        [{ type: String }],
+  student:       { type: OID, ref: 'Student' },
+  severity:      { type: String, enum: ['Minor', 'Major', 'Expulsion'] },
+  referral: {
+    status:        { type: String, enum: ['proposed', 'accepted', 'declined'] },
+    decidedBy:     { type: OID, ref: 'AdminUser' },
+    decidedByName: { type: String },
+    decidedAt:     { type: Date },
+    note:          { type: String },
+  },
+  acks: [{
+    _id:    false,
+    by:     { type: OID, ref: 'AdminUser' },
+    byName: { type: String },
+    portal: { type: String },
+    at:     { type: Date, default: Date.now },
+  }],
+  comments: [{
+    by:     { type: OID, ref: 'AdminUser' },
+    byName: { type: String },
+    portal: { type: String },
+    text:   { type: String, required: true, trim: true },
+    at:     { type: Date, default: Date.now },
+  }],
+  createdBy:     { type: OID, ref: 'AdminUser' },
+  createdByName: { type: String },
+}, { timestamps: true })
+houseLogSchema.index({ house: 1, date: -1 })
+houseLogSchema.index({ 'referral.status': 1, date: -1 })
+const HouseLog = mongoose.models.HouseLog || mongoose.model('HouseLog', houseLogSchema)
 
 // ─────────────────────────────────────────────────────────────────────────────
 // 32. APPROVAL  (shared approval engine used by all portals)
@@ -1445,6 +1585,8 @@ const models = {
   SubjectTopics, SubjectResource, TopicCompletion,
   // Admin Portal models
   AdminUser, AchiHouse, Approval, ClearanceItem,
+  // House operations
+  Exeat, RollCall, PastoralNote, MeritEntry, HouseNotice, HouseLog,
   // Public content models
   CampusHighlight,
   AuditLog,

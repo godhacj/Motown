@@ -8,10 +8,11 @@
  *                           the background (needs the browser's permission)
  *
  * Nothing is shown while you're on the Chat page — you can already see it.
+ * Also pops up notices a student's house sends (event 'house-notice').
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
-import { FiMessageCircle, FiX } from 'react-icons/fi'
+import { FiMessageCircle, FiX, FiHome } from 'react-icons/fi'
 import { useSocket } from '../contexts/SocketContext.jsx'
 import { useSettings } from '../contexts/SettingsContext.jsx'
 import { playChime } from '../config/chime'
@@ -33,13 +34,13 @@ export default function MessageAlerts() {
   const { settings } = useSettings()
   const location = useLocation()
   const navigate = useNavigate()
-  const [alert, setAlert] = useState(null) // { id, name, text, threadId }
+  const [alert, setAlert] = useState(null) // { id, name, text, threadId, to }
   const timer = useRef(null)
   const stateRef = useRef({})
   stateRef.current = { settings, path: location.pathname }
 
   const dismiss = useCallback(() => { clearTimeout(timer.current); setAlert(null) }, [])
-  const openChat = useCallback(() => { dismiss(); navigate('/chat') }, [dismiss, navigate])
+  const openAlert = useCallback(() => { const to = alert?.to || '/chat'; dismiss(); navigate(to) }, [alert, dismiss, navigate])
 
   useEffect(() => {
     if (!socket) return
@@ -67,19 +68,40 @@ export default function MessageAlerts() {
       }
       if (alerted && s.alertSound) playChime()
     }
+    // A notice from the student's house (House portal → Notices)
+    const onHouseNotice = (n) => {
+      const { settings: s } = stateRef.current
+      const name = `${n?.houseName || 'House'} notice${n?.priority === 'urgent' ? ' · urgent' : ''}`
+      const text = n?.title || 'New notice'
+      let alerted = false
+      if (document.visibilityState === 'hidden' && s.backgroundNotifications && 'Notification' in window && Notification.permission === 'granted') {
+        try {
+          const note = new Notification(name, { body: text, tag: `house-${n?._id || ''}`, icon: '/vite.svg' })
+          note.onclick = () => { window.focus(); navigate('/student'); note.close() }
+          alerted = true
+        } catch { /* see above */ }
+      } else if (s.messageAlerts) {
+        clearTimeout(timer.current)
+        setAlert({ id: Date.now(), name, text, to: '/student', house: true })
+        timer.current = setTimeout(() => setAlert(null), SHOW_MS * 2)
+        alerted = true
+      }
+      if (alerted && s.alertSound) playChime()
+    }
     socket.on('new-message', onMessage)
-    return () => socket.off('new-message', onMessage)
+    socket.on('house-notice', onHouseNotice)
+    return () => { socket.off('new-message', onMessage); socket.off('house-notice', onHouseNotice) }
   }, [socket, navigate])
 
   // Leaving for the chat page clears any alert still showing.
-  useEffect(() => { if (location.pathname.startsWith('/chat')) dismiss() }, [location.pathname, dismiss])
+  useEffect(() => { if (location.pathname.startsWith('/chat') && !alert?.house) dismiss() }, [location.pathname, dismiss, alert])
   useEffect(() => () => clearTimeout(timer.current), [])
 
   if (!alert) return null
   return (
     <div className="msg-alert" role="status" aria-live="polite" key={alert.id}>
-      <button type="button" className="msg-alert__body" onClick={openChat}>
-        <span className="msg-alert__icon"><FiMessageCircle size={18} /></span>
+      <button type="button" className="msg-alert__body" onClick={openAlert}>
+        <span className="msg-alert__icon">{alert.house ? <FiHome size={18} /> : <FiMessageCircle size={18} />}</span>
         <span className="msg-alert__text">
           <strong>{alert.name}</strong>
           <span>{alert.text}</span>

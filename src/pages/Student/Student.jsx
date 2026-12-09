@@ -4,12 +4,13 @@ import {
   FiUser, FiAward, FiFileText, FiBookOpen, FiChevronRight, FiChevronLeft,
   FiChevronDown, FiHome, FiLayers, FiCalendar, FiPhone, FiMail, FiMapPin,
   FiDisc, FiCamera, FiShield, FiUsers, FiStar, FiTrendingUp, FiCheckCircle,
-  FiAlertCircle, FiClock, FiCheck, FiX, FiEdit2, FiHash,
+  FiAlertCircle, FiClock, FiCheck, FiX, FiEdit2, FiHash, FiLogOut, FiBell,
 } from 'react-icons/fi'
 import { Icons } from '../../assets/icons'
 import { useSocket } from '../../contexts/SocketContext.jsx'
 import { useSettings } from '../../contexts/SettingsContext.jsx'
 import StatusScreen from '../../components/StatusScreen'
+import PartHouse from './PartHouse'
 import { describeLoadError } from '../../components/statusMessages'
 import '../../styles/Student/Student.css'
 
@@ -128,6 +129,7 @@ const PARTS = [
   { value: 'profile',    label: 'Profile',    icon: <FiUser size={15} /> },
   { value: 'records',    label: 'Records',    icon: <FiAward size={15} /> },
   { value: 'status',     label: 'Status',     icon: <FiHash size={15} /> },
+  { value: 'house',      label: 'House',      icon: <FiHome size={15} /> },
   { value: 'transcript', label: 'Transcript', icon: <FiFileText size={15} /> },
   { value: 'clearance',  label: 'Clearance',  icon: <FiCheckCircle size={15} />, conditional: true },
 ]
@@ -135,6 +137,7 @@ const PARTS = [
 const PROFILE_TABS    = ['Personal', 'Contact', 'Guardian', 'Biometric']
 const RECORDS_TABS    = ['Achievements', 'Extracurricular', 'Awards & Merits', 'DC Cases']
 const TRANSCRIPT_TABS = ['Class Assessment', 'Academic Assessment', 'Transcript']
+const HOUSE_TABS      = ['Overview', 'Exeats', 'Merits', 'Notices']
 
 const TAB_ICON = {
   'Personal':            <FiUser size={14} />,
@@ -148,12 +151,17 @@ const TAB_ICON = {
   'Class Assessment':    <FiCalendar size={14} />,
   'Academic Assessment': <FiBookOpen size={14} />,
   'Transcript':          <FiFileText size={14} />,
+  'Overview':            <FiHome size={14} />,
+  'Exeats':              <FiLogOut size={14} />,
+  'Merits':              <FiStar size={14} />,
+  'Notices':             <FiBell size={14} />,
 }
 
 const SUB_TABS = {
   profile:    PROFILE_TABS,
   records:    RECORDS_TABS,
   status:     null,
+  house:      HOUSE_TABS,
   transcript: TRANSCRIPT_TABS,
   clearance:  null,
 }
@@ -915,6 +923,7 @@ export default function Student() {
         {currentPart.value === 'profile'    && <PartProfile    tab={activeTab} student={student} />}
         {currentPart.value === 'records'    && <PartRecords    tab={activeTab} achievement={achievement} />}
         {currentPart.value === 'status'     && <PartStatus     student={student} />}
+        {currentPart.value === 'house'      && <PartHouse      tab={activeTab} student={student} />}
         {currentPart.value === 'transcript' && <PartTranscript tab={activeTab} student={student} ACADEMIC={ACADEMIC} ATTENDANCE={ATTENDANCE} />}
         {currentPart.value === 'clearance'  && <PartClearance  clearance={clearance} />}
       </div>
