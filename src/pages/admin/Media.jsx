@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react'
-import { FiImage, FiFileText, FiMap, FiShield, FiInbox, FiFolder, FiBell } from 'react-icons/fi'
+import { FiImage, FiFileText, FiMap, FiShield, FiInbox, FiFolder, FiBell, FiInfo } from 'react-icons/fi'
 import { useAdminPortal } from '../../hooks/useAdminPortal'
 import usePortalTabs from '../../hooks/usePortalTabs'
 import { Notice, TabPanel } from '../../components/admin/AdminKit'
@@ -9,6 +9,7 @@ import GalleryTab from './media/GalleryTab'
 import PostsTab from './media/PostsTab'
 import MapTab from './media/MapTab'
 import BadgeTab from './media/BadgeTab'
+import AboutTab from './media/AboutTab'
 import SubmissionsTab from './media/SubmissionsTab'
 import AnnouncementsTab from './media/AnnouncementsTab'
 import FileLibrary from '../../components/admin/FileLibrary'
@@ -29,6 +30,7 @@ export default function Media() {
     { id: 'posts', label: 'Page', icon: FiFileText },
     { id: 'announcements', label: 'Notices', icon: FiBell },
     { id: 'map', label: 'Map', icon: FiMap },
+    { id: 'about', label: 'About', icon: FiInfo },
     { id: 'badge', label: 'Badge', icon: FiShield },
     { id: 'files', label: 'Files', icon: FiFolder },
   ], 'gallery')
@@ -51,6 +53,7 @@ export default function Media() {
         {tab === 'posts' && <PostsTab notify={notify} onCount={noop} />}
         {tab === 'announcements' && <AnnouncementsTab notify={notify} onCount={noop} />}
         {tab === 'map' && <MapTab notify={notify} onCount={noop} />}
+        {tab === 'about' && <AboutTab notify={notify} />}
         {tab === 'badge' && <BadgeTab notify={notify} />}
         {tab === 'files' && <FileLibrary notify={notify} />}
       </TabPanel>

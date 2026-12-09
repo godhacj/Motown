@@ -24,6 +24,9 @@
  *   POST   /map                           — create
  *   PATCH  /map/:id                       — update
  *   DELETE /map/:id                       — delete permanently
+ * About page
+ *   GET    /about                         — { profile } (null until first saved)
+ *   PUT    /about                         — replace the whole page (utils/aboutProfile.js)
  * Announcements (school-wide notices; private clearance notices are left to
  * the Domestic / Accounts portals and never appear here)
  *   GET    /announcements                  — all, newest first
@@ -37,7 +40,8 @@
 
 const express  = require('express')
 const mongoose = require('mongoose')
-const { GalleryItem, PagePost, MapLocation, CampusHighlight, Approval, Reaction, Announcement } = require('../schema')
+const { GalleryItem, PagePost, MapLocation, CampusHighlight, Approval, Reaction, Announcement, SchoolProfile } = require('../schema')
+const { cleanAbout } = require('../utils/aboutProfile')
 const { requireAdminPortal } = require('../middleware/adminAuth')
 
 const router = express.Router()
@@ -265,6 +269,25 @@ router.delete('/map/:id', validId, async (req, res) => {
     const item = await MapLocation.findByIdAndDelete(req.params.id).lean()
     if (!item) return res.status(404).json({ error: 'Location not found' })
     res.json({ message: 'Location deleted', id: req.params.id })
+  } catch (err) { sendError(res, err) }
+})
+
+// ── About page ────────────────────────────────────────────────────────────────
+// One SchoolProfile document holds the whole page; saving replaces it.
+
+router.get('/about', async (req, res) => {
+  try {
+    const profile = await SchoolProfile.findOne().select('-__v').lean()
+    res.json({ profile: profile || null })
+  } catch (err) { sendError(res, err) }
+})
+
+router.put('/about', async (req, res) => {
+  try {
+    const data = cleanAbout(req.body)
+    data.updatedBy = req.adminUser?.displayName || req.adminUser?.username || 'Media'
+    const profile = await SchoolProfile.findOneAndUpdate({}, { $set: data }, { upsert: true, new: true, runValidators: true }).select('-__v').lean()
+    res.json({ profile })
   } catch (err) { sendError(res, err) }
 })
 

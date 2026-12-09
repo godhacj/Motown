@@ -935,25 +935,56 @@ const MapLocation = mongoose.models.MapLocation || mongoose.model('MapLocation',
 // ─────────────────────────────────────────────────────────────────────────────
 
 const schoolProfileSchema = new mongoose.Schema({
-  schoolName: { type: String, default: 'Achimota School' },
-  type:       { type: String, default: 'Public Boarding / Day' },
-  founded:    { type: Number, default: 1924 },
-  location:   { type: String, default: 'Accra, Ghana' },
-  motto:      { type: String, default: 'Ut Omnes Unum Sint' },
+  // Everything the About page shows; edited in Admin → Media → About
+  // (shape and limits: backend/utils/aboutProfile.js).
+  schoolName:   { type: String, default: 'Achimota School' },
+  tagline:      { type: String },
+  motto:        { type: String, default: 'Ut Omnes Unum Sint' },
+  mottoMeaning: { type: String },
+  intro:        { type: String },
+  type:         { type: String, default: 'Public Boarding / Day' },
+  founded:      { type: Number, default: 1924 },
+  location:     { type: String, default: 'Accra, Ghana' },
+  coverImage:   { type: String },
+  logo:         { type: String },  // /media/school/<file>
+
+  stats: [{ _id: false, value: String, label: String }],
+
+  welcome: {
+    title:   { type: String },
+    message: { type: String },
+    name:    { type: String },
+    role:    { type: String },
+    photo:   { type: String },
+  },
   headmaster: { type: String },
   deputy:     { type: String },
-  poBox:      { type: String },
-  website:    { type: String },
-  phone:      { type: String },
-  email:      { type: String },
-  logo:       { type: String },  // /media/school/<file>
-  anthem:     [{ type: String }],
+  leadership: [{ _id: false, name: String, role: String, photo: String }],
 
-  houses:          [{ name: String, color: String }],
-  chaplaincy:      [{ name: String, denomination: String, chaplain: String }],
-  serviceContacts: [{ service: String, phone: String, email: String, hours: String }],
+  mission: { type: String },
+  vision:  { type: String },
+  values:  [{ _id: false, icon: String, title: String, text: String }],
+
+  history: [{ _id: false, year: String, title: String, text: String, image: String }],
+
+  houses:        [{ _id: false, name: String, color: String, motto: String, houseMaster: String }],
+  anthemTitle:   { type: String },
+  anthem:        [{ type: String }],
+  anthemAudio:   { type: String },
+  anthemCredits: { type: String },
+  chaplaincy:    [{ name: String, denomination: String, chaplain: String }],
+
+  poBox:           { type: String },
+  website:         { type: String },
+  phone:           { type: String },
+  email:           { type: String },
+  visitingHours:   { type: String },
+  mapPlace:        { type: String },  // a MapLocation locationId for "See it on the map"
+  serviceContacts: [{ _id: false, service: String, phone: String, email: String, hours: String }],
 
   faqs: [{
+    _id:      false,
+    category: { type: String },
     question: { type: String },
     answer:   { type: String },
   }],
@@ -963,7 +994,13 @@ const schoolProfileSchema = new mongoose.Schema({
     instagram: { type: String },
     twitter:   { type: String },
     youtube:   { type: String },
+    linkedin:  { type: String },
+    tiktok:    { type: String },
   },
+
+  // Order and visibility of the page's sections
+  sections: [{ _id: false, key: String, visible: { type: Boolean, default: true } }],
+  updatedBy: { type: String },
 }, { timestamps: true })
 
 const SchoolProfile = mongoose.models.SchoolProfile || mongoose.model('SchoolProfile', schoolProfileSchema)
