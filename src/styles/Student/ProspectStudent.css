@@ -1309,3 +1309,59 @@ button.ps-fp-zone { font: inherit; padding: 0; }
 .ps-credentials-note svg { flex: none; margin-top: 3px; color: var(--color-warning, #d97706); stroke: currentColor; fill: none; }
 .ps-submitted-actions { display: flex; flex-direction: column; align-items: center; gap: 10px; margin-top: 8px; }
 .ps-submitted-actions svg { stroke: currentColor; fill: none; }
+
+/* ═══════════════════════════════════════════
+   LAYOUT POLISH — footer, spacing, touch targets
+═══════════════════════════════════════════ */
+/* A sticky element stops at the scroll container's padding, so bottom padding
+   on .ps-page held the footer ~6rem above the bottom of the screen, over the
+   form. The gap now lives on the content instead. */
+.ps-page { padding-bottom: 0; display: flex; flex-direction: column; }
+.ps-content { flex: 1 0 auto; width: 100%; box-sizing: border-box; padding-bottom: 28px; }
+
+.ps-nav-footer {
+  margin-top: auto;
+  /* keep the buttons lined up with the 800px form column */
+  padding: 12px max(20px, calc((100% - 760px) / 2));
+  padding-bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+  background: color-mix(in srgb, var(--background-elevated) 88%, transparent);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+.ps-nav-footer .ps-btn { min-width: 112px; justify-content: center; }
+
+/* Bigger hit area for the step dots without making them look bigger */
+.ps-dot { position: relative; }
+.ps-dot::after { content: ''; position: absolute; inset: -8px -3px; }
+.ps-dot:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 3px; }
+
+/* "Add Record" / "Add File" never wrap onto two lines */
+.ps-additional-row { gap: 12px; }
+.ps-additional-heading { min-width: 0; }
+.ps-additional-row .ps-add-btn { white-space: nowrap; flex-shrink: 0; margin-top: 0; }
+
+.ps-stage-title { scroll-margin-top: 90px; }
+
+@media (min-width: 701px) {
+  .ps-stage { padding: 32px 36px 36px; }
+  .ps-stage-sub { max-width: 60ch; }
+}
+
+@media (max-width: 480px) {
+  .ps-content { padding-bottom: 20px; }
+  .ps-nav-footer { padding: 10px 12px; padding-bottom: calc(10px + env(safe-area-inset-bottom, 0px)); }
+  .ps-nav-footer .ps-btn { min-width: 0; padding: 10px 14px; }
+  .ps-stage-dots { gap: 4px; }
+  .ps-dot { width: 6px; height: 6px; }
+  .ps-dot--active { width: 16px; }
+  /* iOS zooms into any field under 16px — keep the page still while typing */
+  .ps-input, .ps-select, .ps-textarea, .ps-page input, .ps-page select, .ps-page textarea { font-size: 16px; }
+  .ps-additional-row { flex-wrap: wrap; }
+  .ps-progress-wrap { margin-bottom: 14px; }
+}
+/* .ps-page is a flex column: auto side-margins would shrink these to their
+   content (the progress bar collapsed to nothing), so stretch them first. */
+.ps-page > * { width: 100%; box-sizing: border-box; flex-shrink: 0; }
+@media (max-width: 700px) {
+  .ps-bece-row { grid-template-columns: 22px minmax(0, 1fr) 104px 28px; }
+}
