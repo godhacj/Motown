@@ -10,6 +10,41 @@ const aboutContent = {
   poBox:      'P.O. Box 73, Achimota, Accra',
   website:    'www.achimota.edu.gh',
   type:       'Public Boarding / Day',
+  tagline:      'Excellence · Character · Service',
+  mottoMeaning: 'That all may be one',
+  intro:        "One of Ghana's best-known secondary schools, nurturing generations of leaders, scholars and citizens committed to the development of Ghana and Africa.",
+  coverImage:   '',
+  logo:         '',
+
+  stats: [
+    { value: '1924', label: 'Founded' },
+    { value: '18',   label: 'Houses' },
+    { value: 'Accra', label: 'Ghana' },
+  ],
+
+  // Filled in from Admin → Media → About; empty sections stay hidden.
+  welcome:    { title: '', message: '', name: '', role: '', photo: '' },
+  leadership: [],
+  mission:    '',
+  vision:     '',
+  values: [
+    { icon: 'award',  title: 'Excellence', text: '' },
+    { icon: 'shield', title: 'Character',  text: '' },
+    { icon: 'heart',  title: 'Service',    text: '' },
+  ],
+  history: [
+    { year: '1924', title: 'Founded', text: 'The school is founded in Achimota, near Accra.', image: '' },
+    { year: '1927', title: 'Officially opened', text: '', image: '' },
+  ],
+
+  anthemTitle:   'School Anthem',
+  anthemAudio:   '',
+  anthemCredits: '',
+  phone:         '',
+  email:         '',
+  visitingHours: '',
+  mapPlace:      '',
+  socialMedia:   {},
 
   anthem: [
     'Achimota, Achimota, we praise thee,',
@@ -67,26 +102,32 @@ const aboutContent = {
 
   faqs: [
     {
+      category: 'Admissions',
       question: 'How do I register as a new student?',
       answer:   'Prospective students can register through the student portal by clicking "Sign In As" on the homepage and selecting Student, then choosing the Register as New Student option.',
     },
     {
+      category: 'Parents',
       question: "How do I contact my child's teacher?",
       answer:   'Teachers can be reached through the Chat system available to registered users. You can also contact the Admin Office directly for urgent matters.',
     },
     {
+      category: 'Academics',
       question: 'Where can I find the academic schedule?',
       answer:   'Registered students and teachers can access the Academic Schedule under the Academics section after signing in.',
     },
     {
+      category: 'Parents',
       question: 'How does the PTA Shop work?',
       answer:   'The PTA Shop allows parents and students to purchase school items. Items can be paid for via Mobile Money (Momo) or Debit Card through the secure payment portal.',
     },
     {
+      category: 'Boarding',
       question: 'How are house assignments made?',
       answer:   'House assignments are managed by the school administration. Students can view their house details on their Student Profile page after logging in.',
     },
     {
+      category: 'Academics',
       question: 'How do I access the school library?',
       answer:   'The school library is available to all registered users. You can browse books by category, and borrow or access digital copies through the Library section.',
     },

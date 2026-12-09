@@ -27,6 +27,12 @@ router.post('/upload/library', requireAdminPortal('library'), (req, res, next) =
   next();
 }, singleFile, sendUploaded);
 
+// The About page's anthem recording — Media admins only, audio allowed.
+router.post('/upload/about-audio', requireAdminPortal('media'), (req, res, next) => {
+  req.uploadFolder = 'about-audio';
+  next();
+}, singleFile, sendUploaded);
+
 // Generic upload to any sub-folder: POST /api/media/upload/:folder
 // folder can be: gallery | products | page | avatars | chat-attachments | library-uploads
 // Prospective students apply before they have an account, so "avatars"
