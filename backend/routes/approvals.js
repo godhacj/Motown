@@ -6,8 +6,8 @@
  * POST /api/approvals
  *   Create a new approval request.
  *   Body: { kind, payload, requestedBy: {userType, id, name}, approverPortal }
- *   Any authenticated AdminUser (or a teacher/student via their own auth — no
- *   AdminUser token needed for submission, just valid JSON).
+ *   Needs a signed-in admin, teacher or student. requestedBy in the body is
+ *   ignored: it is taken from the session so nobody can file as someone else.
  *
  * GET /api/admin/:portal/approvals
  *   List pending (or all) approvals routed to :portal.
@@ -25,14 +25,21 @@ const express  = require('express')
 const mongoose = require('mongoose')
 const { Approval } = require('../schema')
 const { requireAdminPortal, requireAdminAny } = require('../middleware/adminAuth')
+const { requireUser, rateLimit } = require('../middleware/auth')
+const submitLimiter = rateLimit({ windowMs: 15 * 60 * 1000, max: 30, key: (req) => `${req.auth?.id || req.ip}|approval` })
+const USER_TYPE = { admin: 'adminUser', teacher: 'teacher', student: 'student' }
 const router   = express.Router()
 
 // ── POST /api/approvals ───────────────────────────────────────────────────────
-// Open to any caller (teachers, students, admins submit requests).
-// No auth guard here — the requesting user is captured in requestedBy payload.
-router.post('/', async (req, res) => {
+// Any signed-in user may submit; who asked comes from the session, not the body.
+router.post('/', requireUser(), submitLimiter, async (req, res) => {
   try {
-    const { kind, payload, requestedBy, approverPortal } = req.body
+    const { kind, payload, approverPortal } = req.body || {}
+    const requestedBy = {
+      userType: USER_TYPE[req.auth.kind],
+      id:       mongoose.isValidObjectId(req.auth.id) ? req.auth.id : undefined,
+      name:     req.auth.name || undefined,
+    }
 
     if (!kind || !approverPortal) {
       return res.status(400).json({ error: 'kind and approverPortal are required' })
@@ -40,8 +47,8 @@ router.post('/', async (req, res) => {
 
     const approval = await Approval.create({
       kind,
-      payload:        payload || {},
-      requestedBy:    requestedBy || {},
+      payload:        payload && typeof payload === 'object' ? payload : {},
+      requestedBy,
       approverPortal,
       status:         'pending',
       chain: [{

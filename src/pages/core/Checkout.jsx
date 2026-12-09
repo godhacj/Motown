@@ -3,9 +3,9 @@ import { useOutletContext, useLocation, useNavigate } from 'react-router-dom'
 import { Icons } from '../../assets/icons'
 import {
   FiChevronLeft, FiShoppingBag, FiTrash2, FiUser,
-  FiMapPin, FiPhone, FiMail, FiChevronDown
+  FiMapPin, FiPhone, FiMail, FiChevronDown, FiCreditCard, FiAlertCircle
 } from 'react-icons/fi'
-import PaymentPortal from '../../components/Payment-portal'
+import API from '../../config/api'
 import '../../styles/core/Checkout.css'
 
 const REGIONS = [
@@ -18,6 +18,15 @@ const DELIVERY_OPTIONS = [
   { id: 'school', label: 'School Pickup', description: 'Collect from the PTA Office on campus', price: 0 },
   { id: 'standard', label: 'Standard Delivery', description: '3–5 business days', price: 15 },
   { id: 'express', label: 'Express Delivery', description: 'Next business day', price: 35 },
+]
+
+// Online card/MoMo collection needs a payment provider, which isn't connected
+// yet. Orders are placed as "payment pending" and the PTA accounts office
+// marks them paid once the money arrives.
+const PAYMENT_OPTIONS = [
+  { id: 'Mobile Money',  label: 'Mobile Money',      description: 'The PTA accounts office will contact you on your phone to collect payment' },
+  { id: 'Cash',          label: 'Cash on pickup',    description: 'Pay at the PTA Office when you collect' },
+  { id: 'Bank Transfer', label: 'Bank Transfer',     description: 'The PTA accounts office will contact you with the bank details' },
 ]
 
 function OrderLine({ item, onRemove }) {
@@ -57,8 +66,10 @@ export default function Checkout() {
 
   const [cart, setCart] = useState(location.state?.cart || [])
   const [delivery, setDelivery] = useState('school')
-  const [showPayment, setShowPayment] = useState(false)
-  const [orderPlaced, setOrderPlaced] = useState(false)
+  const [payment, setPayment] = useState('Mobile Money')
+  const [placing, setPlacing] = useState(false)
+  const [placeError, setPlaceError] = useState('')
+  const [placedOrder, setPlacedOrder] = useState(null)
 
   const [form, setForm] = useState({
     firstName: '', lastName: '', email: '', phone: '',
@@ -109,18 +120,39 @@ export default function Checkout() {
     return Object.keys(e).length === 0
   }
 
-  const handleProceed = () => {
-    if (cart.length === 0) return
+  const handlePlaceOrder = async () => {
+    if (cart.length === 0 || placing) return
     if (!validate()) return
-    setShowPayment(true)
+    setPlacing(true)
+    setPlaceError('')
+    try {
+      // Only ids and quantities go up; the server prices everything itself.
+      const res = await fetch(`${API}/api/orders`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          buyerName:  `${form.firstName.trim()} ${form.lastName.trim()}`,
+          buyerEmail: form.email.trim(),
+          buyerPhone: form.phone.replace(/\s/g, ''),
+          deliveryNote: form.notes.trim() || undefined,
+          delivery: delivery === 'school'
+            ? { option: 'school' }
+            : { option: delivery, address: form.address, city: form.city, region: form.region },
+          items: cart.map(i => ({ productId: i.id, qty: i.qty })),
+          paymentMethod: payment,
+        }),
+      })
+      const data = await res.json().catch(() => ({}))
+      if (!res.ok) throw new Error(data.error || 'Could not place your order. Please try again.')
+      setPlacedOrder(data)
+    } catch (err) {
+      setPlaceError(err.message || 'Could not place your order. Please try again.')
+    } finally {
+      setPlacing(false)
+    }
   }
 
-  const handlePaymentSuccess = () => {
-    setShowPayment(false)
-    setOrderPlaced(true)
-  }
-
-  if (orderPlaced) {
+  if (placedOrder) {
     return (
       <div className="co-main">
         <div className="co-scroll">
@@ -128,16 +160,24 @@ export default function Checkout() {
             <div className="co-success-ring">
               <FiShoppingBag />
             </div>
-            <h2 className="co-success-title">Order Confirmed!</h2>
+            <h2 className="co-success-title">Order placed</h2>
             <p className="co-success-detail">
-              Thank you, {form.firstName}. Your order of <strong>{itemCount} item{itemCount !== 1 ? 's' : ''}</strong> has been placed.
-              {delivery === 'school'
-                ? ' You can collect it from the PTA Office during school hours.'
-                : ' It will be delivered to your address within the selected timeframe.'}
+              Thank you, {form.firstName}. Your order of <strong>{itemCount} item{itemCount !== 1 ? 's' : ''}</strong> totalling <strong>GH₵{Number(placedOrder.total).toFixed(2)}</strong> has been received.
+              {' '}Payment is <strong>pending</strong>: {
+                placedOrder.paymentMethod === 'Cash'
+                  ? 'pay at the PTA Office when you collect.'
+                  : placedOrder.paymentMethod === 'Bank Transfer'
+                    ? 'the PTA accounts office will contact you with the bank details.'
+                    : 'the PTA accounts office will contact you on your phone to collect Mobile Money.'
+              }
+              {placedOrder.delivery?.option === 'school'
+                ? ' You can collect it from the PTA Office during school hours once it is paid.'
+                : ' It will be dispatched once payment is confirmed.'}
             </p>
             <div className="co-success-ref">
-              Order ref: ACH-{Date.now().toString().slice(-8).toUpperCase()}
+              Order ref: {placedOrder.reference}
             </div>
+            <p className="co-success-detail">Quote this reference when you pay or ask about your order.</p>
             <button className="co-primary-btn" onClick={() => navigate('/pta-shop')}>
               Back to Shop
             </button>
@@ -222,6 +262,30 @@ export default function Checkout() {
                 </div>
               </section>
 
+              {/* Payment method */}
+              <section className="co-card">
+                <h2 className="co-card__title">
+                  <FiCreditCard className="co-card__title-icon" />
+                  Payment Method
+                </h2>
+                <div className="co-delivery-options">
+                  {PAYMENT_OPTIONS.map(opt => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      className={`co-delivery-opt${payment === opt.id ? ' co-delivery-opt--active' : ''}`}
+                      onClick={() => setPayment(opt.id)}
+                    >
+                      <span className={`co-delivery-opt__radio${payment === opt.id ? ' co-delivery-opt__radio--on' : ''}`} />
+                      <span className="co-delivery-opt__body">
+                        <span className="co-delivery-opt__label">{opt.label}</span>
+                        <span className="co-delivery-opt__desc">{opt.description}</span>
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              </section>
+
               {/* Delivery address — only when not school pickup */}
               {delivery !== 'school' && (
                 <section className="co-card">
@@ -291,16 +355,20 @@ export default function Checkout() {
                   </div>
                 </div>
 
+                {placeError && (
+                  <p className="co-place-error" role="alert"><FiAlertCircle /> {placeError}</p>
+                )}
+
                 <button
                   className="co-primary-btn"
-                  onClick={handleProceed}
-                  disabled={cart.length === 0}
+                  onClick={handlePlaceOrder}
+                  disabled={cart.length === 0 || placing}
                 >
-                  Pay GH₵{total.toFixed(2)}
+                  {placing ? 'Placing order…' : `Place order · GH₵${total.toFixed(2)}`}
                 </button>
 
                 <p className="co-secure-note">
-                  <FiShoppingBag /> Secured by Achimota PTA Pay
+                  <FiShoppingBag /> You pay after ordering. Prices are confirmed by the PTA office.
                 </p>
               </div>
             </aside>
@@ -308,14 +376,6 @@ export default function Checkout() {
           </div>
         </div>
       </div>
-
-      {showPayment && (
-        <PaymentPortal
-          amount={total}
-          onClose={() => setShowPayment(false)}
-          onSuccess={handlePaymentSuccess}
-        />
-      )}
     </div>
   )
 }
