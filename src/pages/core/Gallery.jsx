@@ -1,6 +1,8 @@
-import React, { useEffect, useMemo, useState, useCallback } from 'react'
+import React, { useEffect, useMemo, useState, useCallback, useRef } from 'react'
 import { useOutletContext } from 'react-router-dom'
+import { FiGrid } from 'react-icons/fi'
 import { Icons } from '../../assets/icons'
+import SectionNav from '../../components/admin/SectionNav'
 import { galleryImages as FALLBACK_IMAGES } from '../../routes/galleryImages'
 import ImageCard from '../../components/ImageCard'
 import GalleryModal from '../../components/GalleryModal'
@@ -25,6 +27,17 @@ function normalise(item) {
       : item.publisherAvatar || item.avatar || null,
   }
 }
+
+// ── Photo tags: one switcher tab per category ─────────────────────────────
+// SectionNav takes an icon component per tab; each category gets a coloured
+// dot (as the map's location tags do), picked from a fixed palette in order.
+const ALL_TAG = 'All'
+const TAG_COLOURS = ['#2563eb', '#16a34a', '#ea580c', '#9333ea', '#db2777', '#0891b2', '#ca8a04', '#dc2626', '#4f46e5', '#0d9488']
+const dotIcon = (color) => function TagDot({ size = 15 }) {
+  const d = Math.round(size * 0.66)
+  return <span className="gallery-tag-dot" style={{ width: d, height: d, background: color }} aria-hidden="true" />
+}
+const TAG_ICONS = TAG_COLOURS.map(dotIcon)
 
 export default function Gallery() {
   const { setSideMenu, setNotchText, setSearchConfig } = useOutletContext()
@@ -79,10 +92,25 @@ export default function Gallery() {
     return () => document.body.classList.remove('modal-open')
   }, [modalImage])
 
-  const allCategories = useMemo(() => {
-    const cats = [...new Set(images.map(i => i.category).filter(Boolean))]
-    return ['All', ...cats]
+  // Photo tags for the bottom switcher, with how many photos each has.
+  const tagTabs = useMemo(() => {
+    const counts = {}
+    images.forEach(i => { if (i.category) counts[i.category] = (counts[i.category] || 0) + 1 })
+    return [
+      { id: ALL_TAG, label: `All photos (${images.length})`, icon: FiGrid },
+      ...Object.keys(counts).map((cat, i) => ({ id: cat, label: `${cat} (${counts[cat]})`, icon: TAG_ICONS[i % TAG_ICONS.length] })),
+    ]
   }, [images])
+
+  // A tag whose photos were all removed falls back to everything.
+  const currentTag = tagTabs.some(t => t.id === activeCategory) ? activeCategory : ALL_TAG
+
+  // Switching tags starts the new set from the top.
+  const pageRef = useRef(null)
+  const switchTag = useCallback((tag) => {
+    setActiveCategory(tag)
+    pageRef.current?.scrollTo({ top: 0 })
+  }, [])
 
   // Likes / shares are stored per user on the server (hooks/useReactions).
   const reactions  = useReactions('gallery', images, { signedIn: !isGuest })
@@ -103,11 +131,11 @@ export default function Gallery() {
   const closeGate  = useCallback(() => setGateAction(null), [])
 
   const filteredImages = useMemo(() => images.filter(img => {
-    const matchCat    = activeCategory === 'All' || img.category === activeCategory
+    const matchCat    = currentTag === ALL_TAG || img.category === currentTag
     const matchSearch = !searchQuery || img.title?.toLowerCase().includes(searchQuery)
                      || img.description?.toLowerCase().includes(searchQuery)
     return matchCat && matchSearch
-  }), [images, activeCategory, searchQuery])
+  }), [images, currentTag, searchQuery])
 
   const handleNavigate = useCallback((direction) => {
     if (!modalImage) return
@@ -118,25 +146,7 @@ export default function Gallery() {
 
   return (
     <div className="gallery-main">
-      <div className="gallery-page">
-
-        {/* Category filter bar */}
-        <div className="gallery-filters">
-          {allCategories.map(cat => (
-            <button
-              key={cat}
-              className={`gallery-filter-btn${activeCategory === cat ? ' gallery-filter-btn--active' : ''}`}
-              onClick={() => setActiveCategory(cat)}
-            >
-              {cat}
-              {cat !== 'All' && (
-                <span className="gallery-filter-count">
-                  {images.filter(i => i.category === cat).length}
-                </span>
-              )}
-            </button>
-          ))}
-        </div>
+      <div className="gallery-page" ref={pageRef}>
 
         {/* Grid */}
         {loading ? (
@@ -144,7 +154,7 @@ export default function Gallery() {
         ) : filteredImages.length === 0 ? (
           <div className="gallery-empty">
             <Icons.gallery />
-            <p>No photos match your search.</p>
+            <p>{searchQuery ? 'No photos match your search.' : 'No photos here yet.'}</p>
           </div>
         ) : (
           <div className="gallery-grid" style={{ columnCount }}>
@@ -166,6 +176,18 @@ export default function Gallery() {
         </p>
 
       </div>
+
+      {/* ── Photo tags: switch between categories (bottom) ── */}
+      {tagTabs.length > 1 && (
+        <SectionNav
+          className="gallery-tags"
+          tabs={tagTabs}
+          value={currentTag}
+          onChange={switchTag}
+          title="Show photos"
+          ariaLabel="Photo tags"
+        />
+      )}
 
       {modalImage && (
         <GalleryModal
