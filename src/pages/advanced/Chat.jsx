@@ -1534,6 +1534,8 @@ export default function Chat() {
     setNotchActiveTab('groups')
   }, [setNotchActiveTab])
   const clearOpenGroup = useCallback(() => setOpenGroupId(null), [])
+  const partRef = useRef(part)
+  useEffect(() => { partRef.current = part }, [part])
 
   useEffect(() => {
     setNotchText('Chat')
@@ -1556,14 +1558,22 @@ export default function Chat() {
       },
       { title: 'Settings', to: '/settings', icon: Icons.settings },
     ])
-    // Search is owned per-tab by PartInbox/PartGroups (setSearchConfig called there)
+  }, [setSideMenu, setNotchText, unreadCount])
+
+  // The notch tabs are set up once, separately from the side menu above: that
+  // one re-runs whenever the unread count changes (every new message), and
+  // re-applying the tabs there used to snap the highlight back to Inbox while
+  // another section stayed open. The highlight always follows `part`.
+  // Search is owned per-tab by PartInbox/PartGroups (setSearchConfig called there).
+  useEffect(() => {
     // Defer one tick so Layout's pathname-change effect (which clears tabs) fires first
     const t = setTimeout(() => {
       applyNotchTabs(PARTS.map(p => ({ label: p.label, value: p.value, icon: p.icon })))
-      setNotchActiveTab('inbox')
+      setNotchActiveTab(partRef.current)
     }, 0)
     return () => clearTimeout(t)
-  }, [setSideMenu, setNotchText, applyNotchTabs, setNotchActiveTab, unreadCount])
+  }, [applyNotchTabs, setNotchActiveTab])
+  useEffect(() => { setNotchActiveTab(part) }, [part, setNotchActiveTab])
 
   useEffect(() => {
     const handler = e => { if (e.detail?.value) setPart(e.detail.value) }
