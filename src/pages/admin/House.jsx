@@ -1,8 +1,11 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react'
-import { FiArrowLeft, FiPlus, FiTrash2, FiUsers, FiAward, FiRepeat } from 'react-icons/fi'
+import { FiArrowLeft, FiPlus, FiTrash2, FiUsers, FiAward, FiRepeat, FiHome, FiFlag } from 'react-icons/fi'
 import { useAdminPortal } from '../../hooks/useAdminPortal'
 import { useAdminAuth } from '../../contexts/AdminAuthContext'
-import { Button, Pill, Notice, Stats, Toolbar, SearchInput, DataTable, Modal, ConfirmDialog, Field, FormGrid, Tabs, Empty, Loading } from '../../components/admin/AdminKit'
+import usePortalTabs from '../../hooks/usePortalTabs'
+import SectionNav from '../../components/admin/SectionNav'
+import ReportsDesk from '../../components/admin/ReportsDesk'
+import { Button, Pill, Notice, Stats, Toolbar, SearchInput, DataTable, Modal, ConfirmDialog, Field, FormGrid, Tabs, Empty, Loading, TabPanel } from '../../components/admin/AdminKit'
 import { useNotice, formatDate } from '../../components/admin/adminUtils'
 import '../../styles/admin/House.css'
 import '../../styles/PageContent.css'
@@ -145,8 +148,11 @@ function HouseDetail({ houseId, houses, canManage, onBack, onHouseChange, notify
   )
 }
 
+const HOUSE_SECTIONS = [{ id: 'houses', label: 'Houses', icon: FiHome }, { id: 'reports', label: 'Incident reports', icon: FiFlag }]
+
 export default function House() {
   const session = useAdminPortal('Houses', null)
+  const [section, , direction, sectionNav] = usePortalTabs('adminHouseSection', HOUSE_SECTIONS)
   const { apiFetch } = useAdminAuth()
   const [houses, setHouses] = useState([])
   const [openId, setOpenId] = useState(null)
@@ -172,7 +178,10 @@ export default function House() {
       <h1 className="ak-sr-only">Houses</h1>
       <Notice notice={notice} onClose={clearNotice} />
 
-      {!isSenior ? (
+      <TabPanel key={section} direction={direction}>
+      {section === 'reports' ? (
+        <ReportsDesk notify={notify} portal={session.portal} />
+      ) : !isSenior ? (
         <HouseDetail houseId={null} houses={[]} canManage={false} notify={notify} onHouseChange={() => {}} />
       ) : openId ? (
         <HouseDetail houseId={openId} houses={houses} canManage onBack={() => setOpenId(null)} onHouseChange={loadHouses} notify={notify} />
@@ -205,6 +214,8 @@ export default function House() {
           </section>
         </>
       )}
+      </TabPanel>
+      <SectionNav {...sectionNav} />
     </div>
   )
 }

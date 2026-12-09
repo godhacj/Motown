@@ -644,13 +644,26 @@ const reportSchema = new mongoose.Schema({
   type:          { type: String, enum: ['Incident Report', 'Absence Report', 'Feedback to Teacher', 'General Report'], required: true },
   subject:       { type: String, required: true, trim: true },
   body:          { type: String, required: true },
-  status:        { type: String, enum: ['pending', 'reviewed'], default: 'pending' },
+  status:        { type: String, enum: ['pending', 'in_review', 'reviewed'], default: 'pending' },
   reviewedBy:    { type: mongoose.Schema.Types.ObjectId },
   reviewedAt:    { type: Date },
   reviewNote:    { type: String },
+  // Which admin portal handles it (see routes/reports.js ROUTING)
+  routedTo:      { type: String, enum: ['house', 'academics', 'management'] },
+  // Type-specific details
+  teacherId:     { type: mongoose.Schema.Types.ObjectId, ref: 'Teacher' },  // Feedback to Teacher
+  teacherName:   { type: String },
+  incidentDate:  { type: Date },
+  location:      { type: String, trim: true },
+  absenceFrom:   { type: Date },
+  absenceTo:     { type: Date },
+  reviewerName:  { type: String },
+  readByTeacherAt: { type: Date },
 }, { timestamps: true })
 
 reportSchema.index({ submitterId: 1, createdAt: -1 })
+reportSchema.index({ routedTo: 1, status: 1, createdAt: -1 })
+reportSchema.index({ teacherId: 1, createdAt: -1 })
 
 const Report = mongoose.models.Report || mongoose.model('Report', reportSchema)
 

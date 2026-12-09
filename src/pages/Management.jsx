@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { FiGrid, FiUsers, FiPlus, FiCheck, FiX } from 'react-icons/fi'
+import { FiGrid, FiUsers, FiPlus, FiCheck, FiX, FiFlag } from 'react-icons/fi'
 import { useAdminPortal } from '../hooks/useAdminPortal'
 import usePortalTabs from '../hooks/usePortalTabs'
 import { useAdminAuth } from '../contexts/AdminAuthContext'
@@ -10,6 +10,7 @@ import { adminHome } from '../config/adminRoutes'
 import '../styles/admin/Management.css'
 import '../styles/PageContent.css'
 import SectionNav from '../components/admin/SectionNav'
+import ReportsDesk from '../components/admin/ReportsDesk'
 
 const PORTALS = ['house', 'academics', 'data', 'domestic', 'chapel', 'library', 'club', 'media', 'pta', 'management', 'accounts']
 const DATA_MODES = ['student', 'teacher', 'infrastructure', 'record']
@@ -215,9 +216,11 @@ function Accounts({ notify, me }) {
   )
 }
 
+const MANAGEMENT_TABS = [{ id: 'overview', label: 'Overview', icon: FiGrid }, { id: 'reports', label: 'Reports', icon: FiFlag }, { id: 'accounts', label: 'Portal accounts', icon: FiUsers }]
+
 export default function Management() {
   const session = useAdminPortal('Management', null)
-  const [tab, , direction, sectionNav] = usePortalTabs('adminManagementTab', [{ id: 'overview', label: 'Overview', icon: FiGrid }, { id: 'accounts', label: 'Portal accounts', icon: FiUsers }])
+  const [tab, , direction, sectionNav] = usePortalTabs('adminManagementTab', MANAGEMENT_TABS)
   const [notice, notify, clearNotice] = useNotice()
   if (!session) return null
   return (
@@ -225,7 +228,9 @@ export default function Management() {
       <h1 className="ak-sr-only">Management Portal</h1>
       <Notice notice={notice} onClose={clearNotice} />
       <TabPanel key={tab} direction={direction}>
-        {tab === 'overview' ? <Overview notify={notify} /> : <Accounts notify={notify} me={session.username} />}
+        {tab === 'overview' && <Overview notify={notify} />}
+        {tab === 'reports' && <ReportsDesk notify={notify} portal={session.portal} />}
+        {tab === 'accounts' && <Accounts notify={notify} me={session.username} />}
       </TabPanel>
       <SectionNav {...sectionNav} />
     </div>
