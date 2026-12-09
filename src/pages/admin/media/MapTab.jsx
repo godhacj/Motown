@@ -6,10 +6,12 @@ import { useAdminAuth } from '../../../contexts/AdminAuthContext'
 import {
   Button, Pill, Toolbar, SearchInput, DataTable, Modal, ConfirmDialog, Field, FormGrid, Toggle, PlaceholderSection, Loading } from '../../../components/admin/AdminKit'
 import { SCHOOL_CENTER, CATEGORY_META, LOCATIONS as BUILT_IN } from '../../core/files/mapLocations'
+import { hoursProblem, openStatus } from '../../core/files/mapUtils'
+import PlaceExtrasEditor from './PlaceExtrasEditor'
 
 const TILE = 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png'
 const CATEGORIES = Object.keys(CATEGORY_META)
-const EMPTY = { name: '', category: 'academic', description: '', lat: '', lng: '', isActive: true }
+const EMPTY = { name: '', category: 'academic', description: '', lat: '', lng: '', isActive: true, images: [], hours: [], hoursNote: '', contact: '' }
 const colorOf = (cat) => CATEGORY_META[cat]?.color ?? '#94a3b8'
 
 function ClickToPlace({ onPick }) {
@@ -67,6 +69,8 @@ export default function MapTab({ notify, onCount }) {
     const lat = Number(editing.lat), lng = Number(editing.lng)
     if (!editing.name.trim()) return notify('error', 'A name is required')
     if (!Number.isFinite(lat) || !Number.isFinite(lng) || editing.lat === '' || editing.lng === '') return notify('error', 'Click the map to place the location')
+    const badHours = hoursProblem(editing.hours)
+    if (badHours) return notify('error', badHours)
     setSaving(true)
     const { lat: _a, lng: _b, ...rest } = editing
     const body = { ...rest, coords: [lat, lng], color: colorOf(editing.category) }
@@ -105,6 +109,11 @@ export default function MapTab({ notify, onCount }) {
           <div>
             <strong><span className="ak-swatch" style={{ background: colorOf(l.category) }} />{l.name}</strong>
             <span>{l.description || '—'}</span>
+            {(l.images?.length > 0 || l.hours?.length > 0) && (
+              <span className="ak-muted">
+                {[l.images?.length ? `${l.images.length} photo${l.images.length > 1 ? 's' : ''}` : '', openStatus(l.hours)?.label].filter(Boolean).join(' · ')}
+              </span>
+            )}
           </div>
         </div>
       ),
@@ -207,6 +216,17 @@ export default function MapTab({ notify, onCount }) {
               <Field label="Longitude"><input className="ak-input" inputMode="decimal" value={editing.lng} onChange={set('lng')} /></Field>
             </FormGrid>
             <Field label="Description" wide><textarea value={editing.description || ''} onChange={set('description')} /></Field>
+            <PlaceExtrasEditor value={editing} onChange={(k, v) => setEditing((f) => ({ ...f, [k]: v }))} onError={(m) => notify('error', m)} />
+            <div className="ak-field is-wide">
+            <FormGrid>
+              <Field label="Hours note" hint="Shown under the hours, e.g. Closed on public holidays">
+                <input className="ak-input" value={editing.hoursNote || ''} onChange={set('hoursNote')} maxLength={200} />
+              </Field>
+              <Field label="Contact" hint="A phone, email, office or person — phones and emails become links">
+                <input className="ak-input" value={editing.contact || ''} onChange={set('contact')} maxLength={200} placeholder="e.g. Chaplain · 024 000 0000" />
+              </Field>
+            </FormGrid>
+            </div>
             <Toggle checked={editing.isActive} onChange={set('isActive')} label="Shown on the public map" />
           </div>
         </Modal>
