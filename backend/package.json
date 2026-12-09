@@ -10,7 +10,8 @@
     "seed": "node seedAll.js",
     "seed:append": "node seedAll.js --append",
     "seed:student": "node seedStudent.js",
-    "seed:legacy": "node seed.js"
+    "seed:legacy": "node seed.js",
+    "test": "node --test test/*.test.js"
   },
   "dependencies": {
     "bcryptjs": "^2.4.3",

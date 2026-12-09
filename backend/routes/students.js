@@ -2,6 +2,7 @@ const express    = require('express')
 const crypto     = require('crypto')
 const bcrypt     = require('bcryptjs')
 const Student    = require('../models/Student')
+const { nextProspectStudentId, syncApplicantCounter } = require('../utils/applicantId')
 const { Assessment, Attendance, Achievement, Clearance, AchiHouse } = require('../schema')
 const { requireUser, mustBeSelf, loginLimiter, rateLimit, signToken } = require('../middleware/auth')
 const passwordLimiter = rateLimit({ windowMs: 15 * 60 * 1000, max: 8, key: (req) => `${req.ip}|pw` })
@@ -12,15 +13,6 @@ const router     = express.Router()
 const CLEARANCE_DEPTS = ['Library', 'House Master', 'PTA', 'Disciplinary Committee', 'Admin/Finance', 'ICT', 'Chapel']
 
 // ─── Applicant credential + house-assignment helpers ───────────────────────
-
-async function nextProspectStudentId() {
-  const last = await Student.findOne({ studentId: /^ACH-P-/ })
-    .sort({ studentId: -1 })
-    .select('studentId')
-    .lean()
-  const lastNum = last ? parseInt(last.studentId.slice('ACH-P-'.length), 10) || 0 : 0
-  return `ACH-P-${String(lastNum + 1).padStart(3, '0')}`
-}
 
 function randomPassword() {
   // 8-char alphanumeric, no ambiguous look-alike characters (0/O, 1/I/l)
@@ -149,7 +141,21 @@ router.post('/apply', applyLimiter, async (req, res) => {
       }
     }
 
-    await student.save()
+    // The counter is atomic, but an ACH-P id inserted some other way (seed
+    // script, manual import) can still clash: resync the counter and retry.
+    for (let attempt = 0; ; attempt++) {
+      try {
+        await student.save()
+        break
+      } catch (err) {
+        const idClash = err.code === 11000 && /studentId|username/.test(err.message)
+        if (!idClash || attempt >= 4) throw err
+        await syncApplicantCounter()
+        const nextId = await nextProspectStudentId()
+        student.studentId = nextId
+        student.username  = nextId
+      }
+    }
 
     if (assignedHouse) {
       await AchiHouse.updateOne({ _id: assignedHouse.id }, { $push: { students: student._id } })
@@ -167,8 +173,8 @@ router.post('/apply', applyLimiter, async (req, res) => {
     })
 
     res.status(201).json({
-      studentId,
-      username: studentId,
+      studentId: student.studentId,
+      username:  student.username,
       password: plainPassword,
       assignedHouse: assignedHouse ? assignedHouse.name : null,
     })
