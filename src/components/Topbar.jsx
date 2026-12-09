@@ -68,7 +68,7 @@ function resolveAccount() {
 }
 
 
-function Topbar({ isOpen, setIsOpen, searchConfig, setSearchConfig, conversationActions }) {
+function Topbar({ isOpen, setIsOpen, searchConfig, conversationActions }) {
   const navigate = useNavigate()
   const { notchText, notchIcon, notchTabs, notchActiveTab, setNotchActiveTab } = useNotch()
   const searchInputRef   = React.useRef(null)
@@ -139,23 +139,36 @@ function Topbar({ isOpen, setIsOpen, searchConfig, setSearchConfig, conversation
     setTimeout(() => searchInputRef.current?.focus(), 60)
   }
 
-  const closeSearch = () => {
+  // What's typed, so the phone's full-width search (a fresh input each time
+  // it opens) shows a query that is still filtering the page.
+  const lastQueryRef = React.useRef('')
+
+  // Closing only folds the search away; the button stays for this page.
+  // clear: also empty the box and the page's filter (the X button, Escape).
+  // A blur keeps the query, so clicking a search result still works.
+  const closeSearch = ({ clear = false } = {}) => {
     setSearchOpen(false)
-    setSearchConfig?.((prev) => ({ ...prev, visible: false }))
+    if (clear && lastQueryRef.current) {
+      lastQueryRef.current = ''
+      if (searchInputRef.current) searchInputRef.current.value = ''
+      searchConfig?.handler?.('')
+    }
   }
 
-  const toggleSearch = () => searchOpen ? closeSearch() : openSearch()
+  const toggleSearch = () => searchOpen ? closeSearch({ clear: true }) : openSearch()
 
   React.useEffect(() => {
+    lastQueryRef.current = ''  // a new page brings its own search
     if (searchConfig?.clearInputRef) {
       searchConfig.clearInputRef.current = () => {
+        lastQueryRef.current = ''
         if (searchInputRef.current) searchInputRef.current.value = ''
       }
     }
-  }, [searchConfig])
+  }, [searchConfig?.handler, searchConfig?.clearInputRef])
 
-  const handleSearchChange  = (e) => searchConfig?.handler?.(e.target.value)
-  const handleSearchKeyDown = (e) => { if (e.key === 'Escape') closeSearch() }
+  const handleSearchChange  = (e) => { lastQueryRef.current = e.target.value; searchConfig?.handler?.(e.target.value) }
+  const handleSearchKeyDown = (e) => { if (e.key === 'Escape') closeSearch({ clear: true }) }
   const handleSearchBlur    = () => {
     if (suppressBlurRef.current) { suppressBlurRef.current = false; return }
     if (!isTight) closeSearch()
@@ -301,9 +314,10 @@ function Topbar({ isOpen, setIsOpen, searchConfig, setSearchConfig, conversation
             placeholder={searchConfig?.placeholder || 'Search…'}
             onChange={handleSearchChange}
             onKeyDown={handleSearchKeyDown}
+            defaultValue={lastQueryRef.current}
             autoFocus
           />
-          <button className="topbar-search-full__close" onClick={closeSearch} aria-label="Close search">
+          <button className="topbar-search-full__close" onClick={() => closeSearch({ clear: true })} aria-label="Close search">
             <FiX size={20} />
           </button>
         </div>
