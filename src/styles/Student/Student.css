@@ -1186,3 +1186,80 @@
 .stu-app-note { margin: 0; white-space: pre-wrap; font-size: 0.9rem; line-height: 1.55; color: var(--color-text-primary); }
 .stu-app-sub { margin: 8px 0 0; font-size: 0.75rem; color: var(--color-text-muted); }
 .stu-app-actions { display: flex; justify-content: flex-end; }
+
+/* ═══════════════════════════════════════════
+   POLISH — layout, biometric, grades, clearance
+═══════════════════════════════════════════ */
+/* Content fades out under the floating section switcher instead of running
+   straight into it. */
+.stu-main::after {
+  content: ''; position: fixed; left: 0; right: 0; bottom: 0; height: 96px;
+  background: linear-gradient(to bottom, transparent, var(--background-page) 75%);
+  pointer-events: none; z-index: 5;
+}
+.stu-nav-wrapper { z-index: 50; }
+
+/* Profile hero */
+.stu-profile-hero__id { letter-spacing: 0.02em; }
+
+/* Desktop: label/value rows in two columns so values aren't 900px from
+   their labels. Cards holding anything else keep a single column. */
+@media (min-width: 900px) {
+  .stu-card__body:has(> .stu-row:nth-child(4)):not(:has(> :not(.stu-row))) {
+    display: grid; grid-template-columns: 1fr 1fr; column-gap: 0;
+  }
+  .stu-card__body:has(> .stu-row:nth-child(4)):not(:has(> :not(.stu-row))) > .stu-row:nth-child(odd) {
+    border-right: 1px solid var(--border-color);
+  }
+  .stu-card__body:has(> .stu-row:nth-child(4)):not(:has(> :not(.stu-row))) > .stu-row:nth-last-child(2):nth-child(odd) {
+    border-bottom: none;
+  }
+  .stu-part-content { max-width: 1040px; }
+}
+
+/* Biometric: fixed-size tiles instead of boxes as wide as the card */
+.stu-bio-grid { display: flex; flex-wrap: wrap; justify-content: center; gap: 28px; padding: 24px 20px; }
+.stu-bio-card { width: 168px; }
+.stu-bio-photo { width: 168px; height: 216px; aspect-ratio: auto; }
+.stu-bio-fp { width: 168px; height: 216px; aspect-ratio: auto; }
+
+/* Grades: table on wide screens, list on phones */
+.stu-grade-list { display: none; list-style: none; margin: 0; padding: 0; }
+.stu-grade-li { padding: 10px 16px; border-bottom: 1px solid var(--border-color); display: flex; flex-direction: column; gap: 3px; }
+.stu-grade-li:last-child { border-bottom: none; }
+.stu-grade-li__top { display: flex; align-items: center; gap: 10px; }
+.stu-grade-li__name { flex: 1; min-width: 0; font-size: 0.9rem; font-weight: 600; color: var(--color-text-primary); }
+.stu-grade-li__total { font-size: 0.9rem; font-weight: 700; color: var(--color-text-primary); font-variant-numeric: tabular-nums; }
+.stu-grade-li__parts { font-size: 0.74rem; color: var(--color-text-muted); font-variant-numeric: tabular-nums; }
+.stu-grade-li .stu-grade-badge { min-width: 30px; text-align: center; }
+
+/* Transcript: subjects left, terms evenly spread */
+.stu-transcript-table th:not(:first-child),
+.stu-transcript-table td.stu-tr-grade { width: 18%; }
+.stu-tr-subj-head { text-align: left; }
+
+/* Clearance progress */
+.stu-clearance-progress {
+  display: flex; flex-direction: column; gap: 8px; padding: 14px 18px;
+  background: var(--background-elevated); border: 1px solid var(--border-color);
+  border-radius: var(--radius-lg); box-shadow: var(--card-shadow);
+}
+.stu-clearance-progress__text { font-size: 0.85rem; color: var(--color-text-secondary); }
+.stu-clearance-progress__text strong { color: var(--color-text-primary); }
+.stu-clearance-progress__bar { height: 8px; border-radius: 999px; background: var(--background-subtle); overflow: hidden; }
+.stu-clearance-progress__bar span { display: block; height: 100%; border-radius: inherit; background: var(--color-success); transition: width 0.4s ease; }
+
+@media (max-width: 600px) {
+  .stu-grade-table { display: none; }
+  .stu-assess-table-wrap { display: none; }
+  .stu-grade-list { display: block; }
+  .stu-transcript-table th, .stu-transcript-table td { padding: 7px 6px; }
+  .stu-tr-subj { white-space: normal; }
+  .stu-bio-grid { gap: 16px; }
+  .stu-bio-card, .stu-bio-photo, .stu-bio-fp { width: 140px; }
+  .stu-bio-photo, .stu-bio-fp { height: 180px; }
+  .stu-profile-hero { align-items: flex-start; }
+  .stu-row { padding: 11px 16px; }
+  .stu-row__value { overflow-wrap: anywhere; }
+  .stu-assess-selectors { gap: 10px; }
+}
