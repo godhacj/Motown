@@ -3018,3 +3018,78 @@
   outline-offset: 2px;
 }
 
+
+/* ═══════════════════════════════════════════
+   GROUP HEADER + "ADD PEOPLE"
+═══════════════════════════════════════════ */
+.ch-group-head { padding: 10px 16px; }
+.ch-group-head .ch-back-btn { margin: 0; }
+.ch-group-head .ch-convo-name { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.ch-group-head__role { color: var(--color-accent); font-weight: 600; }
+
+.ch-group-add-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+  padding: 8px 14px;
+  border: 1px solid var(--color-accent);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--color-accent) 10%, transparent);
+  color: var(--color-accent);
+  font-family: var(--font-name);
+  font-size: 0.84rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease, transform 0.15s ease;
+}
+.ch-group-add-btn:hover { background: var(--color-accent); color: var(--color-accent-fg); }
+.ch-group-add-btn:active { transform: scale(0.96); }
+
+/* Prompt when the creator is still the only member */
+.ch-group-empty {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 12px 16px 0;
+  padding: 12px 14px;
+  border: 1px dashed color-mix(in srgb, var(--color-accent) 50%, var(--border-color));
+  border-radius: var(--radius-lg);
+  background: color-mix(in srgb, var(--color-accent) 6%, var(--background-elevated));
+  flex-shrink: 0;
+}
+.ch-group-empty__icon {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 38px;
+  height: 38px;
+  border-radius: 12px;
+  background: var(--color-accent);
+  color: var(--color-accent-fg);
+}
+.ch-group-empty__text { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; }
+.ch-group-empty__text strong { font-size: 0.88rem; color: var(--color-text-primary); }
+.ch-group-empty__text span { font-size: 0.78rem; color: var(--color-text-muted); }
+.ch-group-empty__btn {
+  flex-shrink: 0;
+  padding: 8px 14px;
+  border: none;
+  border-radius: 999px;
+  background: var(--color-accent);
+  color: var(--color-accent-fg);
+  font-family: var(--font-name);
+  font-size: 0.82rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+/* Phones: the add button shrinks to an icon; the prompt stacks */
+@media (max-width: 600px) {
+  .ch-group-head { gap: 10px; padding: 8px 12px; }
+  .ch-group-add-btn { padding: 8px 10px; }
+  .ch-group-add-btn span { display: none; }
+  .ch-group-head__role { display: none; }
+  .ch-group-empty { flex-wrap: wrap; margin: 10px 12px 0; }
+  .ch-group-empty__btn { width: 100%; }
+}
