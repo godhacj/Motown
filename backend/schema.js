@@ -47,7 +47,8 @@ const guardianSchema = new mongoose.Schema({
 
 const beceResultSchema = new mongoose.Schema({
   subject: { type: String },
-  grade:   { type: String, enum: ['A1','B2','B3','C4','C5','C6','D7','E8','F9'] },
+  // WASSCE-style letters (older certificates) or the current BECE 1–9 scale
+  grade:   { type: String, enum: ['A1','B2','B3','C4','C5','C6','D7','E8','F9','1','2','3','4','5','6','7','8','9'] },
 }, { _id: false })
 
 const additionalRecordSchema = new mongoose.Schema({
@@ -62,6 +63,31 @@ const applicantDocumentSchema = new mongoose.Schema({
   type: { type: String },
 }, { _id: false })
 
+// A passkey the student registered with their device's fingerprint / face
+// unlock (WebAuthn). Public key only — nothing secret is stored.
+const passkeySchema = new mongoose.Schema({
+  credentialId: { type: String, required: true },   // base64url
+  publicKey:    { type: String, required: true },   // base64url COSE key
+  counter:      { type: Number, default: 0 },
+  transports:   [{ type: String }],
+  deviceType:   { type: String },                    // 'singleDevice' | 'multiDevice'
+  backedUp:     { type: Boolean },
+  label:        { type: String },                    // e.g. "Registered during application"
+  createdAt:    { type: Date, default: Date.now },
+  lastUsedAt:   { type: Date },
+}, { _id: false })
+
+// Online applications: Pending until the admissions office decides.
+// Absent on students who were never applicants (seeded / admitted earlier).
+const admissionSchema = new mongoose.Schema({
+  status:      { type: String, enum: ['Pending', 'Admitted', 'Waitlisted', 'Rejected'], default: 'Pending' },
+  note:        { type: String },          // message shown to the applicant
+  submittedAt: { type: Date, default: Date.now },
+  decidedAt:   { type: Date },
+  decidedBy:   { type: String },
+  housingPool: { type: String, enum: ['Male', 'Female'] }, // boarders who chose 'Prefer not to say'
+}, { _id: false })
+
 const studentSchema = new mongoose.Schema({
   // Auth
   username: { type: String, required: true, unique: true, trim: true },
@@ -71,7 +97,8 @@ const studentSchema = new mongoose.Schema({
 
   // Stage 1 — Biometric
   passportPhoto: { type: String },   // /media/avatars/<file>
-  fingerprint:   { type: String },   // 'captured' | null
+  fingerprint:   { type: String },   // 'passkey' once a passkey is registered (legacy: 'captured')
+  passkeys:      { type: [passkeySchema], default: undefined },
 
   // Stage 2 — Personal
   firstName:      { type: String, required: true, trim: true },
@@ -135,12 +162,16 @@ const studentSchema = new mongoose.Schema({
   extracurricular: [{ type: String }],
   status:          { type: String, enum: ['Active','Inactive','Graduated','Suspended'], default: 'Active' },
   isProspect:      { type: Boolean, default: true },
+  admission:       { type: admissionSchema, default: undefined },
 }, { timestamps: true })
 
 // All uniqueness + sparse handled here only — not on field definitions
 studentSchema.index({ email:     1 }, { unique: true, sparse: true })
 studentSchema.index({ studentId: 1 }, { unique: true, sparse: true })
 studentSchema.index({ indexNumber: 1 }, { sparse: true })
+studentSchema.index({ jhsIndex: 1 }, { sparse: true })
+studentSchema.index({ 'passkeys.credentialId': 1 }, { sparse: true })
+studentSchema.index({ 'admission.status': 1, 'admission.submittedAt': -1 }, { sparse: true })
 
 const Student = mongoose.models.Student || mongoose.model('Student', studentSchema)
 

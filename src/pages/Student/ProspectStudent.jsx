@@ -1,13 +1,20 @@
 import React, { useEffect, useState, useRef, useCallback } from 'react'
-import { useOutletContext } from 'react-router-dom'
+import { useOutletContext, useNavigate } from 'react-router-dom'
 import {
   FiUser, FiUsers, FiBookOpen, FiLayers, FiHome, FiFileText,
-  FiEdit3, FiCheckCircle, FiCamera, FiDisc, FiPlus,
+  FiEdit3, FiCheckCircle, FiCamera, FiPlus,
   FiTrash2, FiUpload, FiX, FiAlertCircle, FiCheck, FiChevronDown,
-  FiFile, FiAward, FiEye, FiLoader,
+  FiFile, FiAward, FiLoader, FiCopy, FiLogIn, FiRotateCcw, FiClock,
 } from 'react-icons/fi'
+import { MdFingerprint } from 'react-icons/md'
 import API from '../../config/api'
 import uploadMedia from '../../components/uploadMedia'
+import { mediaUrl } from '../../components/admin/adminUtils'
+import { passkeySupport, registerApplicantPasskey, passkeyMessage } from '../../components/passkey'
+import {
+  validateStage, stageOfField, wordCount, dobBounds,
+  ESSAY_MIN, ESSAY_MAX, PHOTO_MAX_MB, DOC_MAX_MB, DOC_MAX,
+} from './applicationRules'
 import '../../styles/Student/ProspectStudent.css'
 import { storeRenewedToken } from '../../config/session'
 
@@ -34,7 +41,8 @@ const PROGRAMS = [
   'Agriculture',
 ]
 
-const GRADES = ['A1', 'B2', 'B3', 'C4', 'C5', 'C6', 'D7', 'E8', 'F9']
+const GRADES = ['1', '2', '3', '4', '5', '6', '7', '8', '9', 'A1', 'B2', 'B3', 'C4', 'C5', 'C6', 'D7', 'E8', 'F9']
+const DRAFT_KEY = 'applicationDraft:v1'
 
 const GENDERS = ['Male', 'Female', 'Prefer not to say']
 const RELATIONS = ['Father', 'Mother', 'Uncle', 'Aunt', 'Sibling', 'Grandparent', 'Guardian', 'Other']
@@ -47,7 +55,8 @@ const INIT = {
   passportPhoto: null,       // local data-URL preview
   passportPhotoUrl: null,    // Cloudinary URL once uploaded — this is what gets submitted
   passportPhotoStatus: 'idle', // 'idle' | 'uploading' | 'done' | 'error'
-  fingerprint: null,
+  fingerprint: null,          // 'passkey' once this device's fingerprint is registered
+  passkey: null,              // sealed, server-verified passkey — redeemed on submit
   // Personal
   firstName: '', lastName: '', middleName: '',
   dob: '', hometown: '', placeOfBirth: '',
@@ -144,12 +153,68 @@ function ProgressBar({ stages, current }) {
 /* ─────────────────────────────────────────────
    STAGE 1 — BIOMETRIC
 ───────────────────────────────────────────── */
-function StageбиометрBiometric({ form, setForm }) {
+function PasskeyCard({ form, setForm, error }) {
+  const [support, setSupport] = useState(null)
+  const [busy, setBusy] = useState(false)
+  const [msg, setMsg] = useState('')
+  useEffect(() => { passkeySupport().then(setSupport) }, [])
+
+  const register = async () => {
+    setBusy(true); setMsg('')
+    try {
+      const passkey = await registerApplicantPasskey({ firstName: form.firstName, lastName: form.lastName })
+      setForm((p) => ({ ...p, passkey, fingerprint: 'passkey' }))
+    } catch (err) {
+      setMsg(passkeyMessage(err))
+    } finally { setBusy(false) }
+  }
+  const done = form.fingerprint === 'passkey' && form.passkey
+  const unavailable = support && support !== 'ready'
+
+  return (
+    <div className="ps-bio-card">
+      <button
+        type="button"
+        className={`ps-fp-zone${done ? ' ps-fp-zone--done' : ''}${unavailable ? ' ps-fp-zone--off' : ''}`}
+        onClick={register}
+        disabled={busy || unavailable || support === null}
+        aria-label={done ? 'Fingerprint registered — register again' : 'Register fingerprint'}
+      >
+        <MdFingerprint size={56} />
+        {busy ? <span className="ps-fp-status"><FiLoader size={13} className="ps-spin" /> Waiting for your device…</span>
+          : done ? <span className="ps-fp-status ps-fp-status--ok"><FiCheck size={14} /> Registered</span>
+          : unavailable ? <span className="ps-fp-status">Not available here</span>
+          : <span className="ps-fp-status">Tap to register</span>}
+      </button>
+      {done && (
+        <button type="button" className="ps-bio-remove" onClick={() => setForm((p) => ({ ...p, passkey: null, fingerprint: null }))}>
+          <FiX size={14} /> Remove
+        </button>
+      )}
+      <p className="ps-bio-label">Digital Fingerprint <span className="ps-optional">optional</span></p>
+      <p className="ps-bio-hint">
+        {unavailable
+          ? (support === 'unsupported'
+            ? 'This browser cannot use fingerprints. You can add one later from your profile, on a phone or laptop with fingerprint or face unlock.'
+            : 'This device has no fingerprint or face unlock. You can add one later from your profile, on a device that does.')
+          : 'Uses this phone or laptop’s own fingerprint (or face) unlock, so you can sign in later without your password. Your fingerprint never leaves your device.'}
+      </p>
+      {(msg || error) && <span className="ps-bio-upload-status ps-bio-upload-status--error"><FiAlertCircle size={13} /> {msg || error}</span>}
+    </div>
+  )
+}
+
+function StageBiometric({ form, setForm, errors }) {
   const photoRef = useRef(null)
+  const [photoMsg, setPhotoMsg] = useState('')
 
   const handlePhoto = (e) => {
     const file = e.target.files[0]
+    e.target.value = ''
     if (!file) return
+    setPhotoMsg('')
+    if (!file.type.startsWith('image/')) { setPhotoMsg('Please choose a photo (JPG or PNG)'); return }
+    if (file.size > PHOTO_MAX_MB * 1024 * 1024) { setPhotoMsg(`That photo is too large — the limit is ${PHOTO_MAX_MB} MB`); return }
 
     const reader = new FileReader()
     reader.onload = () => setForm(p => ({ ...p, passportPhoto: reader.result }))
@@ -158,31 +223,28 @@ function StageбиометрBiometric({ form, setForm }) {
     setForm(p => ({ ...p, passportPhotoStatus: 'uploading', passportPhotoUrl: null }))
     uploadMedia(file, 'avatars')
       .then(({ url }) => setForm(p => ({ ...p, passportPhotoUrl: url, passportPhotoStatus: 'done' })))
-      .catch(() => setForm(p => ({ ...p, passportPhotoStatus: 'error' })))
+      .catch((err) => { setPhotoMsg(err.message); setForm(p => ({ ...p, passportPhotoStatus: 'error' })) })
   }
-
-  const toggleFingerprint = () => {
-    setForm(p => ({ ...p, fingerprint: p.fingerprint ? null : 'captured' }))
-  }
+  const preview = form.passportPhoto || (form.passportPhotoUrl ? mediaUrl(form.passportPhotoUrl) : null)
 
   return (
     <div className="ps-stage">
       <h2 className="ps-stage-title">Biometric Data</h2>
-      <p className="ps-stage-sub">Upload your passport photo and register your digital fingerprint.</p>
+      <p className="ps-stage-sub">Upload your passport photo and, if your device can, register your fingerprint.</p>
 
       <div className="ps-bio-grid">
         {/* Passport photo */}
         <div className="ps-bio-card">
           <div
-            className={`ps-photo-drop${form.passportPhoto ? ' ps-photo-drop--filled' : ''}`}
+            className={`ps-photo-drop${preview ? ' ps-photo-drop--filled' : ''}${errors.passportPhoto ? ' ps-photo-drop--err' : ''}`}
             onClick={() => photoRef.current?.click()}
             role="button"
             tabIndex={0}
             onKeyDown={e => e.key === 'Enter' && photoRef.current?.click()}
             aria-label="Upload passport photo"
           >
-            {form.passportPhoto ? (
-              <img src={form.passportPhoto} alt="Passport" className="ps-photo-preview" />
+            {preview ? (
+              <img src={preview} alt="Passport" className="ps-photo-preview" />
             ) : (
               <div className="ps-photo-placeholder">
                 <FiCamera size={36} />
@@ -192,7 +254,7 @@ function StageбиометрBiometric({ form, setForm }) {
             )}
             <div className="ps-photo-overlay">
               <FiUpload size={20} />
-              <span>{form.passportPhoto ? 'Change photo' : 'Browse'}</span>
+              <span>{preview ? 'Change photo' : 'Browse'}</span>
             </div>
           </div>
           <input
@@ -207,12 +269,12 @@ function StageбиометрBiometric({ form, setForm }) {
               <FiLoader size={13} className="ps-spin" /> Uploading…
             </span>
           )}
-          {form.passportPhotoStatus === 'error' && (
+          {(form.passportPhotoStatus === 'error' || photoMsg || errors.passportPhoto) && form.passportPhotoStatus !== 'uploading' && (
             <span className="ps-bio-upload-status ps-bio-upload-status--error">
-              <FiAlertCircle size={13} /> Upload failed — try again
+              <FiAlertCircle size={13} /> {photoMsg || errors.passportPhoto || 'Upload failed — try again'}
             </span>
           )}
-          {form.passportPhoto && (
+          {preview && (
             <button
               className="ps-bio-remove"
               onClick={() => setForm(p => ({ ...p, passportPhoto: null, passportPhotoUrl: null, passportPhotoStatus: 'idle' }))}
@@ -224,26 +286,7 @@ function StageбиометрBiometric({ form, setForm }) {
           <p className="ps-bio-hint">White/light background, face clearly visible, taken within 6 months.</p>
         </div>
 
-        {/* Digital fingerprint */}
-        <div className="ps-bio-card">
-          <div
-            className={`ps-fp-zone${form.fingerprint ? ' ps-fp-zone--done' : ''}`}
-            onClick={toggleFingerprint}
-            role="button"
-            tabIndex={0}
-            onKeyDown={e => e.key === 'Enter' && toggleFingerprint()}
-            aria-label="Capture fingerprint"
-          >
-            <FiDisc size={52} />
-            {form.fingerprint ? (
-              <span className="ps-fp-status ps-fp-status--ok"><FiCheck size={14} /> Captured</span>
-            ) : (
-              <span className="ps-fp-status">Tap to capture</span>
-            )}
-          </div>
-          <p className="ps-bio-label">Digital Fingerprint</p>
-          <p className="ps-bio-hint">Place your right index finger on the sensor and click above to register.</p>
-        </div>
+        <PasskeyCard form={form} setForm={setForm} error={errors.passkey} />
       </div>
     </div>
   )
@@ -275,7 +318,7 @@ function StagePersonal({ form, setForm, errors }) {
 
       <div className="ps-grid ps-grid--2">
         <Field label="Date of Birth *" error={errors.dob}>
-          <Input type="date" value={form.dob} onChange={set('dob')} />
+          <Input type="date" value={form.dob} onChange={set('dob')} min={dobBounds().min} max={dobBounds().max} />
         </Field>
         <Field label="Gender *" error={errors.gender}>
           <Select value={form.gender} onChange={set('gender')} options={GENDERS} placeholder="Select gender" />
@@ -368,6 +411,7 @@ function StageGuardian({ form, setForm, errors }) {
     <div className="ps-stage">
       <h2 className="ps-stage-title">Guardian / Parent Information</h2>
       <p className="ps-stage-sub">Provide details for at least one parent or legal guardian.</p>
+      {errors.guardians && <div className="ps-stage-err"><FiAlertCircle size={14} /> {errors.guardians}</div>}
 
       {form.guardians.map((g, idx) => (
         <div key={idx} className="ps-guardian-block">
@@ -409,9 +453,11 @@ function StageGuardian({ form, setForm, errors }) {
         </div>
       ))}
 
-      <button className="ps-add-btn" onClick={addGuardian}>
-        <FiPlus size={15} /> Add Another Guardian
-      </button>
+      {form.guardians.length < 4 && (
+        <button className="ps-add-btn" onClick={addGuardian}>
+          <FiPlus size={15} /> Add Another Guardian
+        </button>
+      )}
     </div>
   )
 }
@@ -442,8 +488,8 @@ function StageExamination({ form, setForm, errors }) {
       <p className="ps-stage-sub">Provide your BECE details and results from your Junior High School.</p>
 
       <div className="ps-grid ps-grid--2">
-        <Field label="JHS Index Number *" error={errors.jhsIndex}>
-          <Input value={form.jhsIndex} onChange={set('jhsIndex')} placeholder="e.g. 1234567890" />
+        <Field label="BECE Index Number *" error={errors.jhsIndex} hint="As printed on your BECE results slip">
+          <Input value={form.jhsIndex} onChange={set('jhsIndex')} placeholder="e.g. 0123456789" inputMode="numeric" />
         </Field>
         <Field label="Previous School *" error={errors.previousSchool}>
           <Input value={form.previousSchool} onChange={set('previousSchool')} placeholder="School name" />
@@ -455,16 +501,21 @@ function StageExamination({ form, setForm, errors }) {
       </Field>
 
       <div className="ps-bece-section">
+        {Object.keys(errors).some((k) => k.startsWith('bece_')) && (
+          <div className="ps-stage-err"><FiAlertCircle size={14} /> Each result needs a subject and a grade (or leave the row blank).</div>
+        )}
         <div className="ps-bece-header">
           <h3 className="ps-bece-title">BECE Results</h3>
-          <button className="ps-add-btn ps-add-btn--sm" onClick={addSubject}>
-            <FiPlus size={13} /> Add Subject
-          </button>
+          {form.beceResults.length < 12 && (
+            <button className="ps-add-btn ps-add-btn--sm" onClick={addSubject}>
+              <FiPlus size={13} /> Add Subject
+            </button>
+          )}
         </div>
 
         <div className="ps-bece-list">
           {form.beceResults.map((r, idx) => (
-            <div key={idx} className="ps-bece-row">
+            <div key={idx} className={`ps-bece-row${errors[`bece_${idx}_subject`] || errors[`bece_${idx}_grade`] ? ' ps-bece-row--err' : ''}`} title={errors[`bece_${idx}_subject`] || errors[`bece_${idx}_grade`] || undefined}>
               <span className="ps-bece-num">{idx + 1}</span>
               <Input
                 value={r.subject}
@@ -624,22 +675,29 @@ function RecordModal({ onSave, onClose }) {
   )
 }
 
-function StageAdditional({ form, setForm }) {
+function StageAdditional({ form, setForm, errors }) {
   const [showRecordModal, setShowRecordModal] = useState(false)
   const fileRef = useRef(null)
 
   const addRecord = (rec) => setForm(p => ({ ...p, records: [...p.records, rec] }))
   const removeRecord = (idx) => setForm(p => ({ ...p, records: p.records.filter((_, i) => i !== idx) }))
 
+  const [fileMsg, setFileMsg] = useState('')
   const handleFiles = (e) => {
-    const files = Array.from(e.target.files)
-    files.forEach(file => {
+    const picked = Array.from(e.target.files)
+    e.target.value = ''
+    setFileMsg('')
+    const room = DOC_MAX - form.files.length
+    const ok = picked.filter((f) => /\.(pdf|jpe?g|png)$/i.test(f.name) && f.size <= DOC_MAX_MB * 1024 * 1024)
+    if (ok.length < picked.length) setFileMsg(`Only PDF, JPG or PNG files up to ${DOC_MAX_MB} MB can be attached.`)
+    if (ok.length > room) setFileMsg(`You can attach up to ${DOC_MAX} documents.`)
+    ok.slice(0, Math.max(room, 0)).forEach(file => {
       const localIdx = Date.now() + Math.random()
       setForm(p => ({
         ...p,
         files: [...p.files, { localIdx, name: file.name, url: null, status: 'uploading', type: file.type }]
       }))
-      uploadMedia(file, 'avatars')
+      uploadMedia(file, 'applications')
         .then(({ url }) => setForm(p => ({
           ...p,
           files: p.files.map(f => f.localIdx === localIdx ? { ...f, url, status: 'done' } : f)
@@ -649,7 +707,6 @@ function StageAdditional({ form, setForm }) {
           files: p.files.map(f => f.localIdx === localIdx ? { ...f, status: 'error' } : f)
         })))
     })
-    e.target.value = ''
   }
 
   const removeFile = (idx) => setForm(p => ({ ...p, files: p.files.filter((_, i) => i !== idx) }))
@@ -666,7 +723,7 @@ function StageAdditional({ form, setForm }) {
       <div className="ps-additional-section">
         <div className="ps-additional-row">
           <h3 className="ps-additional-heading"><FiAward size={16} /> Records & Achievements</h3>
-          <button className="ps-add-btn" onClick={() => setShowRecordModal(true)}>
+          <button className="ps-add-btn" onClick={() => setShowRecordModal(true)} disabled={form.records.length >= 10}>
             <FiPlus size={14} /> Add Record
           </button>
         </div>
@@ -703,20 +760,21 @@ function StageAdditional({ form, setForm }) {
           ref={fileRef}
           type="file"
           multiple
-          accept=".pdf,.jpg,.jpeg,.png,.doc,.docx"
+          accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png"
           style={{ display: 'none' }}
           onChange={handleFiles}
         />
-        <p className="ps-file-hint">PDF, JPG, PNG, DOC · Medical reports, certificates, referrals, recommendations</p>
+        <p className="ps-file-hint">PDF, JPG or PNG · up to {DOC_MAX_MB} MB each, {DOC_MAX} files · Medical reports, certificates, referrals, recommendations</p>
+        {(fileMsg || errors.documents) && <div className="ps-stage-err"><FiAlertCircle size={14} /> {fileMsg || errors.documents}</div>}
 
         {form.files.length > 0 && (
           <div className="ps-file-list">
             {form.files.map((f, idx) => (
-              <div key={idx} className="ps-file-item">
+              <div key={idx} className={`ps-file-item${f.status === 'error' ? ' ps-file-item--err' : ''}`}>
                 <FiFile size={15} className="ps-file-icon" />
-                <span className="ps-file-name">{f.name}</span>
-                {f.status === 'uploading' && <FiLoader size={13} className="ps-spin" />}
-                {f.status === 'error' && <FiAlertCircle size={13} className="ps-file-err-icon" />}
+                {f.url ? <a className="ps-file-name" href={mediaUrl(f.url)} target="_blank" rel="noopener noreferrer">{f.name}</a> : <span className="ps-file-name">{f.name}</span>}
+                {f.status === 'uploading' && <span className="ps-file-state"><FiLoader size={13} className="ps-spin" /> Uploading…</span>}
+                {f.status === 'error' && <span className="ps-file-state ps-file-state--err"><FiAlertCircle size={13} /> Failed</span>}
                 <button className="ps-file-del" onClick={() => removeFile(idx)} aria-label="Remove file">
                   <FiX size={13} />
                 </button>
@@ -726,6 +784,7 @@ function StageAdditional({ form, setForm }) {
         )}
       </div>
 
+      {form.records.length >= 10 && <p className="ps-empty-hint">That's the most records you can add (10).</p>}
       {showRecordModal && (
         <RecordModal onSave={addRecord} onClose={() => setShowRecordModal(false)} />
       )}
@@ -736,11 +795,21 @@ function StageAdditional({ form, setForm }) {
 /* ─────────────────────────────────────────────
    STAGE 8 — PERSONAL ESSAY
 ───────────────────────────────────────────── */
+function EssayCount({ text }) {
+  const n = wordCount(text)
+  const state = n < ESSAY_MIN ? 'short' : n > ESSAY_MAX ? 'long' : 'ok'
+  return (
+    <span className={`ps-essay-wc ps-essay-wc--${state}`}>
+      {n} / {ESSAY_MIN}–{ESSAY_MAX} words{state === 'short' ? ` · ${ESSAY_MIN - n} to go` : state === 'long' ? ` · ${n - ESSAY_MAX} too many` : ' ✓'}
+    </span>
+  )
+}
+
 function StageEssay({ form, setForm, errors }) {
   return (
     <div className="ps-stage">
       <h2 className="ps-stage-title">Personal Essay</h2>
-      <p className="ps-stage-sub">Write two short essays. Be honest, thoughtful, and specific. Each essay should be between 150 and 500 words.</p>
+      <p className="ps-stage-sub">Write two short essays. Be honest, thoughtful, and specific. Each essay should be between {ESSAY_MIN} and {ESSAY_MAX} words.</p>
 
       <div className="ps-essay-block">
         <div className="ps-essay-label-row">
@@ -755,7 +824,7 @@ function StageEssay({ form, setForm, errors }) {
           rows={8}
           maxLength={2500}
         />
-        <span className="ps-essay-wc">{form.essayWhy.trim().split(/\s+/).filter(Boolean).length} words</span>
+        <EssayCount text={form.essayWhy} />
       </div>
 
       <div className="ps-essay-block">
@@ -771,35 +840,7 @@ function StageEssay({ form, setForm, errors }) {
           rows={8}
           maxLength={2500}
         />
-        <span className="ps-essay-wc">{form.essayPersonality.trim().split(/\s+/).filter(Boolean).length} words</span>
-      </div>
-    </div>
-  )
-}
-
-/* ─────────────────────────────────────────────
-   HOUSE ASSIGNMENT POPUP — shown once after a boarding submission
-───────────────────────────────────────────── */
-function HouseAssignedModal({ houseName, onClose }) {
-  return (
-    <div className="ps-modal-backdrop" onClick={onClose}>
-      <div className="ps-modal ps-house-modal" onClick={e => e.stopPropagation()} role="dialog" aria-modal="true">
-        <div className="ps-modal-header">
-          <h3>Boarding House Assigned</h3>
-          <button className="ps-modal-close" onClick={onClose}><FiX size={18} /></button>
-        </div>
-        <div className="ps-modal-body ps-house-modal-body">
-          <FiHome size={40} className="ps-house-modal-icon" />
-          <p className="ps-house-modal-name">{houseName}</p>
-          <p className="ps-house-modal-note">
-            You've been randomly assigned to <strong>{houseName}</strong> as your boarding house.
-            This placement is provisional — final house assignment will be confirmed when the
-            full placement process is deployed ahead of the school year.
-          </p>
-        </div>
-        <div className="ps-modal-footer">
-          <button className="ps-btn ps-btn--primary" onClick={onClose}>Got it</button>
-        </div>
+        <EssayCount text={form.essayPersonality} />
       </div>
     </div>
   )
@@ -874,43 +915,60 @@ function ChangePasswordPanel({ studentId, currentPassword, onChanged }) {
   )
 }
 
-function StageReview({ form, goTo, submitted, submitting, submitError, submitResult, onSubmit }) {
+function Credential({ label, value }) {
+  const [copied, setCopied] = useState(false)
+  const copy = () => navigator.clipboard?.writeText(value).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1500) }).catch(() => {})
+  return (
+    <div className="ps-submitted-ref">
+      <span>{label}:</span>
+      <strong>{value}</strong>
+      <button type="button" className="ps-copy" onClick={copy} aria-label={`Copy ${label}`}>{copied ? <FiCheck size={14} /> : <FiCopy size={14} />}</button>
+    </div>
+  )
+}
+
+function Submitted({ result, onRestart }) {
+  const navigate = useNavigate()
   const [displayPassword, setDisplayPassword] = useState(null)
-
-  if (submitted && submitResult) {
-    return (
-      <div className="ps-stage ps-stage--submitted">
-        <div className="ps-submitted-icon"><FiCheckCircle size={56} /></div>
-        <h2 className="ps-stage-title">Application Submitted!</h2>
-        <p className="ps-stage-sub">
-          Your application to Achimota School has been received. Keep the login details below — you'll need them to check your application status.
+  return (
+    <div className="ps-stage ps-stage--submitted">
+      <div className="ps-submitted-icon"><FiCheckCircle size={56} /></div>
+      <h2 className="ps-stage-title">Application Submitted!</h2>
+      <p className="ps-stage-sub">
+        Your application to Achimota School has been received and is now <strong>waiting for review</strong> by the admissions office.
+        Sign in with the details below to follow it — you'll see the decision there.
+      </p>
+      <div className="ps-status-chip"><FiClock size={14} /> Status: Pending review</div>
+      <div className="ps-credentials">
+        <Credential label="Applicant ID" value={result.studentId} />
+        <Credential label="Password" value={displayPassword || result.password} />
+        <p className="ps-credentials-note">
+          <FiAlertCircle size={13} /> Write these down or take a screenshot now — the password is only shown once.
+          {result.passkey && ' You can also sign in with your fingerprint on this device.'}
         </p>
-        <div className="ps-submitted-ref">
-          <span>Applicant ID:</span>
-          <strong>{submitResult.studentId}</strong>
-        </div>
-        <div className="ps-submitted-ref">
-          <span>Password:</span>
-          <strong>{displayPassword || submitResult.password}</strong>
-        </div>
-        <ChangePasswordPanel
-          studentId={submitResult.studentId}
-          currentPassword={displayPassword || submitResult.password}
-          onChanged={setDisplayPassword}
-        />
-        <button className="ps-btn ps-btn--primary ps-btn--lg" onClick={() => window.location.reload()}>
-          Start New Application
-        </button>
       </div>
-    )
-  }
+      <ChangePasswordPanel
+        studentId={result.studentId}
+        currentPassword={displayPassword || result.password}
+        onChanged={setDisplayPassword}
+      />
+      <div className="ps-submitted-actions">
+        <button className="ps-btn ps-btn--primary ps-btn--lg" onClick={() => navigate('/login/student')}>
+          <FiLogIn size={16} /> Sign in to follow my application
+        </button>
+        <button className="ps-btn ps-btn--ghost" onClick={onRestart}>Start a new application</button>
+      </div>
+    </div>
+  )
+}
 
+function StageReview({ form, goTo, submitting, submitError, onSubmit }) {
   const sections = [
     {
       label: 'Biometric', stage: 'biometric',
       rows: [
         ['Passport Photo', form.passportPhotoUrl ? '✓ Uploaded' : form.passportPhotoStatus === 'uploading' ? '⏳ Uploading…' : '— Missing'],
-        ['Fingerprint', form.fingerprint ? '✓ Captured' : '— Not captured'],
+        ['Fingerprint', form.passkey ? '✓ Registered on this device' : 'Not registered (optional)'],
       ]
     },
     {
@@ -934,7 +992,7 @@ function StageReview({ form, goTo, submitted, submitting, submitError, submitRes
       rows: [
         ['JHS Index', form.jhsIndex || '—'],
         ['Previous School', form.previousSchool || '—'],
-        ['BECE Subjects', `${form.beceResults.filter(r => r.subject).length} entered`],
+        ['BECE Subjects', `${form.beceResults.filter(r => r.subject.trim()).length} entered`],
       ]
     },
     {
@@ -954,14 +1012,14 @@ function StageReview({ form, goTo, submitted, submitting, submitError, submitRes
       label: 'Additional', stage: 'additional',
       rows: [
         ['Records', `${form.records.length} record(s)`],
-        ['Files', `${form.files.length} file(s)`],
+        ['Files', `${form.files.filter(f => f.status === 'done').length} file(s)`],
       ]
     },
     {
       label: 'Essays', stage: 'essay',
       rows: [
-        ['Why Achimota', form.essayWhy.trim() ? `${form.essayWhy.trim().split(/\s+/).length} words` : '— Empty'],
-        ['Personality', form.essayPersonality.trim() ? `${form.essayPersonality.trim().split(/\s+/).length} words` : '— Empty'],
+        ['Why Achimota', form.essayWhy.trim() ? `${wordCount(form.essayWhy)} words` : '— Empty'],
+        ['Personality', form.essayPersonality.trim() ? `${wordCount(form.essayPersonality)} words` : '— Empty'],
       ]
     },
   ]
@@ -1011,19 +1069,45 @@ function StageReview({ form, goTo, submitted, submitting, submitError, submitRes
 }
 
 /* ─────────────────────────────────────────────
+   DRAFT — the application is kept on this device until it's submitted
+───────────────────────────────────────────── */
+function loadDraft() {
+  try {
+    const d = JSON.parse(localStorage.getItem(DRAFT_KEY) || 'null')
+    if (!d?.form) return null
+    // Only what made it to the server comes back; half-finished uploads don't.
+    const form = { ...INIT, ...d.form, passportPhoto: null }
+    if (form.passportPhotoStatus !== 'done') { form.passportPhotoStatus = form.passportPhotoUrl ? 'done' : 'idle' }
+    form.files = (d.form.files || []).filter((f) => f.status === 'done' && f.url)
+    return { form, stage: STAGES.some((s) => s.value === d.stage) ? d.stage : 'biometric', savedAt: d.savedAt }
+  } catch { return null }
+}
+
+function saveDraft(form, stage) {
+  try {
+    const { passportPhoto: _preview, ...rest } = form // data-URL preview is too big; the uploaded URL is kept
+    localStorage.setItem(DRAFT_KEY, JSON.stringify({ form: rest, stage, savedAt: Date.now() }))
+  } catch { /* storage full or private mode — the form still works */ }
+}
+
+const clearDraft = () => { try { localStorage.removeItem(DRAFT_KEY) } catch { /* ignore */ } }
+
+const isEmptyForm = (f) => !f.passportPhotoUrl && !f.firstName && !f.lastName && !f.jhsIndex && !f.guardians[0]?.name
+
+/* ─────────────────────────────────────────────
    MAIN PAGE
 ───────────────────────────────────────────── */
 export default function ProspectStudent() {
   const { setSideMenu, setSearchConfig, setNotchText, applyNotchTabs, setNotchActiveTab } = useOutletContext()
 
-  const [activeStage, setActiveStage] = useState('biometric')
-  const [form, setForm]               = useState(INIT)
+  const [draft] = useState(loadDraft)
+  const [activeStage, setActiveStage] = useState(draft?.stage || 'biometric')
+  const [form, setForm]               = useState(draft?.form || INIT)
+  const [restored, setRestored]       = useState(!!draft && !isEmptyForm(draft.form))
   const [errors, setErrors]           = useState({})
-  const [submitted, setSubmitted]     = useState(false)
   const [submitting, setSubmitting]   = useState(false)
   const [submitError, setSubmitError] = useState('')
   const [submitResult, setSubmitResult] = useState(null)
-  const [houseModalOpen, setHouseModalOpen] = useState(false)
   const scrollRef = useRef(null)
 
   /* Wire up the notch tab-nav on mount */
@@ -1031,17 +1115,9 @@ export default function ProspectStudent() {
     setNotchText('Application')
     setSearchConfig({ visible: false })
     setSideMenu([])
-
     const t = setTimeout(() => {
-      applyNotchTabs(
-        STAGES.map(s => ({
-          label: s.label,
-          value: s.value,
-          icon:  s.icon,
-        }))
-      )
+      applyNotchTabs(STAGES.map(s => ({ label: s.label, value: s.value, icon: s.icon })))
     }, 0)
-
     return () => {
       clearTimeout(t)
       applyNotchTabs([])
@@ -1053,20 +1129,28 @@ export default function ProspectStudent() {
     setNotchActiveTab(activeStage)
   }, [activeStage, setNotchActiveTab])
 
-  /* When user clicks a notch tab, sync our local stage */
-  // The notch tab calls setNotchActiveTab directly in Topbar.
-  // We need to listen for that. The cleanest way: poll via a ref or re-expose
-  // setActiveStage via context. Instead we make the notch call our handler.
-  // Re-expose: pass a custom onTabChange through the tabs array.
-  // Actually the cleanest path: use applyNotchTabs with an onChange field.
-  // Since NotchContext doesn't have that, we listen via a custom event.
+  /* The notch's stage tabs announce clicks with a window event. */
   useEffect(() => {
-    const handler = (e) => {
-      if (e.detail?.value) setActiveStage(e.detail.value)
-    }
+    const handler = (e) => { if (e.detail?.value) { setErrors({}); setActiveStage(e.detail.value) } }
     window.addEventListener('notchTabChange', handler)
     return () => window.removeEventListener('notchTabChange', handler)
   }, [])
+
+  /* Save as they go (a moment after they stop typing). */
+  useEffect(() => {
+    if (submitResult || isEmptyForm(form)) return
+    const t = setTimeout(() => saveDraft(form, activeStage), 400)
+    return () => clearTimeout(t)
+  }, [form, activeStage, submitResult])
+
+  /* Warn before leaving with unsaved uploads in flight. */
+  useEffect(() => {
+    const busy = form.passportPhotoStatus === 'uploading' || form.files.some((f) => f.status === 'uploading')
+    if (!busy) return
+    const warn = (e) => { e.preventDefault(); e.returnValue = '' }
+    window.addEventListener('beforeunload', warn)
+    return () => window.removeEventListener('beforeunload', warn)
+  }, [form.passportPhotoStatus, form.files])
 
   const goTo = useCallback((stage) => {
     setActiveStage(stage)
@@ -1074,57 +1158,16 @@ export default function ProspectStudent() {
     scrollRef.current?.scrollTo({ top: 0, behavior: 'smooth' })
   }, [setNotchActiveTab])
 
-  /* Basic per-stage validation */
-  function validateStage(stage) {
-    const errs = {}
-    if (stage === 'biometric') {
-      if (!form.passportPhotoUrl) errs.passportPhoto = 'Please upload and wait for your passport photo to finish uploading'
-    }
-    if (stage === 'personal') {
-      if (!form.firstName.trim()) errs.firstName = 'Required'
-      if (!form.lastName.trim())  errs.lastName  = 'Required'
-      if (!form.dob)              errs.dob        = 'Required'
-      if (!form.gender)           errs.gender     = 'Required'
-      if (!form.hometown.trim())  errs.hometown   = 'Required'
-      if (!form.placeOfBirth.trim()) errs.placeOfBirth = 'Required'
-      if (!form.homeAddress.trim())  errs.homeAddress  = 'Required'
-      if (!form.nationality.trim())  errs.nationality  = 'Required'
-    }
-    if (stage === 'guardian') {
-      form.guardians.forEach((g, i) => {
-        if (!g.name.trim())   errs[`guardian_${i}_name`]     = 'Required'
-        if (!g.relation)      errs[`guardian_${i}_relation`]  = 'Required'
-        if (!g.address.trim())errs[`guardian_${i}_address`]   = 'Required'
-        if (!g.phone.trim())  errs[`guardian_${i}_phone`]     = 'Required'
-      })
-    }
-    if (stage === 'examination') {
-      if (!form.jhsIndex.trim())              errs.jhsIndex              = 'Required'
-      if (!form.previousSchool.trim())        errs.previousSchool        = 'Required'
-      if (!form.previousSchoolLocation.trim())errs.previousSchoolLocation = 'Required'
-    }
-    if (stage === 'program') {
-      if (!form.program) errs.program = 'Please select a programme'
-    }
-    if (stage === 'campus') {
-      if (!form.campus) errs.campus = 'Please select Day or Boarding'
-      if (form.campus === 'Boarding' && form.gender === 'Prefer not to say' && !form.housingGenderOverride) {
-        errs.housingGenderOverride = 'Please choose a housing pool'
-      }
-    }
-    if (stage === 'essay') {
-      const wc1 = form.essayWhy.trim().split(/\s+/).filter(Boolean).length
-      const wc2 = form.essayPersonality.trim().split(/\s+/).filter(Boolean).length
-      if (wc1 < 50) errs.essayWhy = 'Please write at least 50 words'
-      if (wc2 < 50) errs.essayPersonality = 'Please write at least 50 words'
-    }
-    return errs
+  const startOver = () => {
+    clearDraft()
+    setForm(INIT); setErrors({}); setSubmitError(''); setSubmitResult(null); setRestored(false)
+    goTo('biometric')
   }
 
   const currentIdx = STAGES.findIndex(s => s.value === activeStage)
 
   const handleNext = () => {
-    const errs = validateStage(activeStage)
+    const errs = validateStage(activeStage, form)
     if (Object.keys(errs).length) { setErrors(errs); return }
     setErrors({})
     if (currentIdx < STAGES.length - 1) goTo(STAGES[currentIdx + 1].value)
@@ -1136,109 +1179,111 @@ export default function ProspectStudent() {
   }
 
   const handleSubmit = async () => {
-    // Sweep every stage, not just the ones already visited — closes the gap
-    // where jumping straight to Review via the stage-dots nav could submit
-    // without ever validating earlier required fields.
+    // Every step is checked, not just the visited ones (the dots jump around).
     for (const s of STAGES) {
       if (s.value === 'review') continue
-      const errs = validateStage(s.value)
-      if (Object.keys(errs).length) {
-        setErrors(errs)
-        goTo(s.value)
-        return
-      }
+      const errs = validateStage(s.value, form)
+      if (Object.keys(errs).length) { setErrors(errs); goTo(s.value); return }
     }
     setErrors({})
     setSubmitError('')
     setSubmitting(true)
 
     try {
+      const { passportPhoto: _preview, passportPhotoStatus: _st, files, ...fields } = form
       const res = await fetch(`${API}/api/students/apply`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          ...form,
+          ...fields,
+          jhsIndex: form.jhsIndex.replace(/\s+/g, ''),
           passportPhoto: form.passportPhotoUrl,
-          files: undefined,
-          documents: form.files.filter(f => f.status === 'done').map(f => ({ name: f.name, url: f.url, type: f.type })),
+          beceResults: form.beceResults.filter((r) => r.subject.trim() || r.grade),
+          documents: files.filter(f => f.status === 'done').map(f => ({ name: f.name, url: f.url, type: f.type })),
         }),
       })
       const data = await res.json().catch(() => ({}))
 
       if (!res.ok) {
-        setSubmitError(data.error || 'Submission failed — please try again.')
         setSubmitting(false)
+        const fieldErrs = data.errors || {}
+        const first = Object.keys(fieldErrs)[0]
+        if (first) {
+          setErrors(fieldErrs)
+          if (first === 'passkey') setForm((p) => ({ ...p, passkey: null, fingerprint: null }))
+          goTo(stageOfField(first))
+        }
+        setSubmitError(data.error || 'Submission failed — please try again.')
         return
       }
 
+      clearDraft()
       setSubmitResult(data)
-      setSubmitted(true)
       setSubmitting(false)
-      if (data.assignedHouse) setHouseModalOpen(true)
       scrollRef.current?.scrollTo({ top: 0, behavior: 'smooth' })
     } catch {
-      setSubmitError('Could not connect to server. Please try again.')
+      setSubmitError('Could not connect to the server. Your answers are saved on this device — try again in a moment.')
       setSubmitting(false)
     }
   }
 
-  const completedStages = STAGES.filter(s => {
-    const errs = validateStage(s.value)
-    return Object.keys(errs).length === 0
-  }).map(s => s.value)
+  const completedStages = STAGES.filter(s => s.value !== 'review' && Object.keys(validateStage(s.value, form)).length === 0).map(s => s.value)
+  const stageError = submitError && activeStage !== 'review' ? submitError : ''
 
   return (
     <div className="ps-shell">
       <div className="ps-page" ref={scrollRef}>
 
         {/* Progress bar below topbar */}
-        <div className="ps-progress-wrap">
-          <ProgressBar stages={STAGES} current={activeStage} />
-          <span className="ps-progress-label">
-            Step {currentIdx + 1} of {STAGES.length} · {STAGES[currentIdx]?.label}
-          </span>
-        </div>
+        {!submitResult && (
+          <div className="ps-progress-wrap">
+            <ProgressBar stages={STAGES} current={activeStage} />
+            <span className="ps-progress-label">
+              Step {currentIdx + 1} of {STAGES.length} · {STAGES[currentIdx]?.label}
+            </span>
+          </div>
+        )}
+
+        {restored && !submitResult && (
+          <div className="ps-draft-banner" role="status">
+            <FiRotateCcw size={15} />
+            <span>We restored the application you started on this device{draft?.savedAt ? ` (${new Date(draft.savedAt).toLocaleString()})` : ''}.</span>
+            <button type="button" className="ps-link-btn" onClick={startOver}>Start over</button>
+            <button type="button" className="ps-draft-close" onClick={() => setRestored(false)} aria-label="Dismiss"><FiX size={14} /></button>
+          </div>
+        )}
 
         {/* Stage content */}
         <div className="ps-content">
-          {activeStage === 'biometric'   && <StageбиометрBiometric form={form} setForm={setForm} />}
-          {activeStage === 'personal'    && <StagePersonal    form={form} setForm={setForm} errors={errors} />}
-          {activeStage === 'guardian'    && <StageGuardian    form={form} setForm={setForm} errors={errors} />}
-          {activeStage === 'examination' && <StageExamination form={form} setForm={setForm} errors={errors} />}
-          {activeStage === 'program'     && <StageProgram     form={form} setForm={setForm} errors={errors} />}
-          {activeStage === 'campus'      && <StageCampus      form={form} setForm={setForm} errors={errors} />}
-          {activeStage === 'additional'  && <StageAdditional  form={form} setForm={setForm} />}
-          {activeStage === 'essay'       && <StageEssay       form={form} setForm={setForm} errors={errors} />}
-          {activeStage === 'review'      && (
-            <StageReview
-              form={form}
-              goTo={goTo}
-              submitted={submitted}
-              submitting={submitting}
-              submitError={submitError}
-              submitResult={submitResult}
-              onSubmit={handleSubmit}
-            />
-          )}
+          {stageError && <div className="ps-stage-err ps-stage-err--top"><FiAlertCircle size={14} /> {stageError}</div>}
+          {submitResult ? <Submitted result={submitResult} onRestart={startOver} /> : <>
+            {activeStage === 'biometric'   && <StageBiometric   form={form} setForm={setForm} errors={errors} />}
+            {activeStage === 'personal'    && <StagePersonal    form={form} setForm={setForm} errors={errors} />}
+            {activeStage === 'guardian'    && <StageGuardian    form={form} setForm={setForm} errors={errors} />}
+            {activeStage === 'examination' && <StageExamination form={form} setForm={setForm} errors={errors} />}
+            {activeStage === 'program'     && <StageProgram     form={form} setForm={setForm} errors={errors} />}
+            {activeStage === 'campus'      && <StageCampus      form={form} setForm={setForm} errors={errors} />}
+            {activeStage === 'additional'  && <StageAdditional  form={form} setForm={setForm} errors={errors} />}
+            {activeStage === 'essay'       && <StageEssay       form={form} setForm={setForm} errors={errors} />}
+            {activeStage === 'review'      && (
+              <StageReview form={form} goTo={goTo} submitting={submitting} submitError={submitError} onSubmit={handleSubmit} />
+            )}
+          </>}
         </div>
 
         {/* Navigation buttons */}
-        {!submitted && (
+        {!submitResult && (
           <div className="ps-nav-footer">
-            <button
-              className="ps-btn ps-btn--ghost"
-              onClick={handleBack}
-              disabled={currentIdx === 0}
-            >
+            <button className="ps-btn ps-btn--ghost" onClick={handleBack} disabled={currentIdx === 0}>
               ← Back
             </button>
 
             <div className="ps-stage-dots">
-              {STAGES.map((s, i) => (
+              {STAGES.map((s) => (
                 <button
                   key={s.value}
                   className={`ps-dot${activeStage === s.value ? ' ps-dot--active' : ''}${completedStages.includes(s.value) ? ' ps-dot--done' : ''}`}
-                  onClick={() => goTo(s.value)}
+                  onClick={() => { setErrors({}); goTo(s.value) }}
                   aria-label={s.label}
                   title={s.label}
                 />
@@ -1250,20 +1295,13 @@ export default function ProspectStudent() {
                 Next →
               </button>
             ) : (
-              <button className="ps-btn ps-btn--primary" onClick={handleSubmit}>
-                <FiCheckCircle size={15} /> Submit
+              <button className="ps-btn ps-btn--primary" onClick={handleSubmit} disabled={submitting}>
+                <FiCheckCircle size={15} /> {submitting ? 'Submitting…' : 'Submit'}
               </button>
             )}
           </div>
         )}
       </div>
-
-      {houseModalOpen && (
-        <HouseAssignedModal
-          houseName={submitResult?.assignedHouse}
-          onClose={() => setHouseModalOpen(false)}
-        />
-      )}
     </div>
   )
 }

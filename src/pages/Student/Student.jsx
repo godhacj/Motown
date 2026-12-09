@@ -6,7 +6,9 @@ import {
   FiDisc, FiCamera, FiShield, FiUsers, FiStar, FiTrendingUp, FiCheckCircle,
   FiAlertCircle, FiClock, FiCheck, FiX, FiEdit2, FiHash, FiLogOut, FiBell,
 } from 'react-icons/fi'
+import { MdFingerprint } from 'react-icons/md'
 import { Icons } from '../../assets/icons'
+import { passkeySupport, passkeyMessage, registerAccountPasskey, deviceLabel } from '../../components/passkey'
 import { useSocket } from '../../contexts/SocketContext.jsx'
 import { useSettings } from '../../contexts/SettingsContext.jsx'
 import StatusScreen from '../../components/StatusScreen'
@@ -238,6 +240,7 @@ function PartProfile({ tab, student }) {
       )}
 
       {tab === 'Biometric' && (
+        <>
         <Card title="Biometric Data">
           <div className="stu-bio-grid">
             <div className="stu-bio-card">
@@ -247,15 +250,155 @@ function PartProfile({ tab, student }) {
               <p className="stu-bio-label">Passport Photo</p>
             </div>
             <div className="stu-bio-card">
-              <div className={`stu-bio-fp${student.fingerprint ? ' stu-bio-fp--done' : ''}`}>
+              <div className={`stu-bio-fp${student.passkeys?.length ? ' stu-bio-fp--done' : ''}`}>
                 <FiDisc size={40} />
-                <span>{student.fingerprint ? 'Registered' : 'Not registered'}</span>
+                <span>{student.passkeys?.length ? 'Registered' : 'Not registered'}</span>
               </div>
               <p className="stu-bio-label">Digital Fingerprint</p>
             </div>
           </div>
         </Card>
+        <PasskeyManager student={student} />
+        </>
       )}
+    </div>
+  )
+}
+
+/* ─────────────────────────────────────────────
+   FINGERPRINT (PASSKEY) SIGN-IN
+───────────────────────────────────────────── */
+
+const fmtDate = d => d ? new Date(d).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) : '—'
+
+function PasskeyManager({ student }) {
+  const [list, setList]       = useState(student.passkeys || [])
+  const [support, setSupport] = useState(null)
+  const [busy, setBusy]       = useState(null)   // 'add' | credential id
+  const [msg, setMsg]         = useState(null)   // { kind: 'ok' | 'err', text }
+
+  useEffect(() => { let on = true; passkeySupport().then(s => { if (on) setSupport(s) }); return () => { on = false } }, [])
+
+  const add = async () => {
+    setBusy('add'); setMsg(null)
+    try {
+      setList(await registerAccountPasskey(student.studentId, deviceLabel()))
+      setMsg({ kind: 'ok', text: 'Fingerprint added. You can now sign in with it on this device.' })
+    } catch (err) { setMsg({ kind: 'err', text: passkeyMessage(err) }) }
+    finally { setBusy(null) }
+  }
+
+  const remove = async (pk) => {
+    if (!window.confirm(`Remove the fingerprint for "${pk.label || 'this device'}"? You will need your password to sign in on that device.`)) return
+    setBusy(pk.id); setMsg(null)
+    try {
+      const res = await fetch(`${API}/api/students/${encodeURIComponent(student.studentId)}/passkeys/${encodeURIComponent(pk.id)}`, { method: 'DELETE' })
+      const data = await res.json().catch(() => ({}))
+      if (!res.ok) throw new Error(data.error || `Request failed (${res.status})`)
+      setList(data.passkeys || [])
+      setMsg({ kind: 'ok', text: 'Fingerprint removed.' })
+    } catch (err) { setMsg({ kind: 'err', text: err.message }) }
+    finally { setBusy(null) }
+  }
+
+  return (
+    <Card title="Fingerprint sign-in">
+      <div className="stu-pk-body">
+      <p className="stu-pk-intro">
+        Sign in with your device's fingerprint or face unlock instead of typing your password.
+        Your fingerprint never leaves your device.
+      </p>
+      {list.length === 0
+        ? <p className="stu-pk-empty">No fingerprints registered yet.</p>
+        : (
+          <ul className="stu-pk-list">
+            {list.map(pk => (
+              <li key={pk.id} className="stu-pk-item">
+                <MdFingerprint size={22} />
+                <div className="stu-pk-meta">
+                  <strong>{pk.label || 'Device'}</strong>
+                  <span>Added {fmtDate(pk.createdAt)}{pk.lastUsedAt ? ` · last used ${fmtDate(pk.lastUsedAt)}` : ''}</span>
+                </div>
+                <button type="button" className="stu-pk-remove" onClick={() => remove(pk)} disabled={!!busy}>
+                  {busy === pk.id ? 'Removing…' : 'Remove'}
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      {support && support !== 'ready'
+        ? <p className="stu-pk-note">{support === 'unsupported'
+            ? 'This browser does not support fingerprint sign-in.'
+            : 'This device has no fingerprint or face unlock set up. Turn one on in your device settings to add it here.'}</p>
+        : (
+          <button type="button" className="stu-pk-add" onClick={add} disabled={!!busy || !support || list.length >= 5}>
+            <MdFingerprint size={18} />
+            {busy === 'add' ? 'Waiting for your fingerprint…' : list.length >= 5 ? 'Limit of 5 reached' : 'Add this device'}
+          </button>
+        )}
+      {msg && <p className={`stu-pk-msg stu-pk-msg--${msg.kind}`} role={msg.kind === 'err' ? 'alert' : 'status'}>{msg.text}</p>}
+      </div>
+    </Card>
+  )
+}
+
+/* ─────────────────────────────────────────────
+   APPLICANT (NOT YET ADMITTED)
+───────────────────────────────────────────── */
+
+const APPLICATION_STATUS = {
+  Pending:    { tone: 'pending',  icon: <FiClock size={28} />,       title: 'Your application is under review',
+                text: 'The admissions office has received your application. You will see their decision here as soon as it is made.' },
+  Waitlisted: { tone: 'waitlist', icon: <FiAlertCircle size={28} />, title: 'You are on the waiting list',
+                text: 'Your application was not admitted in this round, but you may be offered a place if one becomes available. Keep checking this page.' },
+  Rejected:   { tone: 'rejected', icon: <FiX size={28} />,           title: 'Your application was not successful',
+                text: 'The admissions office was unable to offer you a place this year. Thank you for applying to Achimota.' },
+}
+
+function ApplicantStatus({ student, onSignOut }) {
+  const { setNotchText, applyNotchTabs } = useOutletContext()
+  useEffect(() => {
+    const t = setTimeout(() => { setNotchText('My application'); applyNotchTabs([]) }, 0)
+    return () => clearTimeout(t)
+  }, [setNotchText, applyNotchTabs])
+
+  const a    = student.admission || {}
+  const info = APPLICATION_STATUS[a.status] || APPLICATION_STATUS.Pending
+  const name = [student.firstName, student.lastName].filter(Boolean).join(' ')
+
+  return (
+    <div className="stu-part-content">
+      <div className={`stu-app-hero stu-app-hero--${info.tone}`}>
+        <span className="stu-app-hero__icon">{info.icon}</span>
+        <div>
+          <span className="stu-app-chip">{a.status || 'Pending'}</span>
+          <h2>{info.title}</h2>
+          <p>{info.text}</p>
+        </div>
+      </div>
+
+      {a.note && (
+        <Card title="Message from the admissions office">
+          <div className="stu-app-notebox">
+            <p className="stu-app-note">{a.note}</p>
+            {a.decidedAt && <p className="stu-app-sub">{fmtDate(a.decidedAt)}</p>}
+          </div>
+        </Card>
+      )}
+
+      <Card title="Application">
+        <InfoRow label="Applicant"      value={name} icon={<FiUser size={13} />} />
+        <InfoRow label="Application ID" value={student.studentId} icon={<FiHash size={13} />} />
+        <InfoRow label="Programme"      value={student.program} icon={<FiBookOpen size={13} />} />
+        <InfoRow label="Campus"         value={student.campus} icon={<FiHome size={13} />} />
+        <InfoRow label="Submitted"      value={fmtDate(a.submittedAt)} icon={<FiCalendar size={13} />} />
+      </Card>
+
+      <PasskeyManager student={student} />
+
+      <div className="stu-app-actions">
+        <button type="button" className="stu-pk-remove" onClick={onSignOut}><FiLogOut size={14} /> Sign out</button>
+      </div>
     </div>
   )
 }
@@ -914,6 +1057,18 @@ export default function Student() {
   }
 
   const { student, assessments, attendance, achievement, clearance } = data
+
+  // Applicants see only their application status until they are admitted.
+  if (student.admission && student.admission.status !== 'Admitted') {
+    return (
+      <div className="stu-main">
+        <div className="stu-page">
+          <ApplicantStatus student={student} onSignOut={signInAgain} />
+        </div>
+      </div>
+    )
+  }
+
   const ACADEMIC    = buildAcademic(assessments)
   const ATTENDANCE  = buildAttendance(attendance)
 

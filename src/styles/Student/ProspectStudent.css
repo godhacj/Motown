@@ -1224,3 +1224,88 @@
   .ps-bio-card { flex-direction: column; align-items: center; }
   .ps-photo-drop, .ps-fp-zone { width: 150px; height: 180px; }
 }
+
+/* ═══════════════════════════════════════════
+   APPLICATION — fingerprint, drafts, checks, submitted
+═══════════════════════════════════════════ */
+button.ps-fp-zone { font: inherit; padding: 0; }
+.ps-fp-zone > svg { fill: currentColor; stroke: none; }
+.ps-fp-zone:disabled { cursor: default; }
+.ps-fp-zone--off,
+.ps-fp-zone--off:hover { opacity: 0.6; border-color: var(--border-color-strong); color: var(--color-text-muted); }
+.ps-fp-zone:focus-visible,
+.ps-photo-drop:focus-visible { outline: 3px solid var(--color-accent); outline-offset: 3px; }
+
+.ps-optional {
+  margin-left: 6px; padding: 1px 7px; border-radius: 999px;
+  font-size: 0.66rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em;
+  background: var(--background-subtle); color: var(--color-text-muted); border: 1px solid var(--border-color);
+}
+
+.ps-photo-drop--err { border-color: var(--color-danger, #ef4444); }
+
+.ps-bece-row--err .ps-input,
+.ps-bece-row--err .ps-select { border-color: var(--color-danger, #ef4444); }
+
+.ps-file-item a.ps-file-name { color: inherit; text-decoration: none; }
+.ps-file-item a.ps-file-name:hover { color: var(--color-accent); text-decoration: underline; }
+.ps-file-item--err { border-color: rgba(239, 68, 68, 0.45); }
+.ps-file-state { display: inline-flex; align-items: center; gap: 4px; font-size: 0.74rem; color: var(--color-text-muted); white-space: nowrap; }
+.ps-file-state svg { stroke: currentColor; fill: none; }
+.ps-file-state--err { color: var(--color-danger, #ef4444); }
+
+.ps-essay-wc { font-weight: 600; }
+.ps-essay-wc--ok { color: var(--color-success); }
+.ps-essay-wc--long { color: var(--color-danger, #ef4444); }
+
+.ps-stage-err--top { margin: 0 0 18px; }
+
+.ps-draft-banner {
+  display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+  margin: 0 auto 16px; padding: 10px 14px;
+  max-width: 860px; width: calc(100% - 2rem); box-sizing: border-box;
+  border: 1px solid color-mix(in srgb, var(--color-accent) 35%, var(--border-color));
+  background: color-mix(in srgb, var(--color-accent) 8%, var(--background-elevated));
+  border-radius: var(--radius-md);
+  font-size: 0.85rem; color: var(--color-text-primary);
+}
+.ps-draft-banner > svg { flex: none; color: var(--color-accent); stroke: currentColor; fill: none; }
+.ps-draft-banner > span { flex: 1; min-width: 12rem; }
+.ps-link-btn {
+  border: none; background: none; padding: 0; cursor: pointer;
+  font: inherit; font-weight: 700; color: var(--color-accent);
+}
+.ps-link-btn:hover { text-decoration: underline; }
+.ps-draft-close {
+  display: grid; place-items: center; width: 26px; height: 26px; padding: 0;
+  border: none; border-radius: 50%; background: none; color: var(--color-text-muted); cursor: pointer;
+}
+.ps-draft-close:hover { background: var(--background-hover); }
+.ps-draft-close svg { stroke: currentColor; fill: none; }
+
+/* Submitted */
+.ps-status-chip {
+  display: inline-flex; align-items: center; gap: 6px;
+  margin: 6px 0 10px; padding: 5px 12px; border-radius: 999px;
+  font-size: 0.8rem; font-weight: 700;
+  color: var(--color-warning, #d97706);
+  background: color-mix(in srgb, var(--color-warning, #d97706) 14%, transparent);
+}
+.ps-status-chip svg { stroke: currentColor; fill: none; }
+.ps-credentials { display: flex; flex-direction: column; align-items: center; gap: 0; margin: 8px 0 18px; }
+.ps-credentials .ps-submitted-ref { margin: 6px 0; min-width: 260px; justify-content: space-between; }
+.ps-credentials .ps-submitted-ref strong { font-size: 1rem; }
+.ps-copy {
+  display: grid; place-items: center; width: 28px; height: 28px; padding: 0;
+  border: 1px solid var(--border-color); border-radius: 8px;
+  background: var(--background-elevated); color: var(--color-text-secondary); cursor: pointer;
+}
+.ps-copy:hover { color: var(--color-accent); border-color: var(--color-accent); }
+.ps-copy svg { stroke: currentColor; fill: none; }
+.ps-credentials-note {
+  display: flex; gap: 6px; align-items: flex-start; max-width: 420px; margin: 10px 0 0;
+  font-size: 0.8rem; line-height: 1.5; color: var(--color-text-secondary); text-align: left;
+}
+.ps-credentials-note svg { flex: none; margin-top: 3px; color: var(--color-warning, #d97706); stroke: currentColor; fill: none; }
+.ps-submitted-actions { display: flex; flex-direction: column; align-items: center; gap: 10px; margin-top: 8px; }
+.ps-submitted-actions svg { stroke: currentColor; fill: none; }

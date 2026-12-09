@@ -76,23 +76,36 @@ function bearer(req) {
 // account still exists and the token predates no password change.
 const MODEL_FOR = { admin: 'AdminUser', teacher: 'Teacher', student: 'Student' }
 
-async function isCurrent(auth) {
-  if (!auth) return false
+async function currentDoc(auth) {
+  if (!auth) return null
   const models = require('../schema') // lazy: schema.js doesn't depend on this file
-  const doc = await models[MODEL_FOR[auth.kind]].findById(auth.id).select('tokenVersion').lean()
-  return !!doc && (doc.tokenVersion || 0) === auth.tv
+  const fields = auth.kind === 'student' ? 'tokenVersion admission.status' : 'tokenVersion'
+  const doc = await models[MODEL_FOR[auth.kind]].findById(auth.id).select(fields).lean()
+  return doc && (doc.tokenVersion || 0) === auth.tv ? doc : null
 }
 
+// auth.applicant: an online applicant the admissions office hasn't admitted
+// yet. They may only see their own application (see APPLICANT_PATHS).
 async function verifySession(token) {
   const auth = verifyToken(token)
-  try { return (await isCurrent(auth)) ? auth : null } catch { return null }
+  try {
+    const doc = await currentDoc(auth)
+    if (!doc) return null
+    auth.applicant = auth.kind === 'student' && !!doc.admission && doc.admission.status !== 'Admitted'
+    return auth
+  } catch { return null }
 }
+
+// What a not-yet-admitted applicant's session is good for: their application
+// status, password, passkeys and settings. Everywhere else they're anonymous.
+const APPLICANT_PATHS = /^\/api\/(students\/[^/]+\/(profile|password|passkeys?(\/[^/]+)?)|settings(\/.*)?)$/
 
 // Sets req.auth for any valid, current token; never rejects (guards below do that).
 async function authenticate(req, res, next) {
   const token = bearer(req)
   req.auth = token ? await verifySession(token) : null
   req.authTokenInvalid = !!token && !req.auth
+  if (req.auth?.applicant && !APPLICANT_PATHS.test(req.originalUrl.split('?')[0])) req.auth = null
   next()
 }
 
@@ -175,9 +188,35 @@ const loginLimiter = rateLimit({
 // ── Socket.io ─────────────────────────────────────────────────────────────────
 function authSocket(io) {
   io.use(async (socket, next) => {
-    socket.data.auth = await verifySession(socket.handshake.auth?.token)
+    const auth = await verifySession(socket.handshake.auth?.token)
+    socket.data.auth = auth?.applicant ? null : auth // applicants don't get chat / calls
     next() // anonymous sockets may connect; handlers check socket.data.auth
   })
 }
 
-module.exports = { signToken, verifyToken, verifySession, authenticate, requireUser, mustBeSelf, rateLimit, loginLimiter, authSocket }
+/**
+ * Short-lived signed state for multi-step flows (e.g. a passkey challenge):
+ * sealState({ purpose, ... }, seconds) → opaque string; openState(str, purpose)
+ * → the object, or null if tampered with, expired or for another purpose.
+ * Prefixed 's1.' so it can never pass as a session token.
+ */
+function sealState(data, ttlSeconds = 300) {
+  const body = b64url(JSON.stringify({ ...data, exp: Math.floor(Date.now() / 1000) + ttlSeconds }))
+  return `s1.${body}.${hmac(`s1.${body}`)}`
+}
+
+function openState(sealed, purpose) {
+  if (typeof sealed !== 'string') return null
+  const [v, body, sig] = sealed.split('.')
+  if (v !== 's1' || !body || !sig) return null
+  const want = Buffer.from(hmac(`s1.${body}`))
+  const got = Buffer.from(sig)
+  if (want.length !== got.length || !crypto.timingSafeEqual(want, got)) return null
+  try {
+    const data = JSON.parse(Buffer.from(body, 'base64url').toString('utf8'))
+    if (data.purpose !== purpose || !(data.exp > Date.now() / 1000)) return null
+    return data
+  } catch { return null }
+}
+
+module.exports = { signToken, verifyToken, verifySession, authenticate, requireUser, mustBeSelf, rateLimit, loginLimiter, authSocket, sealState, openState }

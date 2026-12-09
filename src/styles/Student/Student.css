@@ -1130,3 +1130,59 @@
    buttons themselves and the menu while it is open. */
 .stu-nav-wrapper { pointer-events: none; }
 .stu-nav-controls > * { pointer-events: auto; }
+
+/* ═══════════════════════════════════════════
+   FINGERPRINT (PASSKEY) SIGN-IN
+═══════════════════════════════════════════ */
+.stu-pk-body { padding: 14px 20px 16px; display: flex; flex-direction: column; align-items: flex-start; }
+.stu-pk-body > * { align-self: stretch; }
+.stu-pk-body > .stu-pk-add { align-self: flex-start; }
+.stu-app-notebox { padding: 14px 20px 16px; }
+.stu-pk-intro { margin: 0 0 12px; font-size: 0.85rem; color: var(--color-text-secondary); line-height: 1.5; }
+.stu-pk-empty { margin: 0 0 12px; font-size: 0.85rem; color: var(--color-text-muted); }
+.stu-pk-list { list-style: none; margin: 0 0 12px; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.stu-pk-item {
+  display: flex; align-items: center; gap: 12px;
+  padding: 10px 12px; border: 1px solid var(--border-color); border-radius: var(--radius-md);
+  background: var(--background-subtle); color: var(--color-success);
+}
+.stu-pk-meta { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.stu-pk-meta strong { font-size: 0.86rem; color: var(--color-text-primary); }
+.stu-pk-meta span { font-size: 0.75rem; color: var(--color-text-muted); }
+.stu-pk-add, .stu-pk-remove {
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 8px 14px; border-radius: var(--radius-md); font: inherit; font-size: 0.82rem; font-weight: 600; cursor: pointer;
+}
+.stu-pk-add { border: none; background: var(--color-accent); color: var(--color-accent-fg); }
+.stu-pk-add:hover:not(:disabled) { background: var(--color-accent-hover); }
+.stu-pk-remove { border: 1px solid var(--border-color); background: var(--background-elevated); color: var(--color-text-primary); }
+.stu-pk-remove:hover:not(:disabled) { background: var(--background-hover); }
+.stu-pk-add:disabled, .stu-pk-remove:disabled { opacity: 0.55; cursor: not-allowed; }
+.stu-pk-note { margin: 0; font-size: 0.82rem; color: var(--color-text-muted); }
+.stu-pk-msg { margin: 10px 0 0; font-size: 0.82rem; }
+.stu-pk-msg--ok  { color: var(--color-success); }
+.stu-pk-msg--err { color: var(--color-danger); }
+
+/* ═══════════════════════════════════════════
+   APPLICANT STATUS
+═══════════════════════════════════════════ */
+.stu-app-hero {
+  display: flex; gap: 16px; align-items: flex-start;
+  padding: 20px; border-radius: var(--radius-lg);
+  border: 1px solid var(--border-color); border-left: 5px solid var(--hero-tone);
+  background: var(--background-elevated); box-shadow: var(--card-shadow);
+}
+.stu-app-hero--pending  { --hero-tone: var(--color-accent); }
+.stu-app-hero--waitlist { --hero-tone: var(--color-warning); }
+.stu-app-hero--rejected { --hero-tone: var(--color-danger); }
+.stu-app-hero__icon { color: var(--hero-tone); flex-shrink: 0; margin-top: 2px; }
+.stu-app-hero h2 { margin: 6px 0 4px; font-size: 1.15rem; color: var(--color-text-primary); }
+.stu-app-hero p { margin: 0; font-size: 0.88rem; line-height: 1.5; color: var(--color-text-secondary); }
+.stu-app-chip {
+  display: inline-block; padding: 2px 10px; border-radius: 999px;
+  font-size: 0.72rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em;
+  color: var(--hero-tone); border: 1px solid var(--hero-tone);
+}
+.stu-app-note { margin: 0; white-space: pre-wrap; font-size: 0.9rem; line-height: 1.55; color: var(--color-text-primary); }
+.stu-app-sub { margin: 8px 0 0; font-size: 0.75rem; color: var(--color-text-muted); }
+.stu-app-actions { display: flex; justify-content: flex-end; }

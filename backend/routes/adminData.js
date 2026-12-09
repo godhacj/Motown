@@ -4,7 +4,10 @@
  * Four data-mode users: student, teacher, infrastructure, record.
  * Each only sees their mode's data.
  *
- * GET  /students          — student list (mode=student)
+ * GET  /students          — student list (mode=student; online applicants not yet admitted are left out)
+ * GET  /applications      — online applications (?status=Pending|Admitted|Waitlisted|Rejected, ?q=, paging)
+ * GET  /applications/:id  — one application in full
+ * PATCH /applications/:id — decide: { status, note, classLevel, housingGender }
  * GET  /students/:id      — single student (mode=student)
  * PATCH /students/:id     — update student profile fields (mode=student)
  * GET  /teachers          — teacher list (mode=teacher)
@@ -21,6 +24,7 @@ const express   = require('express')
 const mongoose  = require('mongoose')
 const { Student, Teacher, Infrastructure, Approval } = require('../schema')
 const { requireAdminPortal, requireAdminAny } = require('../middleware/adminAuth')
+const { decide, DecisionError, DECISIONS } = require('../utils/admission')
 
 const router = express.Router()
 
@@ -63,13 +67,14 @@ function requireMode(mode) {
 
 router.get('/students', requireMode('student'), async (req, res) => {
   try {
-    const filter = {}
+    // Applicants show up here once admitted; until then they're in Applications.
+    const filter = { 'admission.status': { $nin: ['Pending', 'Waitlisted', 'Rejected'] } }
     if (req.query.status)  filter.status    = req.query.status
     if (req.query.program) filter.program   = req.query.program
     if (req.query.campus)  filter.campus    = req.query.campus
     if (req.query.class)   filter.classLevel = req.query.class
 
-    const r = await pagedFind(Student, req, filter, ['firstName', 'lastName', 'studentId', 'email', 'indexNumber'], { lastName: 1, firstName: 1 }, '-password -fingerprint')
+    const r = await pagedFind(Student, req, filter, ['firstName', 'lastName', 'studentId', 'email', 'indexNumber'], { lastName: 1, firstName: 1 }, '-password -fingerprint -passkeys -tokenVersion')
     res.json({ ...r, count: r.items.length, students: r.items })
   } catch (err) {
     console.error(err)
@@ -82,7 +87,7 @@ router.get('/students/:id', requireMode('student'), async (req, res) => {
     if (!mongoose.isValidObjectId(req.params.id)) {
       return res.status(400).json({ error: 'Invalid student ID' })
     }
-    const student = await Student.findById(req.params.id).select('-password -fingerprint').lean()
+    const student = await Student.findById(req.params.id).select('-password -fingerprint -passkeys -tokenVersion').lean()
     if (!student) return res.status(404).json({ error: 'Student not found' })
     res.json(student)
   } catch (err) {
@@ -97,17 +102,69 @@ router.patch('/students/:id', requireMode('student'), async (req, res) => {
       return res.status(400).json({ error: 'Invalid student ID' })
     }
     // Prevent password / auth field overwrite
-    const { password, username, role, fingerprint, studentId, _id, __v, createdAt, updatedAt, ...safe } = req.body
+    const { password, username, role, fingerprint, passkeys, tokenVersion, admission, studentId, _id, __v, createdAt, updatedAt, ...safe } = req.body
     const student = await Student.findByIdAndUpdate(
       req.params.id,
       { $set: safe },
       { new: true, runValidators: true }
-    ).select('-password -fingerprint').lean()
+    ).select('-password -fingerprint -passkeys -tokenVersion').lean()
     if (!student) return res.status(404).json({ error: 'Student not found' })
     res.json(student)
   } catch (err) {
     console.error(err)
     res.status(err.name === 'ValidationError' || err.name === 'CastError' ? 400 : 500).json({ error: err.message })
+  }
+})
+
+// ── Admissions (online applications) ──────────────────────────────────────────
+
+const APPLICATION_LIST = 'studentId firstName middleName lastName gender dob program campus previousSchool jhsIndex passportPhoto admission house classLevel createdAt'
+
+router.get('/applications', requireMode('student'), async (req, res) => {
+  try {
+    const filter = { admission: { $exists: true } }
+    if (DECISIONS.includes(req.query.status)) filter['admission.status'] = req.query.status
+    if (req.query.program) filter.program = req.query.program
+    if (req.query.campus)  filter.campus  = req.query.campus
+    const [r, grouped] = await Promise.all([
+      pagedFind(Student, req, filter, ['firstName', 'lastName', 'studentId', 'jhsIndex', 'previousSchool'], { 'admission.submittedAt': -1 }, APPLICATION_LIST),
+      Student.aggregate([{ $match: { admission: { $exists: true } } }, { $group: { _id: '$admission.status', n: { $sum: 1 } } }]),
+    ])
+    const counts = Object.fromEntries(DECISIONS.map((s) => [s, 0]))
+    for (const g of grouped) if (g._id in counts) counts[g._id] = g.n
+    res.json({ ...r, count: r.items.length, applications: r.items, counts })
+  } catch (err) {
+    console.error(err)
+    res.status(500).json({ error: err.message })
+  }
+})
+
+router.get('/applications/:id', requireMode('student'), async (req, res) => {
+  try {
+    if (!mongoose.isValidObjectId(req.params.id)) return res.status(400).json({ error: 'Invalid application ID' })
+    const s = await Student.findOne({ _id: req.params.id, admission: { $exists: true } }).select('-password -tokenVersion').lean()
+    if (!s) return res.status(404).json({ error: 'Application not found' })
+    s.passkeyCount = (s.passkeys || []).length
+    delete s.passkeys
+    res.json(s)
+  } catch (err) {
+    console.error(err)
+    res.status(500).json({ error: err.message })
+  }
+})
+
+router.patch('/applications/:id', requireMode('student'), async (req, res) => {
+  try {
+    if (!mongoose.isValidObjectId(req.params.id)) return res.status(400).json({ error: 'Invalid application ID' })
+    const student = await Student.findOne({ _id: req.params.id, admission: { $exists: true } })
+    if (!student) return res.status(404).json({ error: 'Application not found' })
+    const who = req.adminUser.displayName || req.adminUser.username || 'Admissions'
+    const { assignedHouse } = await decide(student, req.body || {}, who)
+    res.json({ application: { _id: student._id, studentId: student.studentId, admission: student.admission, house: student.house, classLevel: student.classLevel, status: student.status }, assignedHouse })
+  } catch (err) {
+    if (err instanceof DecisionError) return res.status(err.status).json({ error: err.message })
+    console.error(err)
+    res.status(err.name === 'ValidationError' ? 400 : 500).json({ error: err.message })
   }
 })
 
