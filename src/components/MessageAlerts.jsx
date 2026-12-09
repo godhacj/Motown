@@ -47,6 +47,7 @@ export default function MessageAlerts() {
       const { settings: s, path } = stateRef.current
       const hidden = document.visibilityState === 'hidden'
       if (!hidden && path.startsWith('/chat')) return
+      if (payload?.message?.kind === 'system') return  // "Kofi joined" etc. — not worth a pop-up
 
       const name = payload?.senderName || 'New message'
       const text = preview(payload?.message)

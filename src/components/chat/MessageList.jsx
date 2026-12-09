@@ -3,12 +3,13 @@ import { FiChevronDown, FiCornerUpLeft } from 'react-icons/fi'
 import API from '../../config/api'
 import useLongPress from '../../hooks/useLongPress'
 import MessageTicks from './MessageTicks'
+import GroupInviteCard from './GroupInviteCard'
 import VoiceNotePlayer from './VoiceNotePlayer'
 import { fmtDate, fmtTime, previewOf, resolveMediaUrl } from './format'
 
 const NEAR_BOTTOM_PX = 120
 
-function MessageRow({ message, isGroup, renderAvatar, onReply, onOpenImage, onJumpToQuote, onRetry, registerNode }) {
+function MessageRow({ message, isGroup, renderAvatar, onReply, onOpenImage, onJumpToQuote, onRetry, registerNode, onInviteRespond, onOpenGroup }) {
   const isMe = message.from === 'me'
   const attachment = message.attachments?.[0]
   const [showActions, setShowActions] = useState(false)
@@ -76,7 +77,14 @@ function MessageRow({ message, isGroup, renderAvatar, onReply, onOpenImage, onJu
           </button>
         )}
 
-        {message.text && <p className="ch-msg-text">{message.text}</p>}
+        {message.kind === 'invite' && message.invite ? (
+          <GroupInviteCard
+            invite={message.invite}
+            isMine={isMe}
+            onRespond={accept => onInviteRespond?.(message, accept)}
+            onOpenGroup={onOpenGroup}
+          />
+        ) : message.text && <p className="ch-msg-text">{message.text}</p>}
 
         <span className="ch-msg-time">
           {fmtTime(message.time)}
@@ -119,6 +127,8 @@ export default function MessageList({
   onReply,
   onOpenImage,
   onRetry,
+  onInviteRespond,
+  onOpenGroup,
 }) {
   const scrollRef  = useRef(null)
   const contentRef = useRef(null)
@@ -200,7 +210,9 @@ export default function MessageList({
           return (
             <React.Fragment key={m.id}>
               {showDate && <div className="ch-date-divider">{fmtDate(m.date)}</div>}
-              <div className={`ch-msg-slot${highlighted === m.id ? ' ch-msg-slot--highlight' : ''}`}>
+              {m.kind === 'system' ? (
+                <div className="ch-system-line" ref={node => registerNode(m.id, node)}>{m.text}</div>
+              ) : <div className={`ch-msg-slot${highlighted === m.id ? ' ch-msg-slot--highlight' : ''}`}>
                 <MessageRow
                   message={m}
                   isGroup={isGroup}
@@ -215,8 +227,10 @@ export default function MessageList({
                   onJumpToQuote={jumpToQuote}
                   onRetry={onRetry}
                   registerNode={registerNode}
+                  onInviteRespond={onInviteRespond}
+                  onOpenGroup={onOpenGroup}
                 />
-              </div>
+              </div>}
             </React.Fragment>
           )
         })}
