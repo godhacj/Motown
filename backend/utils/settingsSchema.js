@@ -25,7 +25,7 @@ const SETTINGS_SCHEMA = {
   focusIndicators:     bool(true),
 
   // Start pages
-  studentStartSection: oneOf(['status', 'profile', 'records', 'transcript'], 'status'),
+  studentStartSection: oneOf(['status', 'profile', 'records', 'house', 'transcript'], 'status'),
   teacherStartSection: oneOf(['last', 'assessment', 'schedule', 'lesson-notes', 'syllabus', 'media', 'profile'], 'last'),
 
   // Notifications

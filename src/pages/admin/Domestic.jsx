@@ -1,14 +1,18 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react'
-import { FiPlus, FiAlertTriangle, FiCheckCircle, FiFlag } from 'react-icons/fi'
+import { FiPlus, FiAlertTriangle, FiCheckCircle, FiFlag, FiInbox, FiGrid, FiBookOpen } from 'react-icons/fi'
 import { useAdminPortal } from '../../hooks/useAdminPortal'
 import usePortalTabs from '../../hooks/usePortalTabs'
 import { useAdminAuth } from '../../contexts/AdminAuthContext'
-import { Button, Pill, Notice, Stats, Toolbar, SearchInput, DataTable, Modal, ConfirmDialog, Field, FormGrid, TabPanel, Loading } from '../../components/admin/AdminKit'
+import { Button, Pill, Notice, Stats, Toolbar, SearchInput, DataTable, Modal, ConfirmDialog, Field, FormGrid, TabPanel, Loading, Tabs } from '../../components/admin/AdminKit'
 import { useNotice, formatDate } from '../../components/admin/adminUtils'
 import StudentPicker from '../../components/admin/StudentPicker'
 import '../../styles/admin/Domestic.css'
 import '../../styles/PageContent.css'
 import SectionNav from '../../components/admin/SectionNav'
+import Referrals from './house/Referrals'
+import HouseOverview from './house/HouseOverview'
+import Logbook from './house/Logbook'
+import '../../styles/admin/House.css'
 
 const SEVERITIES = ['Minor', 'Major', 'Expulsion']
 const SEV_TONE = { Minor: 'warning', Major: 'danger', Expulsion: 'danger' }
@@ -176,9 +180,17 @@ function Clearance({ notify }) {
   )
 }
 
+const DOMESTIC_TABS = [
+  { id: 'cases', label: 'Cases', icon: FiAlertTriangle },
+  { id: 'referrals', label: 'From houses', icon: FiInbox },
+  { id: 'clearance', label: 'Clearance', icon: FiFlag },
+  { id: 'houses', label: 'Houses', icon: FiGrid },
+  { id: 'logbooks', label: 'House logbooks', icon: FiBookOpen },
+]
+
 export default function Domestic() {
   const session = useAdminPortal('Domestic / DC', null)
-  const [tab, , direction, sectionNav] = usePortalTabs('adminDomesticTab', [{ id: 'cases', label: 'Cases', icon: FiAlertTriangle }, { id: 'clearance', label: 'Clearance', icon: FiFlag }])
+  const [tab, , direction, sectionNav] = usePortalTabs('adminDomesticTab', DOMESTIC_TABS)
   const [notice, notify, clearNotice] = useNotice()
   if (!session) return null
   return (
@@ -186,7 +198,11 @@ export default function Domestic() {
       <h1 className="ak-sr-only">Domestic / DC</h1>
       <Notice notice={notice} onClose={clearNotice} />
       <TabPanel key={tab} direction={direction}>
-        {tab === 'cases' ? <Cases notify={notify} /> : <Clearance notify={notify} />}
+        {tab === 'cases' && <Cases notify={notify} />}
+        {tab === 'referrals' && <Referrals notify={notify} />}
+        {tab === 'clearance' && <Clearance notify={notify} />}
+        {tab === 'houses' && <HouseOverview notify={notify} />}
+        {tab === 'logbooks' && <Logbook notify={notify} showHouse />}
       </TabPanel>
       <SectionNav {...sectionNav} />
     </div>

@@ -278,7 +278,7 @@ const FONT_SCALES = [
 ]
 const STUDENT_START = [
   { value: 'status', label: 'Status' }, { value: 'profile', label: 'Profile' },
-  { value: 'records', label: 'Records' }, { value: 'transcript', label: 'Transcript' },
+  { value: 'records', label: 'Records' }, { value: 'house', label: 'House' }, { value: 'transcript', label: 'Transcript' },
 ]
 const TEACHER_START = [
   { value: 'last', label: 'Where I left off' }, { value: 'assessment', label: 'Assessment' },

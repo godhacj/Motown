@@ -57,6 +57,7 @@ app.use('/api/portal/media',    require('./routes/teacherMedia'));
 app.use('/api/subjects',       require('./routes/subjects'));
 app.use('/api/messages',       require('./routes/messages'));
 app.use('/api/reports',        require('./routes/reports'));
+app.use('/api/house',          require('./routes/houseStudent'));
 app.use('/api/conferences',    require('./routes/conferences'));
 app.use('/api/settings',       require('./routes/settings'));
 // ── Admin portal family ───────────────────────────────────────────────────────
@@ -81,6 +82,7 @@ app.use('/api/admin/files',       require('./routes/adminFiles'));
 app.use('/api/admin/management',  require('./routes/adminManagement'));
 app.use('/api/admin/accounts',    require('./routes/adminAccounts'));
 // House LAST — its /:id wildcard must not swallow any of the above
+app.use('/api/admin/house-ops',   require('./routes/houseOps'));
 app.use('/api/admin/house',       require('./routes/adminHouse'));
 
 app.get('/', (req, res) => res.json({ message: 'Motown API running' }));
