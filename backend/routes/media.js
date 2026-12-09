@@ -36,12 +36,13 @@ router.post('/upload/about-audio', requireAdminPortal('media'), (req, res, next)
 // Generic upload to any sub-folder: POST /api/media/upload/:folder
 // folder can be: gallery | products | page | avatars | chat-attachments | library-uploads
 // Prospective students apply before they have an account, so "avatars"
-// (photo + application documents) accepts anonymous uploads, rate-limited.
+// (passport photo) and "applications" (certificates, reports — PDFs allowed)
+// accept anonymous uploads, rate-limited.
 // Every other folder needs a signed-in user.
 const anonUploadLimiter = rateLimit({ windowMs: 60 * 60 * 1000, max: 30, message: 'Too many uploads. Please try again later.' });
 const uploadGuard = (req, res, next) => {
   if (req.auth) return next();
-  if (req.params.folder === 'avatars') return anonUploadLimiter(req, res, next);
+  if (req.params.folder === 'avatars' || req.params.folder === 'applications') return anonUploadLimiter(req, res, next);
   return requireUser()(req, res, next);
 };
 

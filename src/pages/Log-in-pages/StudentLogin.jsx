@@ -5,8 +5,10 @@ import { Icons } from '../../assets/icons'
 import '../../styles/Login.css'
 import API from '../../config/api'
 import { consumeExpiredNotice } from '../../config/session'
+import { MdFingerprint } from 'react-icons/md'
+import { passkeySupport, signInWithPasskey, passkeyMessage } from '../../components/passkey'
 
-const ID_REGEX = /^[A-Za-z0-9][A-Za-z0-9_\-]{2,29}$/
+const ID_REGEX = /^[A-Za-z0-9][A-Za-z0-9_-]{2,29}$/
 
 function Spinner() {
   return (
@@ -30,7 +32,10 @@ export default function StudentLogin() {
   const [view,         setView]         = useState('login') // 'login' | 'forgot'
   const [forgotId,     setForgotId]     = useState('')
 
+  const [canPasskey,   setCanPasskey]   = useState(false)
   const idRef = useRef(null)
+
+  useEffect(() => { passkeySupport().then((s) => setCanPasskey(s === 'ready')) }, [])
 
   useEffect(() => {
     setNotchText('Student Login')
@@ -63,6 +68,34 @@ export default function StudentLogin() {
     return errs
   }
 
+  // Same for password and fingerprint sign-in.
+  const saveAndGo = (data) => {
+    const profile = {
+      token:    data.token,
+      role:     'student',
+      name:     data.name,
+      username: data.username,
+      id:       data.studentId,
+      email:    data.email,
+      photo:    data.photo ? (data.photo.startsWith('/media/') ? `${API}${data.photo}` : data.photo) : null,
+      program:  data.program,
+      applicant: data.applicant || null,
+    }
+    localStorage.setItem('signedInProfile', JSON.stringify(profile))
+    window.dispatchEvent(new Event('profileChanged'))
+    navigate('/student')
+  }
+
+  const handlePasskey = async () => {
+    setError(''); setFieldErrors({}); setLoading(true)
+    try {
+      saveAndGo(await signInWithPasskey())
+    } catch (err) {
+      setError(passkeyMessage(err))
+      setLoading(false)
+    }
+  }
+
   const handleLogin = async (e) => {
     e.preventDefault()
     setError('')
@@ -70,12 +103,6 @@ export default function StudentLogin() {
     if (Object.keys(errs).length) { setFieldErrors(errs); return }
     setFieldErrors({})
     setLoading(true)
-
-    const saveAndGo = (profile) => {
-      localStorage.setItem('signedInProfile', JSON.stringify(profile))
-      window.dispatchEvent(new Event('profileChanged'))
-      navigate('/student')
-    }
 
     try {
       const res = await fetch(`${API}/api/students/login`, {
@@ -89,16 +116,7 @@ export default function StudentLogin() {
         setLoading(false)
         return
       }
-      saveAndGo({
-        token:    data.token,
-        role:     'student',
-        name:     data.name,
-        username: data.username,
-        id:       data.studentId,
-        email:    data.email,
-        photo:    data.photo ? (data.photo.startsWith('/media/') ? `${API}${data.photo}` : data.photo) : null,
-        program:  data.program,
-      })
+      saveAndGo(data)
     } catch {
       setError('Could not connect to server. Please try again.')
       setLoading(false)
@@ -185,7 +203,7 @@ export default function StudentLogin() {
 
           {/* Student ID */}
           <div className={`sl-field${fieldErrors.studentId ? ' sl-field--error' : ''}`}>
-            <label htmlFor="studentId">Student ID</label>
+            <label htmlFor="studentId">Student or Applicant ID</label>
             <div className="sl-input-wrap">
               <FiUser className="sl-input-icon" />
               <input
@@ -239,9 +257,18 @@ export default function StudentLogin() {
           </button>
         </form>
 
+        {canPasskey && (
+          <>
+            <div className="sl-or"><span>or</span></div>
+            <button type="button" className="sl-btn sl-btn--passkey" onClick={handlePasskey} disabled={loading}>
+              <MdFingerprint size={20} aria-hidden="true" /> Sign in with fingerprint
+            </button>
+          </>
+        )}
+
         {/* Footer */}
         <div className="sl-footer">
-          <p>New student? <button className="sl-link" onClick={() => navigate('/student/prospect')}>Register here</button></p>
+          <p>Applying to Achimota? <button className="sl-link" onClick={() => navigate('/student/prospect')}>Start an application</button></p>
         </div>
 
         {/* Switch role */}

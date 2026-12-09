@@ -2,14 +2,17 @@ const express    = require('express')
 const crypto     = require('crypto')
 const bcrypt     = require('bcryptjs')
 const Student    = require('../models/Student')
-const { Assessment, Attendance, Achievement, Clearance, AchiHouse } = require('../schema')
+const { Assessment, Attendance, Achievement, Clearance } = require('../schema')
+const { cleanApplication } = require('../utils/application')
+const {
+  PasskeyError, registrationOptions, verifyRegistration, sealPasskey, openPasskey,
+  authenticationOptions, verifyAuthentication, publicPasskeys,
+} = require('../utils/passkeys')
 const { requireUser, mustBeSelf, loginLimiter, rateLimit, signToken } = require('../middleware/auth')
 const passwordLimiter = rateLimit({ windowMs: 15 * 60 * 1000, max: 8, key: (req) => `${req.ip}|pw` })
-const applyLimiter = rateLimit({ windowMs: 60 * 60 * 1000, max: 5, message: 'Too many applications from this connection. Please try again later.' })
+// Generous enough for a school computer lab sharing one IP address.
+const applyLimiter = rateLimit({ windowMs: 60 * 60 * 1000, max: 30, message: 'Too many applications from this connection. Please try again later.' })
 const router     = express.Router()
-
-// Mirrors the enum on clearanceSchema.departments.dept in backend/schema.js
-const CLEARANCE_DEPTS = ['Library', 'House Master', 'PTA', 'Disciplinary Committee', 'Admin/Finance', 'ICT', 'Chapel']
 
 // ─── Applicant credential + house-assignment helpers ───────────────────────
 
@@ -30,152 +33,157 @@ function randomPassword() {
     .join('')
 }
 
-async function assignRandomHouse(housingGender) {
-  const query = housingGender === 'Male'
-    ? { type: 'boarding', gender: 'boys' }
-    : { type: 'boarding', gender: 'girls', name: { $ne: 'HOUSE_18_TBC' } }
-  const houses = await AchiHouse.find(query).select('_id name')
-  if (!houses.length) return null
-  return houses[Math.floor(Math.random() * houses.length)]
-}
-
-// Mirrors the frontend's per-stage validateStage() in ProspectStudent.jsx —
-// re-checked here so a direct API call can't bypass required fields.
-function validateApplication(body) {
-  const errs = {}
-
-  if (!body.firstName?.trim())      errs.firstName      = 'Required'
-  if (!body.lastName?.trim())       errs.lastName       = 'Required'
-  if (!body.dob)                    errs.dob            = 'Required'
-  if (!body.gender)                 errs.gender         = 'Required'
-  if (!body.hometown?.trim())       errs.hometown       = 'Required'
-  if (!body.placeOfBirth?.trim())   errs.placeOfBirth   = 'Required'
-  if (!body.homeAddress?.trim())    errs.homeAddress    = 'Required'
-  if (!body.nationality?.trim())    errs.nationality    = 'Required'
-
-  const guardians = Array.isArray(body.guardians) ? body.guardians : []
-  if (!guardians.length) errs.guardians = 'At least one guardian is required'
-  guardians.forEach((g, i) => {
-    if (!g.name?.trim())    errs[`guardian_${i}_name`]     = 'Required'
-    if (!g.relation)        errs[`guardian_${i}_relation`] = 'Required'
-    if (!g.address?.trim()) errs[`guardian_${i}_address`]  = 'Required'
-    if (!g.phone?.trim())   errs[`guardian_${i}_phone`]    = 'Required'
-  })
-
-  if (!body.jhsIndex?.trim())               errs.jhsIndex               = 'Required'
-  if (!body.previousSchool?.trim())         errs.previousSchool         = 'Required'
-  if (!body.previousSchoolLocation?.trim()) errs.previousSchoolLocation = 'Required'
-
-  if (!body.program) errs.program = 'Please select a programme'
-  if (!body.campus)  errs.campus  = 'Please select Day or Boarding'
-
-  if (body.campus === 'Boarding' && body.gender === 'Prefer not to say' && !body.housingGenderOverride) {
-    errs.housingGenderOverride = 'Please choose a housing pool'
-  }
-
-  const wc = (s) => (s || '').trim().split(/\s+/).filter(Boolean).length
-  if (wc(body.essayWhy) < 50)         errs.essayWhy         = 'Please write at least 50 words'
-  if (wc(body.essayPersonality) < 50) errs.essayPersonality = 'Please write at least 50 words'
-
-  if (!body.passportPhoto) errs.passportPhoto = 'Passport photo is required'
-
-  return errs
-}
-
-// POST /api/students/apply — prospect student admission form submission
+// POST /api/students/apply — online admission application.
+// Creates the applicant's account (they sign in to follow their application)
+// with admission.status 'Pending'; the admissions office decides in
+// Admin → Data → Student data → Applications.
 router.post('/apply', applyLimiter, async (req, res) => {
   const body = req.body || {}
-
-  const errors = validateApplication(body)
+  const { data, errors } = cleanApplication(body)
   if (Object.keys(errors).length) {
     return res.status(400).json({ error: 'Please complete all required fields', errors })
   }
 
   try {
-    const studentId = await nextProspectStudentId()
-    const plainPassword = randomPassword()
-    const hashedPassword = await bcrypt.hash(plainPassword, 10)
+    // One application per BECE index number.
+    const dup = await Student.findOne({ jhsIndex: data.jhsIndex, admission: { $exists: true } }).select('studentId').lean()
+    if (dup) {
+      return res.status(409).json({
+        error: 'An application with this BECE index number has already been submitted. Sign in with the Applicant ID you were given to follow it.',
+        errors: { jhsIndex: 'Already used for an application' },
+      })
+    }
 
-    const student = new Student({
-      username: studentId,
-      password: hashedPassword,
-
-      passportPhoto: body.passportPhoto,
-      fingerprint:   body.fingerprint || null,
-
-      firstName:      body.firstName,
-      middleName:     body.middleName,
-      lastName:       body.lastName,
-      dob:            body.dob,
-      gender:         body.gender,
-      hometown:       body.hometown,
-      placeOfBirth:   body.placeOfBirth,
-      nationality:    body.nationality,
-      ethnicGroup:    body.ethnicGroup,
-      denomination:   body.denomination,
-      disability:     !!body.disability,
-      disabilityNote: body.disabilityNote,
-      homeAddress:    body.homeAddress,
-      poBox:          body.poBox,
-
-      guardians: body.guardians,
-
-      jhsIndex:               body.jhsIndex,
-      previousSchool:         body.previousSchool,
-      previousSchoolLocation: body.previousSchoolLocation,
-      beceResults:            body.beceResults,
-
-      program: body.program,
-      campus:  body.campus,
-
-      records:   body.records,
-      documents: body.documents,
-
-      essayWhy:         body.essayWhy,
-      essayPersonality: body.essayPersonality,
-
-      studentId,
-      isProspect: true,
-      status:     'Active',
-    })
-
-    let assignedHouse = null
-    if (body.campus === 'Boarding') {
-      const housingGender = body.gender === 'Prefer not to say' ? body.housingGenderOverride : body.gender
-      const house = await assignRandomHouse(housingGender)
-      if (house) {
-        student.house = house.name
-        assignedHouse = { id: house._id, name: house.name }
+    let passkey = null
+    if (body.passkey) {
+      passkey = openPasskey(body.passkey)
+      if (await Student.exists({ 'passkeys.credentialId': passkey.credentialId })) {
+        throw new PasskeyError('This fingerprint is already linked to another account. Register it again on the Biometric step.')
       }
     }
 
-    await student.save()
+    const plainPassword = randomPassword()
+    const hashedPassword = await bcrypt.hash(plainPassword, 10)
+    const { housingGenderOverride, ...fields } = data
 
-    if (assignedHouse) {
-      await AchiHouse.updateOne({ _id: assignedHouse.id }, { $push: { students: student._id } })
+    // IDs are sequential; retry if two applications grab the same one.
+    let student
+    for (let attempt = 0; ; attempt++) {
+      const studentId = await nextProspectStudentId()
+      student = new Student({
+        ...fields,
+        username: studentId,
+        password: hashedPassword,
+        studentId,
+        fingerprint: passkey ? 'passkey' : null,
+        passkeys: passkey ? [passkey] : undefined,
+        isProspect: true,
+        status: 'Inactive',
+        admission: { status: 'Pending', submittedAt: new Date(), housingPool: housingGenderOverride },
+      })
+      try { await student.save(); break } catch (e) {
+        if (e?.code === 11000 && attempt < 4) continue
+        throw e
+      }
     }
 
-    // New admissions start with a clean slate — nothing outstanding yet.
-    await Clearance.create({
-      studentId: student._id,
-      departments: CLEARANCE_DEPTS.map(dept => ({
-        dept,
-        cleared: true,
-        detail: 'No outstanding items — newly admitted.',
-      })),
-      allCleared: true,
-    })
-
     res.status(201).json({
-      studentId,
-      username: studentId,
+      studentId: student.studentId,
+      username: student.studentId,
       password: plainPassword,
-      assignedHouse: assignedHouse ? assignedHouse.name : null,
+      admission: { status: 'Pending' },
+      passkey: !!passkey,
     })
   } catch (err) {
+    if (err instanceof PasskeyError) return res.status(400).json({ error: err.message, errors: { passkey: err.message } })
     console.error(err)
     res.status(500).json({ error: 'Server error' })
   }
+})
+
+// ─── Passkeys ("digital fingerprint") ──────────────────────────────────────
+const passkeyLimiter = rateLimit({ windowMs: 15 * 60 * 1000, max: 30, key: (req) => `${req.ip}|pk` })
+const passkeyError = (res, err) => {
+  if (err instanceof PasskeyError) return res.status(400).json({ error: err.message })
+  console.error(err)
+  return res.status(500).json({ error: 'Server error' })
+}
+
+// Applicants: register before the account exists. The verified passkey comes
+// back sealed and is redeemed by POST /apply.
+router.post('/passkey/register-options', passkeyLimiter, async (req, res) => {
+  const name = [req.body?.firstName, req.body?.lastName].map((s) => String(s || '').trim().slice(0, 40)).filter(Boolean).join(' ')
+  try {
+    const { options, state } = await registrationOptions({ userName: name || 'Achimota applicant', displayName: name ? `${name} (Achimota applicant)` : 'Achimota applicant' })
+    res.json({ options, state })
+  } catch (err) { passkeyError(res, err) }
+})
+
+router.post('/passkey/register-verify', passkeyLimiter, async (req, res) => {
+  try {
+    const pk = await verifyRegistration(req.body?.response, req.body?.state, 'Registered with the application')
+    if (await Student.exists({ 'passkeys.credentialId': pk.credentialId })) throw new PasskeyError('This fingerprint is already linked to an account.')
+    res.json({ passkey: sealPasskey(pk) })
+  } catch (err) { passkeyError(res, err) }
+})
+
+// Sign in with a passkey (no ID needed — the device knows whose it is).
+router.post('/passkey/login-options', passkeyLimiter, async (req, res) => {
+  try { res.json(await authenticationOptions()) } catch (err) { passkeyError(res, err) }
+})
+
+router.post('/passkey/login', passkeyLimiter, async (req, res) => {
+  const response = req.body?.response
+  if (!response?.id) return res.status(400).json({ error: 'Missing fingerprint response' })
+  try {
+    const student = await Student.findOne({ 'passkeys.credentialId': response.id })
+    if (!student) return res.status(401).json({ error: 'This fingerprint is not linked to any student account. Sign in with your ID and password, then set it up in your profile.' })
+    const pk = student.passkeys.find((p) => p.credentialId === response.id)
+    pk.counter = await verifyAuthentication(response, req.body?.state, pk)
+    pk.lastUsedAt = new Date()
+    await student.save()
+    res.json(loginPayload(student))
+  } catch (err) {
+    if (err instanceof PasskeyError) return res.status(401).json({ error: err.message })
+    passkeyError(res, err)
+  }
+})
+
+// Signed-in students (and applicants) adding / removing a passkey.
+router.post('/:studentId/passkey/register-options', requireUser('student'), mustBeSelf({ params: ['studentId'] }), passkeyLimiter, async (req, res) => {
+  try {
+    const student = await Student.findOne({ studentId: req.params.studentId }).select('studentId firstName lastName passkeys').lean()
+    if (!student) return res.status(404).json({ error: 'Student not found' })
+    if ((student.passkeys || []).length >= 5) return res.status(400).json({ error: 'You can register up to 5 devices. Remove one first.' })
+    res.json(await registrationOptions({ userName: student.studentId, displayName: `${student.firstName} ${student.lastName}`, exclude: student.passkeys || [] }))
+  } catch (err) { passkeyError(res, err) }
+})
+
+router.post('/:studentId/passkeys', requireUser('student'), mustBeSelf({ params: ['studentId'] }), passkeyLimiter, async (req, res) => {
+  try {
+    const student = await Student.findOne({ studentId: req.params.studentId })
+    if (!student) return res.status(404).json({ error: 'Student not found' })
+    const label = String(req.body?.label || '').trim().slice(0, 60) || 'This device'
+    const pk = await verifyRegistration(req.body?.response, req.body?.state, label)
+    if (await Student.exists({ 'passkeys.credentialId': pk.credentialId })) throw new PasskeyError('This fingerprint is already registered.')
+    student.passkeys = [...(student.passkeys || []), pk].slice(-5)
+    student.fingerprint = 'passkey'
+    await student.save()
+    res.status(201).json({ passkeys: publicPasskeys(student.passkeys) })
+  } catch (err) { passkeyError(res, err) }
+})
+
+router.delete('/:studentId/passkeys/:credentialId', requireUser('student'), mustBeSelf({ params: ['studentId'] }), async (req, res) => {
+  try {
+    const student = await Student.findOne({ studentId: req.params.studentId })
+    if (!student) return res.status(404).json({ error: 'Student not found' })
+    const before = (student.passkeys || []).length
+    student.passkeys = (student.passkeys || []).filter((p) => p.credentialId !== req.params.credentialId)
+    if (student.passkeys.length === before) return res.status(404).json({ error: 'No such fingerprint on your account' })
+    if (!student.passkeys.length) student.fingerprint = null
+    await student.save()
+    res.json({ passkeys: publicPasskeys(student.passkeys) })
+  } catch (err) { passkeyError(res, err) }
 })
 
 // PATCH /api/students/:studentId/password — set a new password, right after
@@ -209,6 +217,20 @@ router.patch('/:studentId/password', passwordLimiter, async (req, res) => {
   }
 })
 
+// What the browser keeps after signing in (password or passkey).
+function loginPayload(student) {
+  return {
+    token:      signToken('student', student),
+    username:   student.username,
+    studentId:  student.studentId,
+    name:       `${student.firstName} ${student.lastName}`,
+    email:      student.email,
+    photo:      student.passportPhoto || null,
+    program:    student.program || null,
+    applicant:  student.admission && student.admission.status !== 'Admitted' ? student.admission.status : null,
+  }
+}
+
 // POST /api/students/login
 router.post('/login', loginLimiter, async (req, res) => {
   const { username, password } = req.body
@@ -224,15 +246,7 @@ router.post('/login', loginLimiter, async (req, res) => {
     if (!match)
       return res.status(401).json({ error: 'Invalid username or password' })
 
-    res.json({
-      token:      signToken('student', student),
-      username:   student.username,
-      studentId:  student.studentId,
-      name:       `${student.firstName} ${student.lastName}`,
-      email:      student.email,
-      photo:      student.passportPhoto || null,
-      program:    student.program || null,
-    })
+    res.json(loginPayload(student))
   } catch (err) {
     console.error(err)
     res.status(500).json({ error: 'Server error' })
@@ -256,8 +270,10 @@ router.get('/:studentId/profile', requireUser('student', 'admin'), mustBeSelf({ 
       Clearance.findOne({ studentId: sid }).lean(),
     ])
 
-    // Remove sensitive field before sending
+    // Remove sensitive fields before sending
     delete student.password
+    delete student.tokenVersion
+    student.passkeys = publicPasskeys(student.passkeys || [])
 
     res.json({ student, assessments, attendance, achievement, clearance })
   } catch (err) {

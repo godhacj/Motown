@@ -4,6 +4,7 @@ import { useAdminPortal } from '../../../hooks/useAdminPortal'
 import { useAdminAuth } from '../../../contexts/AdminAuthContext'
 import { Button, Notice, Toolbar, SearchInput, DataTable, Modal, Field, Empty, Loading } from '../../../components/admin/AdminKit'
 import { useNotice } from '../../../components/admin/adminUtils'
+import SectionNav from '../../../components/admin/SectionNav'
 import '../../../styles/PageContent.css'
 
 const toLocalDate = (v) => (v ? String(v).slice(0, 10) : '')
@@ -21,8 +22,10 @@ const toLocalDate = (v) => (v ? String(v).slice(0, 10) : '')
  *   sections: [{ title, fields: [...] }] // alternative to fields
  *   canCreate, newRecord, recordTitle(r), extra(record, setRecord) → node rendered under the form
  * }
+ * nav:   optional <SectionNav> props when the page has more than one section
+ * other: optional (notify) => node, shown instead of the directory (another section)
  */
-export default function DataDirectory({ config }) {
+export default function DataDirectory({ config, nav, other }) {
   const session = useAdminPortal(config.notch, null)
   const { apiFetch } = useAdminAuth()
   const [rows, setRows] = useState([])
@@ -51,10 +54,10 @@ export default function DataDirectory({ config }) {
   }, [apiFetch, config.endpoint, config.listKey, page, q, filters, notify])
 
   useEffect(() => {
-    if (!session || wrongMode) return
+    if (!session || wrongMode || other) return
     const t = setTimeout(load, q ? 300 : 0)
     return () => clearTimeout(t)
-  }, [session, wrongMode, load, q])
+  }, [session, wrongMode, load, q, other])
 
   const allFields = config.sections ? config.sections.flatMap((s) => s.fields) : config.fields
 
@@ -121,7 +124,7 @@ export default function DataDirectory({ config }) {
     <div className="page-container">
       <h1 className="ak-sr-only">{config.title}</h1>
       <Notice notice={notice} onClose={clearNotice} />
-      {wrongMode ? <Empty text={`This page is for the "${config.mode}" data account. Your account is scoped to "${session.scope?.mode}".`} /> : (
+      {wrongMode ? <Empty text={`This page is for the "${config.mode}" data account. Your account is scoped to "${session.scope?.mode}".`} /> : other ? other(notify) : (
         <section className="ak-panel">
           <Toolbar>
             <SearchInput value={q} onChange={(v) => { setQ(v); setPage(1) }} placeholder={config.searchPlaceholder || 'Search…'} />
@@ -160,6 +163,7 @@ export default function DataDirectory({ config }) {
           {config.extra?.(editing, setEditing)}
         </Modal>
       )}
+      {nav && <SectionNav {...nav} />}
     </div>
   )
 }
