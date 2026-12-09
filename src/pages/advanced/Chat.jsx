@@ -235,6 +235,60 @@ function useReceipts(socket, kind, setThreads) {
   }, [socket, kind, setThreads])
 }
 
+/* Editing your own messages (WhatsApp-style, 15 minutes). Shared by the
+   inbox and groups panes: `editing` is the message being edited, and edits
+   from the server (yours on another device, or the other people's) are
+   applied live. lastMsgOf(message) builds the thread-list preview. */
+function useMessageEditing({ socket, kind, setThreads, activeId, userId, lastMsgOf }) {
+  const [editing, setEditing] = useState(null) // { id, threadId, text, hasAttachment }
+  const lastMsgRef = useRef(lastMsgOf)
+  useEffect(() => { lastMsgRef.current = lastMsgOf }, [lastMsgOf])
+
+  const applyEdit = useCallback((threadId, messageId, text, editedAt) => {
+    setThreads(prev => prev.map(t => {
+      if (t.id !== threadId) return t
+      const messages = t.messages.map(m => String(m.id) === String(messageId) ? { ...m, text, edited: true, editedAt } : m)
+      const last = messages[messages.length - 1]
+      return { ...t, messages, ...(String(last?.id) === String(messageId) ? { lastMsg: lastMsgRef.current(last) } : {}) }
+    }))
+  }, [setThreads])
+
+  useEffect(() => {
+    if (!socket) return
+    const onEdited = ({ threadId, type, messageId, text, editedAt }) => {
+      if (type === kind) applyEdit(threadId, messageId, text, editedAt)
+    }
+    socket.on('message-edited', onEdited)
+    return () => socket.off('message-edited', onEdited)
+  }, [socket, kind, applyEdit])
+
+  // Switching conversation drops an unfinished edit.
+  useEffect(() => { setEditing(null) }, [activeId])
+
+  const startEdit = useCallback((message) => {
+    setEditing({ id: message.id, threadId: activeId, text: message.text || '', hasAttachment: !!message.attachments?.length })
+  }, [activeId])
+  const cancelEdit = useCallback(() => setEditing(null), [])
+
+  const saveEdit = useCallback(async (text) => {
+    if (!editing) return
+    const res = await fetch(`${API}/api/messages/${editing.threadId}/messages/${editing.id}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ senderId: userId, text }),
+    })
+    const data = await res.json().catch(() => ({}))
+    if (!res.ok) throw new Error(data.error || 'Could not save your edit.')
+    applyEdit(editing.threadId, editing.id, data.text ?? text, data.editedAt || new Date().toISOString())
+    setEditing(null)
+  }, [editing, userId, applyEdit])
+
+  return { editing, startEdit, cancelEdit, saveEdit }
+}
+
+const inboxPreview = m => previewOf(m)
+const groupPreview = m => (m.kind === 'system' ? previewOf(m) : `${m.from === 'me' ? 'You' : m.name}: ${previewOf(m)}`)
+
 /* ─────────────────────────────────────────────
    PART 1 — INBOX
 ───────────────────────────────────────────── */
@@ -277,6 +331,10 @@ function PartInbox({ setSearchConfig, setConversationActions, onOpenGroup }) {
   const active = threads.find(t => t.id === activeId)
   const typingNamesFor = usePeerTyping(socket)
   useReceipts(socket, 'direct', setThreads)
+  const { editing, startEdit, cancelEdit, saveEdit } = useMessageEditing({
+    socket, kind: 'direct', setThreads, activeId, userId, lastMsgOf: inboxPreview,
+  })
+  useEffect(() => { if (editing) setReplyTo(null) }, [editing])
 
   // Group invite cards: keep their Join/Declined/Accepted state in sync.
   const setInviteStatus = useCallback((groupId, status, threadIds) => {
@@ -496,15 +554,20 @@ function PartInbox({ setSearchConfig, setConversationActions, onOpenGroup }) {
             messages={active.messages}
             renderAvatar={() => <Avatar initials={active.initials} size={28} />}
             typingNames={typingNamesFor(active.id)}
-            onReply={setReplyTo}
+            onReply={m => { cancelEdit(); setReplyTo(m) }}
             onOpenImage={setLightbox}
             onRetry={retry}
             onInviteRespond={respondToInvite}
             onOpenGroup={onOpenGroup}
+            onEdit={startEdit}
+            editingId={editing?.id}
           />
 
           <MessageComposer
             threadId={active.id}
+            editing={editing}
+            onCancelEdit={cancelEdit}
+            onSaveEdit={saveEdit}
             placeholder="Type a message…"
             replyTo={replyTo}
             onCancelReply={() => setReplyTo(null)}
@@ -579,6 +642,10 @@ function PartGroups({ setSearchConfig, setConversationActions, openGroupId, onOp
   const active = groups.find(g => g.id === activeId)
   const typingNamesFor = usePeerTyping(socket)
   useReceipts(socket, 'group', setGroups)
+  const { editing, startEdit, cancelEdit, saveEdit } = useMessageEditing({
+    socket, kind: 'group', setThreads: setGroups, activeId, userId, lastMsgOf: groupPreview,
+  })
+  useEffect(() => { if (editing) setReplyTo(null) }, [editing])
 
   // Live-append incoming group messages; keep unread counts in sync
   useEffect(() => {
@@ -761,14 +828,19 @@ function PartGroups({ setSearchConfig, setConversationActions, openGroupId, onOp
               <Avatar initials={(m.name || '').split(' ').map(w => w[0]).join('').slice(0, 2)} size={28} />
             )}
             typingNames={typingNamesFor(active.id)}
-            onReply={setReplyTo}
+            onReply={m => { cancelEdit(); setReplyTo(m) }}
             onOpenImage={setLightbox}
             onRetry={retry}
+            onEdit={active.locked ? undefined : startEdit}
+            editingId={editing?.id}
           />
 
           <MessageComposer
             threadId={active.id}
             disabled={active.locked}
+            editing={editing}
+            onCancelEdit={cancelEdit}
+            onSaveEdit={saveEdit}
             placeholder={active.locked ? 'This group is read-only…' : 'Message the group…'}
             replyTo={replyTo}
             onCancelReply={() => setReplyTo(null)}
@@ -1462,6 +1534,8 @@ export default function Chat() {
     setNotchActiveTab('groups')
   }, [setNotchActiveTab])
   const clearOpenGroup = useCallback(() => setOpenGroupId(null), [])
+  const partRef = useRef(part)
+  useEffect(() => { partRef.current = part }, [part])
 
   useEffect(() => {
     setNotchText('Chat')
@@ -1484,14 +1558,22 @@ export default function Chat() {
       },
       { title: 'Settings', to: '/settings', icon: Icons.settings },
     ])
-    // Search is owned per-tab by PartInbox/PartGroups (setSearchConfig called there)
+  }, [setSideMenu, setNotchText, unreadCount])
+
+  // The notch tabs are set up once, separately from the side menu above: that
+  // one re-runs whenever the unread count changes (every new message), and
+  // re-applying the tabs there used to snap the highlight back to Inbox while
+  // another section stayed open. The highlight always follows `part`.
+  // Search is owned per-tab by PartInbox/PartGroups (setSearchConfig called there).
+  useEffect(() => {
     // Defer one tick so Layout's pathname-change effect (which clears tabs) fires first
     const t = setTimeout(() => {
       applyNotchTabs(PARTS.map(p => ({ label: p.label, value: p.value, icon: p.icon })))
-      setNotchActiveTab('inbox')
+      setNotchActiveTab(partRef.current)
     }, 0)
     return () => clearTimeout(t)
-  }, [setSideMenu, setNotchText, applyNotchTabs, setNotchActiveTab, unreadCount])
+  }, [applyNotchTabs, setNotchActiveTab])
+  useEffect(() => { setNotchActiveTab(part) }, [part, setNotchActiveTab])
 
   useEffect(() => {
     const handler = e => { if (e.detail?.value) setPart(e.detail.value) }

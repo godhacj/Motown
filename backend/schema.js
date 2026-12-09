@@ -611,6 +611,7 @@ const messageSchema = new mongoose.Schema({
       type:       { type: String },
     },
     edited:       { type: Boolean, default: false },
+    editedAt:     { type: Date },
     // text   — an ordinary message
     // system — "Ama created the group", "Kofi joined" (centred, no bubble)
     // invite — a group invitation card in a direct chat, with Join/Decline

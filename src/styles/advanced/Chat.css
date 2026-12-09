@@ -2990,3 +2990,31 @@
   font-size: 0.74rem;
   text-align: center;
 }
+
+/* ═══════════════════════════════════════════
+   EDITING MESSAGES
+═══════════════════════════════════════════ */
+/* Reply + edit buttons beside a bubble (shown on hover / long-press) */
+.ch-msg-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+  align-self: center;
+}
+.ch-msg-edit-btn:hover { color: var(--color-accent); }
+
+/* "Edited" before the time, like WhatsApp */
+.ch-msg-edited {
+  margin-right: 4px;
+  font-style: italic;
+  opacity: 0.85;
+}
+
+/* The bubble being edited stays highlighted while the composer is in edit mode */
+.ch-msg--editing .ch-msg-bubble {
+  outline: 2px solid color-mix(in srgb, var(--color-accent) 55%, transparent);
+  outline-offset: 2px;
+}
+

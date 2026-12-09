@@ -78,6 +78,7 @@ function serializeMessage(m, uid, otherIds) {
       : null,
     status: isMine ? receiptStatus(m, otherIds) : null,
     ...(isMine && otherIds.length > 1 ? { readCount, totalRecipients: otherIds.length } : {}),
+    ...(m.edited ? { edited: true, editedAt: m.editedAt || null } : {}),
     ...(m.kind && m.kind !== 'text' ? { kind: m.kind } : {}),
     ...(m.kind === 'invite' && m.invite?.groupId ? {
       invite: {
@@ -335,6 +336,54 @@ router.post('/:threadId/send', requireUser('student', 'teacher'), mustBeSelf({ b
     // Echo the stored message back to the sender so the optimistic bubble can
     // swap in the real id (needed for replies) and the correct tick state.
     res.status(201).json(serializeMessage(savedMsg, String(senderId), recipients.map(String)))
+  } catch (err) {
+    console.error(err)
+    res.status(500).json({ error: 'Server error' })
+  }
+})
+
+/* ─────────────────────────────────────────────────────────────────────────
+   EDITING — like WhatsApp: your own messages, for 15 minutes after sending
+   ───────────────────────────────────────────────────────────────────────── */
+const EDIT_WINDOW_MS = 15 * 60 * 1000
+const MESSAGE_MAX = 4000
+const editLimiter = rateLimit({ windowMs: 60 * 1000, max: 30, message: 'Too many edits. Please wait a moment.' })
+
+// PATCH /api/messages/:threadId/messages/:messageId — { senderId, text }
+router.patch('/:threadId/messages/:messageId', requireUser('student', 'teacher'), mustBeSelf({ body: ['senderId'] }), editLimiter, async (req, res) => {
+  try {
+    const { threadId, messageId } = req.params
+    if (!mongoose.isValidObjectId(threadId) || !mongoose.isValidObjectId(messageId))
+      return res.status(404).json({ error: 'Message not found' })
+    const senderId = await resolveUserId(req.body.senderId)
+    if (!senderId) return res.status(404).json({ error: 'Sender not found' })
+    if (typeof req.body.text !== 'string') return res.status(400).json({ error: 'text is required' })
+    const text = req.body.text.trim()
+    if (text.length > MESSAGE_MAX) return res.status(400).json({ error: `Messages can be up to ${MESSAGE_MAX} characters` })
+
+    const thread = await Message.findById(threadId)
+    if (!thread || !thread.participants.some(p => same(p, senderId)))
+      return res.status(404).json({ error: 'Message not found' })
+    const msg = thread.messages.id(messageId)
+    if (!msg) return res.status(404).json({ error: 'Message not found' })
+    if (!same(msg.senderId, senderId)) return res.status(403).json({ error: 'You can only edit your own messages' })
+    if (msg.kind && msg.kind !== 'text') return res.status(400).json({ error: "This message can't be edited" })
+    if (Date.now() - new Date(msg.sentAt).getTime() > EDIT_WINDOW_MS)
+      return res.status(403).json({ error: 'Messages can only be edited for 15 minutes after sending' })
+    if (!text && !(msg.attachments || []).length) return res.status(400).json({ error: "A message can't be empty" })
+
+    const others = thread.participants.filter(p => !same(p, senderId)).map(String)
+    if (text === (msg.text || '')) return res.json(serializeMessage(msg, String(senderId), others))
+
+    msg.text = text
+    msg.edited = true
+    msg.editedAt = new Date()
+    await thread.save()
+
+    const payload = { threadId: String(thread._id), type: thread.type, messageId: String(msg._id), text, editedAt: msg.editedAt }
+    // Everyone in the chat, including the sender's other devices.
+    thread.participants.forEach(p => emitToUser(String(p), 'message-edited', payload))
+    res.json(serializeMessage(msg, String(senderId), others))
   } catch (err) {
     console.error(err)
     res.status(500).json({ error: 'Server error' })

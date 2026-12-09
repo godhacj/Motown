@@ -40,3 +40,14 @@ export function fmtDuration(seconds) {
   const s = Math.max(0, Math.round(seconds || 0))
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
 }
+
+/* Editing works like WhatsApp: your own sent messages, for 15 minutes.
+   The server enforces the same window; this just decides whether to offer it. */
+export const EDIT_WINDOW_MS = 15 * 60 * 1000
+
+export function canEditMessage(m, now = Date.now()) {
+  if (!m || m.from !== 'me') return false
+  if (m.kind && m.kind !== 'text') return false
+  if (m.status === 'pending' || m.status === 'failed' || String(m.id).startsWith('local-')) return false
+  return now - new Date(m.time).getTime() < EDIT_WINDOW_MS
+}

@@ -1,16 +1,17 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { FiChevronDown, FiCornerUpLeft } from 'react-icons/fi'
+import { FiChevronDown, FiCornerUpLeft, FiEdit2 } from 'react-icons/fi'
 import API from '../../config/api'
 import useLongPress from '../../hooks/useLongPress'
 import MessageTicks from './MessageTicks'
 import GroupInviteCard from './GroupInviteCard'
 import VoiceNotePlayer from './VoiceNotePlayer'
-import { fmtDate, fmtTime, previewOf, resolveMediaUrl } from './format'
+import { canEditMessage, fmtDate, fmtTime, previewOf, resolveMediaUrl } from './format'
 
 const NEAR_BOTTOM_PX = 120
 
-function MessageRow({ message, isGroup, renderAvatar, onReply, onOpenImage, onJumpToQuote, onRetry, registerNode, onInviteRespond, onOpenGroup }) {
+function MessageRow({ message, isGroup, renderAvatar, onReply, onEdit, isEditing, onOpenImage, onJumpToQuote, onRetry, registerNode, onInviteRespond, onOpenGroup }) {
   const isMe = message.from === 'me'
+  const editable = !!onEdit && canEditMessage(message)
   const attachment = message.attachments?.[0]
   const [showActions, setShowActions] = useState(false)
 
@@ -20,14 +21,15 @@ function MessageRow({ message, isGroup, renderAvatar, onReply, onOpenImage, onJu
 
   useEffect(() => {
     if (!showActions) return
-    const dismiss = () => setShowActions(false)
+    // Taps on the action buttons themselves must land before they hide.
+    const dismiss = e => { if (!e.target?.closest?.('.ch-msg-actions')) setShowActions(false) }
     document.addEventListener('pointerdown', dismiss)
     return () => document.removeEventListener('pointerdown', dismiss)
   }, [showActions])
 
   return (
     <div
-      className={`ch-msg${isMe ? ' ch-msg--me' : ''}${showActions ? ' ch-msg--actions' : ''}`}
+      className={`ch-msg${isMe ? ' ch-msg--me' : ''}${showActions ? ' ch-msg--actions' : ''}${isEditing ? ' ch-msg--editing' : ''}`}
       ref={node => registerNode(message.id, node)}
       {...longPress}
     >
@@ -87,6 +89,7 @@ function MessageRow({ message, isGroup, renderAvatar, onReply, onOpenImage, onJu
         ) : message.text && <p className="ch-msg-text">{message.text}</p>}
 
         <span className="ch-msg-time">
+          {message.edited && <span className="ch-msg-edited">Edited</span>}
           {fmtTime(message.time)}
           {isMe && (
             <MessageTicks
@@ -99,15 +102,28 @@ function MessageRow({ message, isGroup, renderAvatar, onReply, onOpenImage, onJu
         </span>
       </div>
 
-      <button
-        type="button"
-        className="ch-msg-reply-btn"
-        onClick={() => { setShowActions(false); onReply(message) }}
-        aria-label="Reply to this message"
-        title="Reply"
-      >
-        <FiCornerUpLeft size={13} />
-      </button>
+      <div className="ch-msg-actions">
+        <button
+          type="button"
+          className="ch-msg-reply-btn"
+          onClick={() => { setShowActions(false); onReply(message) }}
+          aria-label="Reply to this message"
+          title="Reply"
+        >
+          <FiCornerUpLeft size={13} />
+        </button>
+        {editable && (
+          <button
+            type="button"
+            className="ch-msg-reply-btn ch-msg-edit-btn"
+            onClick={() => { setShowActions(false); onEdit(message) }}
+            aria-label="Edit this message"
+            title="Edit"
+          >
+            <FiEdit2 size={12} />
+          </button>
+        )}
+      </div>
     </div>
   )
 }
@@ -129,6 +145,8 @@ export default function MessageList({
   onRetry,
   onInviteRespond,
   onOpenGroup,
+  onEdit,
+  editingId = null,
 }) {
   const scrollRef  = useRef(null)
   const contentRef = useRef(null)
@@ -229,6 +247,8 @@ export default function MessageList({
                   registerNode={registerNode}
                   onInviteRespond={onInviteRespond}
                   onOpenGroup={onOpenGroup}
+                  onEdit={onEdit}
+                  isEditing={editingId === m.id}
                 />
               </div>}
             </React.Fragment>

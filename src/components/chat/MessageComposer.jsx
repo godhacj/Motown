@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react'
 import {
-  FiAlertCircle, FiCornerUpLeft, FiMic, FiPaperclip,
+  FiAlertCircle, FiCheck, FiCornerUpLeft, FiEdit2, FiMic, FiPaperclip,
   FiRotateCw, FiSend, FiSmile, FiTrash2, FiX,
 } from 'react-icons/fi'
 import API from '../../config/api'
@@ -41,6 +41,9 @@ export default function MessageComposer({
   onCancelReply,
   onSend,
   onTyping,
+  editing = null,      // { id, text, hasAttachment } — the message being edited
+  onCancelEdit,
+  onSaveEdit,          // (text) => Promise; rejects with an Error to show
 }) {
   const [draft, setDraft] = useState('')
   const [attachment, setAttachment] = useState(null)   // { kind, file, localUrl, name, duration?, status, progress, url?, error? }
@@ -48,6 +51,7 @@ export default function MessageComposer({
   const [recording, setRecording] = useState(null)     // { elapsed }
   const [error, setError] = useState('')
   const [sendQueued, setSendQueued] = useState(false)  // send pressed mid-upload
+  const [savingEdit, setSavingEdit] = useState(false)
 
   const inputRef       = useRef(null)
   const fileInputRef   = useRef(null)
@@ -104,6 +108,46 @@ export default function MessageComposer({
     recorderRef.current?.stream?.getTracks?.().forEach(t => t.stop())
     if (attachmentRef.current?.localUrl) URL.revokeObjectURL(attachmentRef.current.localUrl)
   }, [])
+
+  /* Editing: load the message's text into the box (caret at the end); leaving
+     edit mode clears it again so the old text can't be sent as a new message. */
+  const editingId = editing?.id || null
+  const wasEditingRef = useRef(false)
+  useEffect(() => {
+    if (editingId) {
+      wasEditingRef.current = true
+      setDraft(editing.text || '')
+      setShowEmoji(false)
+      setError('')
+      requestAnimationFrame(() => {
+        const el = inputRef.current
+        if (!el) return
+        el.focus()
+        const end = el.value.length
+        el.setSelectionRange(end, end)
+      })
+    } else if (wasEditingRef.current) {
+      wasEditingRef.current = false
+      setDraft('')
+      setSavingEdit(false)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [editingId])
+
+  const saveEdit = async () => {
+    if (savingEdit) return
+    const text = draft.trim()
+    if (!text && !editing.hasAttachment) { setError("A message can't be empty."); return }
+    if (text === (editing.text || '').trim()) { onCancelEdit?.(); return }
+    setSavingEdit(true)
+    setError('')
+    try {
+      await onSaveEdit?.(text)
+    } catch (err) {
+      setError(err.message || 'Could not save your edit.')
+      setSavingEdit(false)
+    }
+  }
 
   /* Grow the textarea with its content, up to the CSS max-height. */
   const autosize = useCallback(() => {
@@ -268,6 +312,7 @@ export default function MessageComposer({
 
   const handleSendClick = () => {
     if (disabled) return
+    if (editing) { saveEdit(); return }
     if (attachment?.status === 'uploading') { setSendQueued(true); return }
     if (attachment?.status === 'error') { setError('Attachment failed to upload — retry or remove it.'); return }
     doSend()
@@ -277,6 +322,7 @@ export default function MessageComposer({
   // line; off, Enter adds a line and only the send button (or Ctrl/⌘+Enter) sends.
   const { settings } = useSettings()
   const handleKey = e => {
+    if (e.key === 'Escape' && editing) { e.preventDefault(); onCancelEdit?.(); return }
     if (e.key !== 'Enter' || e.nativeEvent?.isComposing) return
     const sends = settings.enterToSend ? !e.shiftKey : (e.ctrlKey || e.metaKey)
     if (sends) { e.preventDefault(); handleSendClick() }
@@ -296,7 +342,7 @@ export default function MessageComposer({
     })
   }
 
-  const hasContent = !!draft.trim() || !!attachment
+  const hasContent = editing ? true : (!!draft.trim() || !!attachment)
   const busy = attachment?.status === 'uploading'
 
   return (
@@ -305,7 +351,20 @@ export default function MessageComposer({
         <EmojiPanel onPick={insertEmoji} onClose={() => setShowEmoji(false)} />
       )}
 
-      {replyTo && (
+      {editing && (
+        <div className="ch-reply-banner ch-edit-banner">
+          <FiEdit2 size={14} className="ch-reply-banner__icon" />
+          <div className="ch-reply-banner__body">
+            <span className="ch-reply-banner__name">Editing message</span>
+            <span className="ch-reply-banner__text">{editing.text || 'Add a caption'}</span>
+          </div>
+          <button className="ch-reply-banner__close" onClick={onCancelEdit} aria-label="Cancel editing">
+            <FiX size={14} />
+          </button>
+        </div>
+      )}
+
+      {replyTo && !editing && (
         <div className="ch-reply-banner">
           <FiCornerUpLeft size={14} className="ch-reply-banner__icon" />
           <div className="ch-reply-banner__body">
@@ -318,7 +377,7 @@ export default function MessageComposer({
         </div>
       )}
 
-      {attachment && (
+      {attachment && !editing && (
         <div className={`ch-attach-preview ch-attach-preview--${attachment.status}`}>
           <div className="ch-attach-preview__media">
             {attachment.kind === 'image'
@@ -401,7 +460,7 @@ export default function MessageComposer({
             className="ch-icon-btn"
             onClick={() => fileInputRef.current?.click()}
             aria-label="Add attachment"
-            disabled={disabled}
+            disabled={disabled || !!editing}
           >
             <FiPaperclip size={16} />
           </button>
@@ -409,7 +468,7 @@ export default function MessageComposer({
           <textarea
             ref={inputRef}
             className="ch-composer-input"
-            placeholder={placeholder}
+            placeholder={editing ? (editing.hasAttachment ? 'Add a caption…' : 'Edit your message…') : placeholder}
             value={draft}
             onChange={e => { setDraft(e.target.value); signalTyping() }}
             onBlur={stopTyping}
@@ -430,7 +489,16 @@ export default function MessageComposer({
             <FiSmile size={16} />
           </button>
 
-          {hasContent ? (
+          {editing ? (
+            <button
+              className={`ch-send-btn ch-send-btn--active${savingEdit ? ' ch-send-btn--busy' : ''}`}
+              onClick={handleSendClick}
+              disabled={disabled || savingEdit}
+              aria-label="Save edit"
+            >
+              {savingEdit ? <span className="ch-send-spinner" aria-hidden="true" /> : <FiCheck size={16} />}
+            </button>
+          ) : hasContent ? (
             <button
               className={`ch-send-btn ch-send-btn--active${busy ? ' ch-send-btn--busy' : ''}`}
               onClick={handleSendClick}
