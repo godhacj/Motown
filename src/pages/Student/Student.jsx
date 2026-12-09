@@ -184,11 +184,12 @@ function PartProfile({ tab, student }) {
       <div className="stu-profile-hero">
         <div className="stu-avatar-wrap">
           <Avatar name={fullName} src={student.avatar || null} size={80} />
-          <button className="stu-avatar-edit"><FiCamera size={13} /></button>
         </div>
         <div>
           <h2 className="stu-profile-hero__name">{fullName}</h2>
-          <p className="stu-profile-hero__id">{student.studentId} · {student.username}</p>
+          <p className="stu-profile-hero__id">
+            {[student.studentId, student.username !== student.studentId && student.username, student.status].filter(Boolean).join(' · ')}
+          </p>
           <div className="stu-chips">
             <span className="stu-chip stu-chip--accent"><FiLayers size={10} /> {student.program}</span>
             <span className="stu-chip"><FiHome size={10} /> {student.house}</span>
@@ -196,7 +197,6 @@ function PartProfile({ tab, student }) {
             <span className="stu-chip stu-chip--green">{student.campus}</span>
           </div>
         </div>
-        <button className="stu-edit-btn"><FiEdit2 size={13} /> Edit</button>
       </div>
 
       {tab === 'Personal' && (
@@ -664,6 +664,25 @@ function AcademicAssessment({ ACADEMIC }) {
           </tbody>
         </table>
       </div>
+      {/* Phones: the six-column table hides Total and Grade off-screen, so
+          show each subject as a row with its result and the breakdown below. */}
+      <ul className="stu-grade-list">
+        {subjects.map(s => {
+          const { total, grade } = computeTotal(s)
+          return (
+            <li key={s.name} className="stu-grade-li">
+              <div className="stu-grade-li__top">
+                <span className="stu-grade-li__name">{s.name}</span>
+                {total != null && <span className="stu-grade-li__total">{total}</span>}
+                <span className="stu-grade-badge" style={{ color: gradeColor(grade) }}>{grade}</span>
+              </div>
+              <span className="stu-grade-li__parts">
+                {s.noExam ? 'Exam not conducted this period' : `Ex ${s.ex} · Asgn ${s.asgn} · Proj ${s.proj} · Grp ${s.grp} · Exam ${s.exam}`}
+              </span>
+            </li>
+          )
+        })}
+      </ul>
     </div>
   )
 
@@ -751,28 +770,25 @@ function TranscriptView({ student, ACADEMIC }) {
         <table className="stu-transcript-table">
           <thead>
             <tr>
-              <th rowSpan={2} className="stu-tr-subj-head">SUBJECTS</th>
-              <th className="stu-tr-meta-head">YEAR: {selYear} &nbsp;|&nbsp; FORM: {formName}</th>
+              <th className="stu-tr-subj-head">SUBJECTS</th>
               {cols.map((c, i) => <th key={i}>Term {c.sem}</th>)}
             </tr>
           </thead>
           <tbody>
-            <tr><td colSpan={cols.length + 2} className="stu-tr-section-label">CORE</td></tr>
+            <tr><td colSpan={cols.length + 1} className="stu-tr-section-label">CORE</td></tr>
             {coreSubjects.map(subj => (
               <tr key={subj}>
                 <td className="stu-tr-subj">{subj}</td>
-                <td />
                 {cols.map((c, i) => {
                   const g = getGrade(subj, c)
                   return <td key={i} className="stu-tr-grade" style={{ color: gradeColor(g) }}>{g}</td>
                 })}
               </tr>
             ))}
-            <tr><td colSpan={cols.length + 2} className="stu-tr-section-label">ELECTIVE</td></tr>
+            <tr><td colSpan={cols.length + 1} className="stu-tr-section-label">ELECTIVE</td></tr>
             {electiveSubjects.map((subj, idx) => (
               <tr key={subj}>
                 <td className="stu-tr-subj">{idx + 1}. {subj}</td>
-                <td />
                 {cols.map((c, i) => {
                   const g = getGrade(subj, c)
                   return <td key={i} className="stu-tr-grade" style={{ color: gradeColor(g) }}>{g}</td>
@@ -824,6 +840,7 @@ function PartTranscript({ tab, student, ACADEMIC, ATTENDANCE }) {
 function PartClearance({ clearance }) {
   const departments = clearance?.departments || []
   const allCleared  = departments.length > 0 && departments.every(c => c.cleared)
+  const clearedCount = departments.filter(c => c.cleared).length
 
   const DEPT_COLOR = {
     'Library':                '#3b82f6',
@@ -841,6 +858,16 @@ function PartClearance({ clearance }) {
           : <><FiAlertCircle size={22} /> Outstanding items remain. Clear all departments before leaving.</>
         }
       </div>
+      {departments.length > 0 && (
+        <div className="stu-clearance-progress" aria-label={`${clearedCount} of ${departments.length} departments cleared`}>
+          <div className="stu-clearance-progress__text">
+            <strong>{clearedCount} of {departments.length}</strong> departments cleared
+          </div>
+          <div className="stu-clearance-progress__bar">
+            <span style={{ width: `${(clearedCount / departments.length) * 100}%` }} />
+          </div>
+        </div>
+      )}
       <div className="stu-clearance-list">
         {departments.map((c, i) => (
           <div key={i} className={`stu-clearance-item ${c.cleared ? 'stu-clearance-item--cleared' : 'stu-clearance-item--pending'}`}>
