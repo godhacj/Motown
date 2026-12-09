@@ -817,9 +817,36 @@ function PartGroups({ setSearchConfig, setConversationActions, openGroupId, onOp
         </div>
       ) : (
         <div className="ch-convo">
-          <button className="ch-back-btn" onClick={returnToList} aria-label="Back to conversations">
-            <FiArrowLeft size={18} />
-          </button>
+          {/* Group header: who's in it, and (for admins) a visible way to add people */}
+          <div className="ch-convo-head ch-group-head">
+            <button className="ch-back-btn" onClick={returnToList} aria-label="Back to conversations">
+              <FiArrowLeft size={18} />
+            </button>
+            <Avatar initials={active.initials} src={active.avatar ? resolveMediaUrl(API, active.avatar) : null} size={38} color={GROUP_COLORS[active.type]} />
+            <div className="ch-convo-head-info">
+              <span className="ch-convo-name">{active.name}</span>
+              <span className="ch-convo-sub">
+                <FiUsers size={11} /> {active.members} {active.members === 1 ? 'member' : 'members'}
+                {active.isAdmin && <span className="ch-group-head__role">· You're an admin</span>}
+              </span>
+            </div>
+            {active.isAdmin && !active.locked && (
+              <button type="button" className="ch-group-add-btn" onClick={() => setGroupDialog('add')} aria-label="Add people">
+                <FiUserPlus size={15} /> <span>Add people</span>
+              </button>
+            )}
+          </div>
+
+          {active.isAdmin && !active.locked && active.members <= 1 && (
+            <div className="ch-group-empty">
+              <span className="ch-group-empty__icon"><FiUserPlus size={18} /></span>
+              <div className="ch-group-empty__text">
+                <strong>It's just you here</strong>
+                <span>Add people from your chats, or invite anyone by their ID.</span>
+              </div>
+              <button type="button" className="ch-group-empty__btn" onClick={() => setGroupDialog('add')}>Add people</button>
+            </div>
+          )}
 
           <MessageList
             messages={active.messages}
