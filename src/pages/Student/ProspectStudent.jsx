@@ -15,6 +15,7 @@ import {
   validateStage, stageOfField, wordCount, dobBounds,
   ESSAY_MIN, ESSAY_MAX, PHOTO_MAX_MB, DOC_MAX_MB, DOC_MAX,
 } from './applicationRules'
+import { Icons } from '../../assets/icons'
 import '../../styles/Student/ProspectStudent.css'
 import { storeRenewedToken } from '../../config/session'
 
@@ -1114,7 +1115,19 @@ export default function ProspectStudent() {
   useEffect(() => {
     setNotchText('Application')
     setSearchConfig({ visible: false })
-    setSideMenu([])
+    // Same public menu as the rest of the site, plus the way back to sign-in.
+    // Leaving is safe: the application is kept on this device as a draft.
+    setSideMenu([
+      { title: 'Home',     to: '/',              icon: Icons.home },
+      { title: 'Gallery',  to: '/gallery',       icon: Icons.gallery },
+      { title: 'Library',  to: '/library',       icon: Icons.library },
+      { title: 'Shop',     to: '/pta-shop',      icon: Icons.shopping },
+      { title: 'Map',      to: '/map',           icon: Icons.map },
+      { title: 'Page',     to: '/page',          icon: Icons.page },
+      { title: 'About',    to: '/about',         icon: Icons.about },
+      { title: 'Student sign-in', to: '/login/student', icon: Icons.profile },
+      { title: 'Settings', to: '/settings',      icon: Icons.settings },
+    ])
     const t = setTimeout(() => {
       applyNotchTabs(STAGES.map(s => ({ label: s.label, value: s.value, icon: s.icon })))
     }, 0)
@@ -1142,6 +1155,15 @@ export default function ProspectStudent() {
     const t = setTimeout(() => saveDraft(form, activeStage), 400)
     return () => clearTimeout(t)
   }, [form, activeStage, submitResult])
+
+  /* …and straight away when they leave the page (e.g. from the side menu),
+     so the last few keystrokes aren't lost to the delay above. */
+  const latestRef = useRef({ form, activeStage, submitResult })
+  useEffect(() => { latestRef.current = { form, activeStage, submitResult } }, [form, activeStage, submitResult])
+  useEffect(() => () => {
+    const { form: f, activeStage: s, submitResult: done } = latestRef.current
+    if (!done && !isEmptyForm(f)) saveDraft(f, s)
+  }, [])
 
   /* Warn before leaving with unsaved uploads in flight. */
   useEffect(() => {
