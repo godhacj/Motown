@@ -566,3 +566,12 @@
     grid-template-columns: 1fr;
   }
 }
+
+/* Server error shown above the place-order button */
+.co-place-error {
+  display: flex; align-items: flex-start; gap: 8px;
+  margin: 0 0 12px; padding: 10px 12px; border-radius: 10px;
+  background: rgba(220, 38, 38, .08); color: #b91c1c;
+  font-size: .85rem; line-height: 1.4;
+}
+.co-place-error svg { flex-shrink: 0; margin-top: 2px; }

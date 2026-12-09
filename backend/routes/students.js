@@ -2,7 +2,7 @@ const express    = require('express')
 const crypto     = require('crypto')
 const bcrypt     = require('bcryptjs')
 const Student    = require('../models/Student')
-const { Assessment, Attendance, Achievement, Clearance } = require('../schema')
+const { Assessment, Attendance, Achievement, Clearance, Counter } = require('../schema')
 const { cleanApplication } = require('../utils/application')
 const {
   PasskeyError, registrationOptions, verifyRegistration, sealPasskey, openPasskey,
@@ -16,13 +16,19 @@ const router     = express.Router()
 
 // ─── Applicant credential + house-assignment helpers ───────────────────────
 
+// Atomic counter. The first time it runs (or if the counter was lost) it is
+// seeded from the highest *numeric* ACH-P id already in use, so ids keep going
+// past ACH-P-999 instead of colliding (a text sort puts 999 after 1000).
+const PROSPECT_PREFIX = 'ACH-P-'
 async function nextProspectStudentId() {
-  const last = await Student.findOne({ studentId: /^ACH-P-/ })
-    .sort({ studentId: -1 })
-    .select('studentId')
-    .lean()
-  const lastNum = last ? parseInt(last.studentId.slice('ACH-P-'.length), 10) || 0 : 0
-  return `ACH-P-${String(lastNum + 1).padStart(3, '0')}`
+  const exists = await Counter.findOne({ _id: 'prospectStudentId' }).lean()
+  if (!exists) {
+    const rows = await Student.find({ studentId: /^ACH-P-\d+$/ }).select('studentId').lean()
+    const max = rows.reduce((m, r) => Math.max(m, parseInt(r.studentId.slice(PROSPECT_PREFIX.length), 10) || 0), 0)
+    await Counter.findOneAndUpdate({ _id: 'prospectStudentId' }, { $max: { seq: max } }, { upsert: true })
+  }
+  const c = await Counter.findOneAndUpdate({ _id: 'prospectStudentId' }, { $inc: { seq: 1 } }, { new: true, upsert: true }).lean()
+  return `${PROSPECT_PREFIX}${String(c.seq).padStart(3, '0')}`
 }
 
 function randomPassword() {
@@ -256,6 +262,56 @@ router.post('/login', loginLimiter, async (req, res) => {
 // GET /api/students/:studentId/profile
 // Returns the full student profile including assessments, attendance,
 // achievements, and clearance — used by the Student page.
+// PATCH /api/students/:studentId/profile — the student updates their own
+// photo and contact details. Everything else on the record (name, programme,
+// class, house, guardians, results) stays with the school.
+const profileLimiter = rateLimit({ windowMs: 15 * 60 * 1000, max: 20, key: (req) => `${req.auth?.id || req.ip}|profile` })
+const PHOTO_URL = /^(https:\/\/res\.cloudinary\.com\/|\/media\/)[^\s"'<>]+$/
+router.patch('/:studentId/profile', requireUser('student', 'admin'), mustBeSelf({ params: ['studentId'] }), profileLimiter, async (req, res) => {
+  const body = req.body || {}
+  const set = {}
+  const unset = {}
+  const text = (key, max) => {
+    if (!(key in body)) return null
+    const v = typeof body[key] === 'string' ? body[key].trim() : ''
+    if (v.length > max) return `${key} is too long`
+    if (v) set[key] = v; else unset[key] = 1
+    return null
+  }
+  const err = text('homeAddress', 200) || text('poBox', 60)
+  if (err) return res.status(400).json({ error: err })
+
+  if ('email' in body) {
+    const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : ''
+    if (email && !/^\S+@\S+\.\S+$/.test(email)) return res.status(400).json({ error: 'Enter a valid email address' })
+    if (email) set.email = email; else unset.email = 1
+  }
+  if ('avatar' in body) {
+    const url = typeof body.avatar === 'string' ? body.avatar.trim() : ''
+    if (url && (!PHOTO_URL.test(url) || url.length > 500)) return res.status(400).json({ error: 'Upload the photo first, then save' })
+    if (url) set.avatar = url; else unset.avatar = 1
+  }
+  if (!Object.keys(set).length && !Object.keys(unset).length) return res.status(400).json({ error: 'Nothing to update' })
+
+  try {
+    if (set.email) {
+      const taken = await Student.findOne({ email: set.email, studentId: { $ne: req.params.studentId } }).select('_id').lean()
+      if (taken) return res.status(409).json({ error: 'That email is already used by another account' })
+    }
+    const update = {}
+    if (Object.keys(set).length) update.$set = set
+    if (Object.keys(unset).length) update.$unset = unset
+    const student = await Student.findOneAndUpdate({ studentId: req.params.studentId }, update, { new: true, runValidators: true })
+      .select('avatar email homeAddress poBox').lean()
+    if (!student) return res.status(404).json({ error: 'Student not found' })
+    res.json({ avatar: student.avatar || null, email: student.email || null, homeAddress: student.homeAddress || null, poBox: student.poBox || null })
+  } catch (e) {
+    if (e?.code === 11000) return res.status(409).json({ error: 'That email is already used by another account' })
+    console.error(e)
+    res.status(500).json({ error: 'Server error' })
+  }
+})
+
 router.get('/:studentId/profile', requireUser('student', 'admin'), mustBeSelf({ params: ['studentId'] }), async (req, res) => {
   try {
     const student = await Student.findOne({ studentId: req.params.studentId }).lean()

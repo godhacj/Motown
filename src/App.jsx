@@ -92,16 +92,6 @@ function App() {
               <Route path="syllabus" element={<Syllabus />} />
             </Route>
 
-            {/* Core (nested) */}
-            <Route path="">
-              <Route path="about" element={<About />} />
-              <Route path="gallery" element={<Gallery />} />
-              <Route path="map" element={<Map />} />
-              <Route path="page" element={<Page />} />
-              <Route path="pta-shop" element={<PtaShop />} />
-              <Route path="pta-shop/checkout" element={<Checkout />} />
-            </Route>
-
             {/* Login (nested) */}
             <Route path="login">
               <Route path="admin" element={<AdminLogin />} />

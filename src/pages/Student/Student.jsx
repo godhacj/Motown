@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useRef, useCallback } from 'react'
+import React, { useEffect, useState, useRef, useCallback, useMemo } from 'react'
 import { useOutletContext, useNavigate } from 'react-router-dom'
 import {
   FiUser, FiAward, FiFileText, FiBookOpen, FiChevronRight, FiChevronLeft,
@@ -13,6 +13,7 @@ import { useSocket } from '../../contexts/SocketContext.jsx'
 import { useSettings } from '../../contexts/SettingsContext.jsx'
 import StatusScreen from '../../components/StatusScreen'
 import PartHouse from './PartHouse'
+import EditProfileDialog from './EditProfileDialog'
 import { describeLoadError } from '../../components/statusMessages'
 import '../../styles/Student/Student.css'
 
@@ -168,16 +169,24 @@ const SUB_TABS = {
   clearance:  null,
 }
 
-const IS_OUTGOING    = true
-const VISIBLE_PARTS  = IS_OUTGOING ? PARTS : PARTS.filter(p => !p.conditional)
+const STATUS_IDX     = PARTS.findIndex(p => p.value === 'status')
+
+// Clearance is for students on their way out: final year (SHS 3), graduated,
+// or anyone the school has already opened a clearance record for.
+function isOutgoing(data) {
+  const s = data?.student
+  if (!s) return false
+  return s.classLevel === 'SHS 3' || s.status === 'Graduated' || (data.clearance?.departments?.length || 0) > 0
+}
 
 /* ─────────────────────────────────────────────
    PART COMPONENTS
 ───────────────────────────────────────────── */
 
-function PartProfile({ tab, student }) {
+function PartProfile({ tab, student, onStudentUpdate }) {
   const fullName = [student.firstName, student.middleName, student.lastName].filter(Boolean).join(' ')
   const age      = new Date().getFullYear() - new Date(student.dob).getFullYear()
+  const [editing, setEditing] = useState(false)
 
   return (
     <div className="stu-part-content">
@@ -197,7 +206,18 @@ function PartProfile({ tab, student }) {
             <span className="stu-chip stu-chip--green">{student.campus}</span>
           </div>
         </div>
+        <button type="button" className="stu-edit-btn stu-hero-edit" onClick={() => setEditing(true)}>
+          <FiEdit2 size={14} /> <span>Edit</span>
+        </button>
       </div>
+
+      {editing && (
+        <EditProfileDialog
+          student={student}
+          onClose={() => setEditing(false)}
+          onSaved={(patch) => { onStudentUpdate(patch); setEditing(false) }}
+        />
+      )}
 
       {tab === 'Personal' && (
         <Card title="Personal Information">
@@ -962,16 +982,20 @@ export default function Student() {
 
   // Opens on the section chosen in Settings → Start pages (Status by default).
   const { settings } = useSettings()
+  // Indexes PARTS; clearance (always last) is dropped below for students who
+  // aren't outgoing, and the index falls back to Status if it pointed there.
   const [partIdx,   setPartIdx]   = useState(() => {
-    const i = VISIBLE_PARTS.findIndex(p => p.value === settings.studentStartSection)
-    return i >= 0 ? i : VISIBLE_PARTS.findIndex(p => p.value === 'status')
+    const i = PARTS.findIndex(p => p.value === settings.studentStartSection)
+    return i >= 0 ? i : STATUS_IDX
   })
   const [activeTab, setActiveTab] = useState(null)
   const [data,      setData]      = useState(null)   // { student, assessments, attendance, achievement, clearance }
   const [loading,   setLoading]   = useState(true)
   const [error,     setError]     = useState(null)
 
-  const currentPart = VISIBLE_PARTS[partIdx]
+  const outgoing     = isOutgoing(data)
+  const visibleParts = useMemo(() => (outgoing ? PARTS : PARTS.filter(p => !p.conditional)), [outgoing])
+  const currentPart  = visibleParts[partIdx] || visibleParts[STATUS_IDX]
   const tabs        = SUB_TABS[currentPart.value] || null
 
   const navigate = useNavigate()
@@ -1051,10 +1075,20 @@ export default function Student() {
     return () => window.removeEventListener('notchTabChange', handler)
   }, [])
 
-  const goToPart = useCallback((idx) => {
-    const clamped = Math.max(0, Math.min(VISIBLE_PARTS.length - 1, idx))
-    setPartIdx(clamped)
+  // Merge saved profile fields into the loaded record (no refetch needed).
+  const updateStudent = useCallback((patch) => {
+    setData((d) => (d ? { ...d, student: { ...d.student, ...patch } } : d))
   }, [])
+
+  const goToPart = useCallback((idx) => {
+    const clamped = Math.max(0, Math.min(visibleParts.length - 1, idx))
+    setPartIdx(clamped)
+  }, [visibleParts.length])
+
+  // Once data loads, a start section that isn't available resolves to Status.
+  useEffect(() => {
+    if (!loading && partIdx >= visibleParts.length) setPartIdx(STATUS_IDX)
+  }, [loading, partIdx, visibleParts.length])
 
   if (loading) {
     return (
@@ -1102,7 +1136,7 @@ export default function Student() {
   return (
     <div className="stu-main">
       <div className="stu-page">
-        {currentPart.value === 'profile'    && <PartProfile    tab={activeTab} student={student} />}
+        {currentPart.value === 'profile'    && <PartProfile    tab={activeTab} student={student} onStudentUpdate={updateStudent} />}
         {currentPart.value === 'records'    && <PartRecords    tab={activeTab} achievement={achievement} />}
         {currentPart.value === 'status'     && <PartStatus     student={student} />}
         {currentPart.value === 'house'      && <PartHouse      tab={activeTab} student={student} />}
@@ -1111,7 +1145,7 @@ export default function Student() {
       </div>
 
       <PartNavButton
-        parts={VISIBLE_PARTS}
+        parts={visibleParts}
         currentIdx={partIdx}
         onNext={goToPart}
         onPrev={() => goToPart(partIdx - 1)}

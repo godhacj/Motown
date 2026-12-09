@@ -382,6 +382,14 @@ const orderSchema = new mongoose.Schema({
   buyerEmail:    { type: String, required: true },
   buyerPhone:    { type: String },
   deliveryNote:  { type: String },
+  // How the order reaches the buyer. Fee is set by the server, never the client.
+  delivery: {
+    option:  { type: String, enum: ['school','standard','express'], default: 'school' },
+    fee:     { type: Number, default: 0 },
+    address: { type: String },
+    city:    { type: String },
+    region:  { type: String },
+  },
   items:         [orderItemSchema],
   total:         { type: Number, required: true },
   paymentMethod: { type: String, enum: ['Mobile Money','Cash','Card','Bank Transfer'] },
@@ -1644,6 +1652,15 @@ userSettingsSchema.index({ userId: 1 })
 
 const UserSettings = mongoose.models.UserSettings || mongoose.model('UserSettings', userSettingsSchema)
 
+// Named sequences (e.g. 'prospectStudentId'). Incremented atomically so two
+// requests at once never get the same number, and numbers never sort as text.
+const counterSchema = new mongoose.Schema({
+  _id: { type: String },
+  seq: { type: Number, default: 0 },
+}, { versionKey: false })
+
+const Counter = mongoose.models.Counter || mongoose.model('Counter', counterSchema)
+
 // ─────────────────────────────────────────────────────────────────────────────
 // EXPORTS  — import any model in any route/seed file
 // ─────────────────────────────────────────────────────────────────────────────
@@ -1670,6 +1687,7 @@ const models = {
   AuditLog,
   Reaction,
   UserSettings,
+  Counter,
 }
 
 module.exports = models
