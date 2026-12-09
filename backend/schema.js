@@ -575,8 +575,21 @@ const messageSchema = new mongoose.Schema({
   groupName:    { type: String },
   groupType:    { type: String, enum: ['class','club','prefect','house','staff','general'] },
   groupAvatar:  { type: String },
+  groupDescription: { type: String },
   isLocked:     { type: Boolean, default: false },
   totalMembers: { type: Number },
+  // Groups people create themselves from Chat → Groups. The creator is the
+  // first admin; only admins add members or send invites.
+  createdBy:    { type: mongoose.Schema.Types.ObjectId },
+  admins:       [{ type: mongoose.Schema.Types.ObjectId }],
+  // People invited by ID (not in the inviter's chats). They join only once
+  // they accept the invite card sent to their inbox.
+  invites: [{
+    inviteeId: { type: mongoose.Schema.Types.ObjectId, required: true },
+    invitedBy: { type: mongoose.Schema.Types.ObjectId },
+    invitedAt: { type: Date, default: Date.now },
+    status:    { type: String, enum: ['pending','accepted','declined'], default: 'pending' },
+  }],
 
   messages: [{
     senderId:     { type: mongoose.Schema.Types.ObjectId, required: true },
@@ -598,10 +611,22 @@ const messageSchema = new mongoose.Schema({
       type:       { type: String },
     },
     edited:       { type: Boolean, default: false },
+    // text   — an ordinary message
+    // system — "Ama created the group", "Kofi joined" (centred, no bubble)
+    // invite — a group invitation card in a direct chat, with Join/Decline
+    kind:         { type: String, enum: ['text','system','invite'], default: 'text' },
+    invite: {
+      groupId:          { type: mongoose.Schema.Types.ObjectId },
+      groupName:        { type: String },
+      groupAvatar:      { type: String },
+      groupDescription: { type: String },
+      status:           { type: String, enum: ['pending','accepted','declined','expired'] },
+    },
   }],
 }, { timestamps: true })
 
 messageSchema.index({ participants: 1 })
+messageSchema.index({ 'invites.inviteeId': 1 })
 messageSchema.index({ groupType: 1 })
 
 const Message = mongoose.models.Message || mongoose.model('Message', messageSchema)

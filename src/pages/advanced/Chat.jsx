@@ -14,7 +14,8 @@ import API from '../../config/api'
 import MessageList from '../../components/chat/MessageList'
 import MessageComposer from '../../components/chat/MessageComposer'
 import AttachmentLightbox from '../../components/chat/AttachmentLightbox'
-import { fmtDate, fmtListTime, previewOf } from '../../components/chat/format'
+import CreateGroupDialog from '../../components/chat/CreateGroupDialog'
+import { fmtDate, fmtListTime, previewOf, resolveMediaUrl } from '../../components/chat/format'
 import { io } from 'socket.io-client'
 import { useSocket } from '../../contexts/SocketContext.jsx'
 
@@ -64,10 +65,12 @@ const REPORT_TEMPLATES = [
 ───────────────────────────────────────────── */
 function Avatar({ initials, src, size = 40, online = false, color }) {
   const bg = color || 'var(--color-accent)'
+  // A picture that fails to load (deleted, offline) falls back to initials.
+  const [failed, setFailed] = useState(null)
   return (
     <div className="ch-avatar-wrap" style={{ width: size, height: size, flexShrink: 0 }}>
-      {src
-        ? <img src={src} alt={initials} className="ch-avatar" style={{ width: size, height: size }} />
+      {src && failed !== src
+        ? <img src={src} alt="" className="ch-avatar" style={{ width: size, height: size }} onError={() => setFailed(src)} />
         : (
           <div className="ch-avatar ch-avatar--init" style={{ width: size, height: size, background: bg, fontSize: size * 0.34 }}>
             {initials}
@@ -235,7 +238,7 @@ function useReceipts(socket, kind, setThreads) {
 /* ─────────────────────────────────────────────
    PART 1 — INBOX
 ───────────────────────────────────────────── */
-function PartInbox({ setSearchConfig, setConversationActions }) {
+function PartInbox({ setSearchConfig, setConversationActions, onOpenGroup }) {
   const userId = currentUserId()
   const { socket, refetchUnreadCount } = useSocket() || {}
   const [activeId, setActiveId] = useState(null)
@@ -259,9 +262,47 @@ function PartInbox({ setSearchConfig, setConversationActions }) {
       .catch(() => setLoading(false))
   }, [userId])
 
+  const threadsRef = useRef(threads)
+  useEffect(() => { threadsRef.current = threads }, [threads])
+  // Reload the list (keeping the open conversation) — for a message that
+  // arrives in a chat we haven't loaded yet.
+  const reloadThreads = useCallback(() => {
+    if (!userId) return
+    fetch(`${API}/api/messages/inbox/${userId}`)
+      .then(r => r.json())
+      .then(json => { if (Array.isArray(json)) setThreads(json) })
+      .catch(() => {})
+  }, [userId])
+
   const active = threads.find(t => t.id === activeId)
   const typingNamesFor = usePeerTyping(socket)
   useReceipts(socket, 'direct', setThreads)
+
+  // Group invite cards: keep their Join/Declined/Accepted state in sync.
+  const setInviteStatus = useCallback((groupId, status, threadIds) => {
+    setThreads(prev => prev.map(t => (threadIds && !threadIds.includes(t.id)) ? t : {
+      ...t,
+      messages: t.messages.map(m => m.kind === 'invite' && m.invite?.groupId === groupId ? { ...m, invite: { ...m.invite, status } } : m),
+    }))
+  }, [])
+  useEffect(() => {
+    if (!socket) return
+    const onUpdated = ({ groupId, status, threadIds }) => setInviteStatus(groupId, status, threadIds)
+    socket.on('invite-updated', onUpdated)
+    return () => socket.off('invite-updated', onUpdated)
+  }, [socket, setInviteStatus])
+
+  const respondToInvite = useCallback(async (message, accept) => {
+    const groupId = message.invite?.groupId
+    const res = await fetch(`${API}/api/messages/groups/${groupId}/invite-response`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ userId, accept }),
+    })
+    const data = await res.json().catch(() => ({}))
+    if (data.status) setInviteStatus(groupId, data.status)
+    if (!res.ok) throw new Error(data.error || 'Could not respond to the invite')
+  }, [userId, setInviteStatus])
 
   // Live-append incoming direct messages; keep unread counts in sync
   useEffect(() => {
@@ -269,9 +310,10 @@ function PartInbox({ setSearchConfig, setConversationActions }) {
     const handler = ({ threadId, type, message }) => {
       if (type !== 'direct') return
       const isActive = threadId === activeIdRef.current
+      // A chat we don't have yet (e.g. a group invite from someone new):
+      // reload the list so it shows up.
+      if (!threadsRef.current.some(t => t.id === threadId)) { reloadThreads(); return }
       setThreads(prev => {
-        const exists = prev.some(t => t.id === threadId)
-        if (!exists) return prev
         return prev.map(t => t.id !== threadId ? t : {
           ...t,
           lastMsg: previewOf(message),
@@ -290,7 +332,7 @@ function PartInbox({ setSearchConfig, setConversationActions }) {
     }
     socket.on('new-message', handler)
     return () => socket.off('new-message', handler)
-  }, [socket, userId, refetchUnreadCount])
+  }, [socket, userId, refetchUnreadCount, reloadThreads])
 
   // Mark the selected thread as read
   useEffect(() => {
@@ -457,6 +499,8 @@ function PartInbox({ setSearchConfig, setConversationActions }) {
             onReply={setReplyTo}
             onOpenImage={setLightbox}
             onRetry={retry}
+            onInviteRespond={respondToInvite}
+            onOpenGroup={onOpenGroup}
           />
 
           <MessageComposer
@@ -480,7 +524,7 @@ function PartInbox({ setSearchConfig, setConversationActions }) {
 /* ─────────────────────────────────────────────
    PART 2 — GROUPS
 ───────────────────────────────────────────── */
-function PartGroups({ setSearchConfig, setConversationActions }) {
+function PartGroups({ setSearchConfig, setConversationActions, openGroupId, onOpenedGroup }) {
   const userId = currentUserId()
   const { socket, refetchUnreadCount } = useSocket() || {}
   const [activeId, setActiveId] = useState(null)
@@ -491,10 +535,26 @@ function PartGroups({ setSearchConfig, setConversationActions }) {
   const [mobileView, setMobileView] = useState('list')
   const [replyTo, setReplyTo] = useState(null)
   const [lightbox, setLightbox] = useState(null)
+  const [groupDialog, setGroupDialog] = useState(null) // null | 'create' | 'add'
   const activeIdRef = useRef(activeId)
 
   useEffect(() => { activeIdRef.current = activeId }, [activeId])
   useEffect(() => { setReplyTo(null) }, [activeId])
+
+  // Put a group at the top of the list (new, or updated by the server).
+  const upsertGroup = useCallback(group => {
+    setGroups(prev => [group, ...prev.filter(g => g.id !== group.id)])
+  }, [])
+
+  // Added to a group, or joined one from an invite on another screen/device.
+  useEffect(() => {
+    if (!socket) return
+    const onAdded = ({ group }) => { if (group?.id) upsertGroup(group) }
+    const onUpdated = ({ groupId, members }) => setGroups(prev => prev.map(g => g.id === groupId ? { ...g, members } : g))
+    socket.on('group-added', onAdded)
+    socket.on('group-updated', onUpdated)
+    return () => { socket.off('group-added', onAdded); socket.off('group-updated', onUpdated) }
+  }, [socket, upsertGroup])
 
   useEffect(() => {
     try {
@@ -507,6 +567,14 @@ function PartGroups({ setSearchConfig, setConversationActions }) {
       .then(json => { setGroups(json); setActiveId(json[0]?.id ?? null); setLoading(false) })
       .catch(() => setLoading(false))
   }, [userId])
+
+  // Opened from "Open group" on an invite card in the inbox.
+  useEffect(() => {
+    if (!openGroupId || loading || !groups.some(g => g.id === openGroupId)) return
+    setActiveId(openGroupId)
+    setMobileView('conversation')
+    onOpenedGroup?.()
+  }, [openGroupId, loading, groups, onOpenedGroup])
 
   const active = groups.find(g => g.id === activeId)
   const typingNamesFor = usePeerTyping(socket)
@@ -523,7 +591,7 @@ function PartGroups({ setSearchConfig, setConversationActions }) {
         if (!exists) return prev
         return prev.map(g => g.id !== threadId ? g : {
           ...g,
-          lastMsg: `${message.name}: ${previewOf(message)}`,
+          lastMsg: message.kind === 'system' ? previewOf(message) : `${message.name}: ${previewOf(message)}`,
           time: message.time,
           unread: isActive ? g.unread : g.unread + 1,
           messages: [...g.messages, message],
@@ -578,7 +646,7 @@ function PartGroups({ setSearchConfig, setConversationActions }) {
   useEffect(() => {
     if (!active) { setConversationActions?.(null); return }
     setConversationActions?.([
-      { icon: <FiUserPlus size={16} />, label: 'Add member', onClick: () => {} },
+      ...(active.isAdmin ? [{ icon: <FiUserPlus size={16} />, label: 'Add people', onClick: () => setGroupDialog('add') }] : []),
       { icon: <FiMoreVertical size={16} />, label: 'More options', onClick: () => {} },
     ])
     return () => setConversationActions?.(null)
@@ -640,18 +708,18 @@ function PartGroups({ setSearchConfig, setConversationActions }) {
       {/* Group list */}
       <div className="ch-list">
         <div className="ch-list-head">
-          <button className="ch-new-btn"><FiPlus size={14} /> New Group</button>
+          <button className="ch-new-btn" onClick={() => setGroupDialog('create')}><FiPlus size={14} /> Create group</button>
         </div>
         <div className="ch-list-scroll">
           {filteredGroups.length === 0 ? (
-            <p className="ch-empty">No messages yet.</p>
+            <p className="ch-empty">{searchQuery ? 'No groups match.' : 'No groups yet — create one to get started.'}</p>
           ) : filteredGroups.map(g => (
             <button
               key={g.id}
               className={`ch-thread${activeId === g.id ? ' ch-thread--active' : ''}`}
               onClick={() => { setActiveId(g.id); enterConversation() }}
             >
-              <Avatar initials={g.initials} color={GROUP_COLORS[g.type]} />
+              <Avatar initials={g.initials} src={g.avatar ? resolveMediaUrl(API, g.avatar) : null} color={GROUP_COLORS[g.type]} />
               <div className="ch-thread-body">
                 <div className="ch-thread-top">
                   <span className="ch-thread-name">
@@ -710,6 +778,20 @@ function PartGroups({ setSearchConfig, setConversationActions }) {
 
           {lightbox && <AttachmentLightbox attachment={lightbox} onClose={() => setLightbox(null)} />}
         </div>
+      )}
+
+      {groupDialog && (
+        <CreateGroupDialog
+          mode={groupDialog}
+          group={groupDialog === 'add' ? active : null}
+          userId={userId}
+          onClose={() => setGroupDialog(null)}
+          onDone={group => {
+            if (!group) return
+            upsertGroup(group)
+            if (groupDialog === 'create') { setActiveId(group.id); enterConversation() }
+          }}
+        />
       )}
     </div>
   )
@@ -1373,6 +1455,13 @@ export default function Chat() {
   const { setSideMenu, setSearchConfig, setConversationActions, setNotchText, applyNotchTabs, setNotchActiveTab, setHideTopbar } = useOutletContext()
   const { unreadCount } = useSocket() || {}
   const [part, setPart] = useState('inbox')
+  const [openGroupId, setOpenGroupId] = useState(null)
+  const openGroup = useCallback(groupId => {
+    setOpenGroupId(groupId)
+    setPart('groups')
+    setNotchActiveTab('groups')
+  }, [setNotchActiveTab])
+  const clearOpenGroup = useCallback(() => setOpenGroupId(null), [])
 
   useEffect(() => {
     setNotchText('Chat')
@@ -1421,8 +1510,8 @@ export default function Chat() {
   return (
     <div className="ch-main">
       <div className="ch-body">
-        {part === 'inbox'      && <PartInbox setSearchConfig={setSearchConfig} setConversationActions={setConversationActions} />}
-        {part === 'groups'     && <PartGroups setSearchConfig={setSearchConfig} setConversationActions={setConversationActions} />}
+        {part === 'inbox'      && <PartInbox setSearchConfig={setSearchConfig} setConversationActions={setConversationActions} onOpenGroup={openGroup} />}
+        {part === 'groups'     && <PartGroups setSearchConfig={setSearchConfig} setConversationActions={setConversationActions} openGroupId={openGroupId} onOpenedGroup={clearOpenGroup} />}
         {part === 'conference' && <PartConference setHideTopbar={setHideTopbar} />}
         {part === 'report'     && <PartReport />}
       </div>
