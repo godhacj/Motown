@@ -67,7 +67,7 @@
    move from the bottom-right corner to the bottom-left. */
 :root[data-hand="left"] .stu-nav-wrapper,
 :root[data-hand="left"] .tea-nav-wrapper,
-:root[data-hand="left"] .sn-wrapper,
+:root[data-hand="left"] .sn-wrapper:not(.map-tags),
 :root[data-hand="left"] .sib-wrapper {
   right: auto;
   left: 2.5rem;
@@ -85,7 +85,7 @@
   :root[data-hand="left"] .stu-nav-wrapper,
   :root[data-hand="left"] .tea-nav-wrapper,
   :root[data-hand="left"] .sib-wrapper { left: 1.25rem; right: 1.25rem; align-items: stretch; }
-  :root[data-hand="left"] .sn-wrapper { left: 1rem; }
+  :root[data-hand="left"] .sn-wrapper:not(.map-tags) { left: 1rem; }
 }
 
 /* ── TAB NAMES IN THE NOTCH (phones) ────────────────────────── */

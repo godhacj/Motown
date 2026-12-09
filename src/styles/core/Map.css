@@ -37,53 +37,6 @@
 }
 
 
-/* ── Category filter chips ── */
-.map-filter-chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  padding: 2px 0;
-}
-
-.map-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 5px 12px;
-  background: var(--background-elevated);
-  border: 1px solid var(--border-color);
-  border-radius: 999px;
-  font-family: var(--font-name);
-  font-size: 0.75rem;
-  font-weight: 500;
-  color: var(--color-text-secondary);
-  cursor: pointer;
-  box-shadow: 0 2px 8px rgba(0,0,0,0.12);
-  -webkit-backdrop-filter: blur(8px);
-  backdrop-filter: blur(8px);
-  transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease, transform 0.15s ease;
-  white-space: nowrap;
-}
-
-.map-chip:hover {
-  transform: translateY(-1px);
-  border-color: var(--border-color-strong);
-  color: var(--color-text-primary);
-}
-
-.map-chip--active {
-  background: var(--color-accent);
-  border-color: var(--color-accent);
-  color: #fff;
-}
-
-.map-chip__dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  flex-shrink: 0;
-}
-
 /* ── Search results dropdown ── */
 .map-results {
   background: var(--background-elevated);
@@ -152,24 +105,71 @@
 }
 
 /* ═══════════════════════════════════════════
-   MAP CONTROLS  (bottom-right column)
+   MAP TOOLS DOCK  (draggable, tuck-away)
+   Placed in px by MapToolDock.jsx; starts bottom-right.
 ═══════════════════════════════════════════ */
-.map-controls {
+.map-dock {
   position: absolute;
-  bottom: 24px;
-  right: 16px;
-  z-index: 900;
+  z-index: 930; /* under the location tags so their menu opens over it */
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 4px;
+  background: var(--background-elevated);
+  border: 1px solid var(--border-color);
+  border-radius: 16px;
+  box-shadow: 0 4px 16px rgba(0,0,0,0.2);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+  transition: box-shadow 0.2s ease, transform 0.2s ease, border-radius 0.25s ease;
+  touch-action: none;
+}
+.map-dock--dragging {
+  box-shadow: 0 14px 34px rgba(0,0,0,0.3);
+  transform: scale(1.04);
+  cursor: grabbing;
+}
+.map-dock--collapsed { border-radius: 14px; }
+
+/* Grab handle — tap to tuck away / bring back, drag to move */
+.map-dock__handle {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 22px;
+  border: none;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--color-text-muted);
+  font-size: 1.05rem;
+  cursor: grab;
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+  transition: background 0.15s ease, color 0.15s ease, height 0.25s ease;
+}
+.map-dock__handle:hover { background: var(--background-hover); color: var(--color-text-primary); }
+.map-dock--dragging .map-dock__handle { cursor: grabbing; }
+.map-dock--collapsed .map-dock__handle {
+  height: 36px;
+  color: var(--color-text-primary);
+}
+
+/* Tools fold away smoothly (0fr ↔ 1fr row) */
+.map-dock__body {
+  display: grid;
+  grid-template-rows: 1fr;
+  transition: grid-template-rows 0.28s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.2s ease;
+}
+.map-dock--collapsed .map-dock__body { grid-template-rows: 0fr; opacity: 0; }
+.map-dock__tools {
+  min-height: 0;
+  overflow: hidden;
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 4px;
-  background: var(--background-elevated);
-  border: 1px solid var(--border-color);
-  border-radius: 14px;
-  padding: 6px;
-  box-shadow: 0 4px 16px rgba(0,0,0,0.2);
-  -webkit-backdrop-filter: blur(10px);
-  backdrop-filter: blur(10px);
+  padding-top: 2px;
 }
 
 .map-ctrl-btn {
@@ -178,7 +178,8 @@
   justify-content: center;
   width: 36px;
   height: 36px;
-  border-radius: 8px;
+  flex-shrink: 0;
+  border-radius: 10px;
   border: none;
   background: transparent;
   color: var(--color-text-primary);
@@ -199,16 +200,17 @@
 .map-ctrl-divider {
   width: 24px;
   height: 1px;
+  flex-shrink: 0;
   background: var(--border-color);
   margin: 2px 0;
 }
 
-/* Layer picker popup */
+/* Layer picker — opens beside the dock, on whichever side has room */
 .map-layer-picker {
   position: absolute;
-  bottom: 24px;
-  right: 68px;
-  z-index: 910;
+  bottom: 0;
+  right: calc(100% + 8px);
+  z-index: 1;
   background: var(--background-elevated);
   border: 1px solid var(--border-color);
   border-radius: var(--radius-lg);
@@ -216,7 +218,11 @@
   overflow: hidden;
   -webkit-backdrop-filter: blur(12px);
   backdrop-filter: blur(12px);
+  animation: map-pop 0.18s ease both;
 }
+.map-dock--opens-right .map-layer-picker { right: auto; left: calc(100% + 8px); }
+
+@keyframes map-pop { from { opacity: 0; transform: scale(0.96); } }
 
 .map-layer-btn {
   display: block;
@@ -240,6 +246,26 @@
 .map-layer-btn--active {
   color: var(--color-accent);
   font-weight: 600;
+}
+
+/* ═══════════════════════════════════════════
+   LOCATION TAGS  (SectionNav, bottom-centre)
+═══════════════════════════════════════════ */
+.map-shell .sn-wrapper.map-tags {
+  position: absolute;
+  left: 50%;
+  right: auto;
+  bottom: calc(1.5rem + env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  align-items: center;
+  z-index: 940;
+  animation: none;
+}
+.map-shell .sn-wrapper.map-tags .sn-menu { transform-origin: bottom center; }
+.map-tag-dot {
+  display: inline-block;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1.5px var(--background-elevated), 0 0 0 2.5px rgba(0, 0, 0, 0.12);
 }
 
 /* ═══════════════════════════════════════════
@@ -374,7 +400,7 @@
 ═══════════════════════════════════════════ */
 .map-count-badge {
   position: absolute;
-  bottom: 8px;
+  top: calc(4.5em + 18px + 14px);
   left: 50%;
   transform: translateX(-50%);
   z-index: 900;
@@ -422,6 +448,11 @@
   }
 }
 
+/* Detail card sits above the centred tags where they'd overlap */
+@media (min-width: 601px) and (max-width: 1100px) {
+  .map-detail { bottom: calc(1.5rem + 52px + 16px); }
+}
+
 /* ═══════════════════════════════════════════
    RESPONSIVE — MOBILE  ≤600px
 ═══════════════════════════════════════════ */
@@ -431,11 +462,6 @@
     left: 10px;
     right: 10px;
     width: auto;
-  }
-
-  .map-controls {
-    bottom: 120px;
-    right: 10px;
   }
 
   /* Detail panel becomes a bottom sheet on mobile */
@@ -455,27 +481,18 @@
     to   { opacity: 1; transform: translateY(0); }
   }
 
-  .map-layer-picker {
-    bottom: 120px;
-    right: 56px;
-  }
-
   .map-count-badge {
-    bottom: auto;
-    top: calc(3.8em + 10px + 10px + 44px + 8px + 36px + 10px);
-  }
-}
-
-/* ═══════════════════════════════════════════
-   RESPONSIVE — TINY  ≤400px
-═══════════════════════════════════════════ */
-@media (max-width: 400px) {
-  .map-filter-chips {
-    gap: 4px;
+    top: calc(3.8em + 10px + 12px);
   }
 
-  .map-chip {
-    padding: 4px 9px;
-    font-size: 0.7rem;
+  /* Tags span the width like the other portals' switchers */
+  .map-shell .sn-wrapper.map-tags {
+    left: 1rem;
+    right: 1rem;
+    bottom: calc(1rem + env(safe-area-inset-bottom));
+    transform: none;
+    align-items: stretch;
   }
+  /* The detail sheet takes the bottom; the tags step aside until it closes */
+  .map-shell:has(.map-detail) .sn-wrapper.map-tags { display: none; }
 }
