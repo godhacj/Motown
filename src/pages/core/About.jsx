@@ -8,6 +8,7 @@ import SectionNav from '../../components/admin/SectionNav'
 import { mediaUrl } from '../../components/admin/adminUtils'
 import API from '../../config/api'
 import FALLBACK from '../../data/aboutContent'
+import ADMIN_BLOCK from '../../assets/Boardwalk and Fishing Pier images/sports-field.jpg'
 import { SECTION_BY_KEY, sectionOrder, hasContent, VALUE_ICONS, webHref, paragraphs, verses, initials } from './about/aboutSections'
 import '../../styles/core/About.css'
 
@@ -347,8 +348,9 @@ export default function About() {
       <div className="about-page" ref={pageRef}>
 
         {/* ── Hero ── */}
-        <header className={`ab-hero${d.coverImage ? ' has-cover' : ''}`} data-section={TOP}>
-          {d.coverImage && <img className="ab-hero__cover" src={mediaUrl(d.coverImage)} alt="" />}
+        {/* Banner photo: the admin's upload, else the administration block. */}
+        <header className="ab-hero has-cover" data-section={TOP}>
+          <img className="ab-hero__cover" src={d.coverImage ? mediaUrl(d.coverImage) : ADMIN_BLOCK} alt="" />
           <div className="ab-hero__inner">
             <span className="ab-hero__crest">
               {d.logo ? <img src={mediaUrl(d.logo)} alt="" /> : <MdOutlineSchool aria-hidden="true" />}

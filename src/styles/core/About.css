@@ -57,7 +57,10 @@
   position: absolute;
   inset: 0;
   z-index: -1;
-  background: linear-gradient(180deg, rgba(8, 12, 24, 0.35) 0%, rgba(8, 12, 24, 0.55) 55%, rgba(8, 12, 24, 0.85) 100%);
+  /* Keep the banner blue: the school colour washed over the photo. */
+  background:
+    linear-gradient(180deg, rgba(8, 12, 24, 0.1) 0%, rgba(8, 12, 24, 0.2) 50%, rgba(8, 12, 24, 0.55) 100%),
+    linear-gradient(160deg, color-mix(in srgb, var(--color-accent) 52%, transparent) 0%, color-mix(in srgb, var(--color-accent) 40%, rgba(11, 16, 32, 0.7)) 100%);
 }
 
 .ab-hero__inner {
@@ -93,6 +96,8 @@
   opacity: 0.85;
   font-weight: 600;
 }
+
+.ab-hero__inner { text-shadow: 0 2px 12px rgba(0, 0, 0, 0.35); }
 
 .ab-hero__name {
   margin: 0;

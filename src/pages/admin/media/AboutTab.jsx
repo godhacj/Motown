@@ -234,7 +234,7 @@ export default function AboutTab({ notify }) {
         {text('tagline', 'Tagline', { max: 160, placeholder: 'A short line under the motto' })}
         {area('intro', 'Introduction', { max: 1500, hint: 'Shown just under the banner.', rows: 4 })}
         <ImageUpload label="Crest / logo" value={form.logo} onChange={set('logo')} folder="about" onError={onError} aspect="1 / 1" />
-        <ImageUpload label="Banner photo" value={form.coverImage} onChange={set('coverImage')} folder="about" onError={onError} aspect="16 / 7" />
+        <ImageUpload label="Banner photo (empty = the administration block)" value={form.coverImage} onChange={set('coverImage')} folder="about" onError={onError} aspect="16 / 7" />
       </FormGrid>
     ),
     figures: list('stats', {

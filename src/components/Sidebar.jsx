@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom'
 import { useEffect, useRef, useState } from 'react'
 import { FiChevronDown } from 'react-icons/fi'
+import badgeMini from '../assets/badge-mini.png'
 import '../styles/components/Sidebar.css'
 
 function Sidebar({ isOpen, setIsOpen, sideMenu = [], activeMenu }) {
@@ -130,7 +131,7 @@ function Sidebar({ isOpen, setIsOpen, sideMenu = [], activeMenu }) {
 
         <div className="sidebar-header">
           <div className="sidebar-brand">
-            <div className="sidebar-brand-icon">A</div>
+            <img className="sidebar-brand-icon" src={badgeMini} alt="" width="27" height="32" />
             <div className="sidebar-brand-text">
               <span className="sidebar-brand-name">Achimota</span>
               <span className="sidebar-brand-sub">School Portal</span>
