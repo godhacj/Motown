@@ -1,31 +1,28 @@
-// Run: MONGO_TEST_URI=mongodb://127.0.0.1:27017/motown_test npm test
-// The database named in MONGO_TEST_URI is dropped before and after the run.
+// Run: npm test   (starts a throwaway in-memory MongoDB; no setup needed)
 const { test, before, after } = require('node:test')
 const assert   = require('node:assert/strict')
 const mongoose = require('mongoose')
+const { MongoMemoryServer } = require('mongodb-memory-server')
 const Student  = require('../models/Student')
 const Counter  = require('../models/Counter')
 const { nextProspectStudentId } = require('../utils/applicantId')
 
-const uri  = process.env.MONGO_TEST_URI
-const skip = uri ? false : 'set MONGO_TEST_URI to a throwaway MongoDB database'
+let mongod
 
 before(async () => {
-  if (skip) return
-  await mongoose.connect(uri)
-  await mongoose.connection.dropDatabase()
+  mongod = await MongoMemoryServer.create()
+  await mongoose.connect(mongod.getUri())
   await Student.syncIndexes()
 })
 
 after(async () => {
-  if (skip) return
-  await mongoose.connection.dropDatabase()
   await mongoose.disconnect()
+  await mongod?.stop()
 })
 
-const seed = (studentId) => Student.create({ studentId, username: studentId, password: 'x', isProspect: true })
+const seed = (studentId) => Student.create({ studentId, username: studentId, password: 'x', firstName: 'Test', lastName: 'Applicant', isProspect: true })
 
-test('next id after ACH-P-999 and ACH-P-1000 is ACH-P-1001', { skip }, async () => {
+test('next id after ACH-P-999 and ACH-P-1000 is ACH-P-1001', async () => {
   await Student.deleteMany({})
   await Counter.deleteMany({})
   await seed('ACH-P-999')
@@ -34,7 +31,7 @@ test('next id after ACH-P-999 and ACH-P-1000 is ACH-P-1001', { skip }, async () 
   assert.equal(await nextProspectStudentId(), 'ACH-P-1002')
 })
 
-test('ids stay unique and increasing past 999 under concurrency', { skip }, async () => {
+test('ids stay unique and increasing past 999 under concurrency', async () => {
   await Student.deleteMany({})
   await Counter.deleteMany({})
   await seed('ACH-P-990')
@@ -44,7 +41,7 @@ test('ids stay unique and increasing past 999 under concurrency', { skip }, asyn
   assert.deepEqual(nums, Array.from({ length: 30 }, (_, i) => 991 + i))
 })
 
-test('first applicant gets ACH-P-001', { skip }, async () => {
+test('first applicant gets ACH-P-001', async () => {
   await Student.deleteMany({})
   await Counter.deleteMany({})
   assert.equal(await nextProspectStudentId(), 'ACH-P-001')
