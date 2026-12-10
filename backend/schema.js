@@ -12,6 +12,10 @@
 require('dotenv').config()
 const mongoose = require('mongoose')
 
+// Money is stored in cedis, rounded to the pesewa on every write, so sums
+// like 0.1 + 0.2 never leave 0.30000000000000004 in the database.
+const money = (v) => (v == null || v === '' || Number.isNaN(Number(v)) ? v : Math.round(Number(v) * 100) / 100)
+
 // ─────────────────────────────────────────────────────────────────────────────
 // SHARED SUB-SCHEMAS
 // ─────────────────────────────────────────────────────────────────────────────
@@ -67,6 +71,8 @@ const studentSchema = new mongoose.Schema({
   username: { type: String, required: true, unique: true, trim: true },
   password: { type: String, required: true },
   tokenVersion: { type: Number, default: 0 },  // see teacherSchema
+  mustChangePassword: { type: Boolean, default: false },  // see teacherSchema
+  passwordResetRequestedAt: { type: Date },
   role:     { type: String, default: 'student' },
 
   // Stage 1 — Biometric
@@ -156,6 +162,10 @@ const teacherSchema = new mongoose.Schema({
   password: { type: String, required: true },
   // Bumped on password change; tokens carrying an older value stop working.
   tokenVersion: { type: Number, default: 0 },
+  // Set when an office resets the password to a temporary one: sign-in then
+  // gives no session until the person chooses a new password.
+  mustChangePassword: { type: Boolean, default: false },
+  passwordResetRequestedAt: { type: Date },   // "Forgot password?" request waiting for the office
   role:     { type: String, enum: ['teacher','hod','hod_assistant'], default: 'teacher' },
 
   firstName:      { type: String, required: true },
@@ -292,7 +302,7 @@ const productSchema = new mongoose.Schema({
   name:        { type: String, required: true, trim: true },
   category:    { type: String, required: true,
                  enum: ['Apparel','Accessories','Stationery','Drinkware','House Items'] },
-  price:       { type: Number, required: true, min: 0 },
+  price:       { type: Number, required: true, min: 0, set: money },
   image:       { type: String },  // /media/products/<file>
   description: { type: String },
   stock:       { type: Number, default: 0, min: 0 },
@@ -342,8 +352,8 @@ const orderItemSchema = new mongoose.Schema({
   productId:   { type: mongoose.Schema.Types.ObjectId, ref: 'Product', required: true },
   productName: { type: String },
   qty:         { type: Number, required: true, min: 1 },
-  unitPrice:   { type: Number, required: true },
-  subtotal:    { type: Number },
+  unitPrice:   { type: Number, required: true, set: money },
+  subtotal:    { type: Number, set: money },
 }, { _id: false })
 
 const orderSchema = new mongoose.Schema({
@@ -352,16 +362,27 @@ const orderSchema = new mongoose.Schema({
   buyerPhone:    { type: String },
   deliveryNote:  { type: String },
   items:         [orderItemSchema],
-  total:         { type: Number, required: true },
+  total:         { type: Number, required: true, set: money },
   paymentMethod: { type: String, enum: ['Mobile Money','Cash','Card','Bank Transfer'] },
   // Set by the server from DELIVERY_OPTIONS in routes/orders.js; never trusted from the client.
   deliveryMethod:  { type: String, enum: ['school','standard','express'], default: 'school' },
-  deliveryFee:     { type: Number, default: 0, min: 0 },
+  deliveryFee:     { type: Number, default: 0, min: 0, set: money },
   deliveryAddress: { type: String },
   paymentStatus: { type: String, enum: ['Pending','Paid','Failed','Refunded'], default: 'Pending' },
   orderStatus:   { type: String, enum: ['Pending','Processing','Fulfilled','Cancelled'], default: 'Pending' },
   reference:     { type: String, sparse: true },
   placedAt:      { type: Date, default: Date.now },
+  // Set once a cancelled order's items are back in stock, so it never happens twice.
+  stockReturned: { type: Boolean, default: false },
+  // Online payment (utils/payments.js). provider 'demo' takes no money.
+  payment: {
+    provider:  { type: String, enum: ['demo', 'paystack'] },
+    status:    { type: String, enum: ['awaiting', 'paid', 'failed', 'abandoned'] },
+    channel:   { type: String },        // e.g. mobile_money, card
+    paidAt:    { type: Date },
+    amount:    { type: Number, set: money },   // what the provider confirmed, in cedis
+    lastError: { type: String },
+  },
 }, { timestamps: true })
 
 orderSchema.index({ paymentStatus: 1, orderStatus: 1, placedAt: -1 })
@@ -893,7 +914,7 @@ const infrastructureSchema = new mongoose.Schema({
   maintenanceLogs: [{
     date:        { type: Date },
     description: { type: String },
-    cost:        { type: Number },
+    cost:        { type: Number, set: money },
     contractor:  { type: String },
     status:      { type: String, enum: ['Pending','In Progress','Completed'] },
   }],
@@ -1261,6 +1282,7 @@ const adminUserSchema = new mongoose.Schema({
   username: { type: String, required: true, unique: true, trim: true },
   password: { type: String, required: true },
   tokenVersion: { type: Number, default: 0 },  // see teacherSchema
+  mustChangePassword: { type: Boolean, default: false },  // see teacherSchema
 
   portal: {
     type: String,
@@ -1569,7 +1591,7 @@ const CampusHighlight = mongoose.models.CampusHighlight || mongoose.model('Campu
 
 const auditLogSchema = new mongoose.Schema({
   actor:      { id: { type: mongoose.Schema.Types.ObjectId, ref: 'AdminUser' }, name: String, portal: String },
-  action:     { type: String, enum: ['create','update','delete','file_upload','file_delete','token_generate','token_reveal','token_collect','token_send','placement_import'], required: true },
+  action:     { type: String, enum: ['create','update','delete','file_upload','file_delete','token_generate','token_reveal','token_collect','token_send','placement_import','password_reset'], required: true },
   collection: { type: String },          // records key, or 'files'
   docId:      { type: String },          // record _id or Cloudinary public_id
   label:      { type: String },          // human-readable name of the record

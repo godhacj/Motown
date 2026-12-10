@@ -29,7 +29,11 @@ app.use((req, res, next) => {
 });
 
 app.use(cors({ origin: process.env.CLIENT_ORIGIN || 'http://localhost:5173', exposedHeaders: ['X-Auth-Error', 'Retry-After'] }));
-app.use(express.json({ limit: '1mb' }));
+// The payment webhook is signed over the exact bytes sent, so keep them.
+app.use(express.json({
+  limit: '1mb',
+  verify: (req, res, buf) => { if (req.originalUrl.startsWith('/api/orders/payment/webhook')) req.rawBody = buf },
+}));
 
 // Reads the Bearer token (if any) into req.auth for every route below.
 app.use(require('./middleware/auth').authenticate);
@@ -40,6 +44,7 @@ app.use('/api/products',       require('./routes/products'));
 app.use('/api/media',          require('./routes/media'));
 app.use('/api/students',       require('./routes/students'));
 app.use('/api/admissions',     require('./routes/admissions'));
+app.use('/api/password',       require('./routes/password'));
 app.use('/api/teachers',       require('./routes/teachers'));
 app.use('/api/announcements',  require('./routes/announcements'));
 app.use('/api/map-locations',  require('./routes/mapLocations'));
@@ -95,6 +100,18 @@ attachSignaling(server);
 server.listen(PORT, () =>
   console.log(`Server running on http://localhost:${PORT}`)
 );
+
+// Online payments that were started but never finished give their stock back
+// after an hour (utils/orders.js). Demo/cash orders are left for the PTA Office.
+const { releaseAbandonedOrders } = require('./utils/orders');
+const { paymentConfig } = require('./utils/payments');
+console.log(`[payments] provider: ${paymentConfig().provider}`);
+setInterval(() => {
+  if (require('mongoose').connection.readyState !== 1) return;
+  releaseAbandonedOrders(60)
+    .then((n) => n && console.log(`[orders] released ${n} unpaid online order(s)`))
+    .catch((err) => console.error('[orders] release failed', err.message));
+}, 10 * 60 * 1000).unref();
 
 // Graceful error: port already in use — print clear message instead of crashing
 server.on('error', (err) => {

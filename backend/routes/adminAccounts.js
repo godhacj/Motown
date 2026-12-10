@@ -15,6 +15,7 @@ const express  = require('express')
 const mongoose = require('mongoose')
 const { Order, ClearanceItem, Student, Announcement } = require('../schema')
 const { requireAdminPortal } = require('../middleware/adminAuth')
+const { updateOrder } = require('../utils/orders')
 
 const router = express.Router()
 const guard  = requireAdminPortal('accounts')
@@ -44,20 +45,11 @@ router.patch('/orders/:id', guard, async (req, res) => {
     if (!mongoose.isValidObjectId(req.params.id)) {
       return res.status(400).json({ error: 'Invalid order ID' })
     }
-    const { paymentStatus, orderStatus, reference } = req.body
-    const update = {}
-    if (paymentStatus) update.paymentStatus = paymentStatus
-    if (orderStatus)   update.orderStatus   = orderStatus
-    if (reference)     update.reference     = reference
-
-    const order = await Order.findByIdAndUpdate(
-      req.params.id,
-      { $set: update },
-      { new: true, runValidators: true }
-    ).lean()
-    if (!order) return res.status(404).json({ error: 'Order not found' })
-    res.json(order)
+    const { paymentStatus, orderStatus, reference } = req.body || {}
+    // Shared rules: cancelling returns stock once; cancelled orders stay closed.
+    res.json(await updateOrder(req.params.id, { paymentStatus, orderStatus, reference }))
   } catch (err) {
+    if (err.status) return res.status(err.status).json({ error: err.message })
     console.error(err)
     res.status(500).json({ error: err.message })
   }

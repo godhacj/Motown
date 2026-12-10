@@ -44,7 +44,7 @@ npm run build
 cd backend && npm test
 ```
 
-The backend tests start their own throwaway MongoDB (via `mongodb-memory-server`), so no database is needed; the first run downloads a MongoDB server binary. GitHub Actions runs all three on every pull request (`.github/workflows/ci.yml`).
+The backend tests start their own throwaway MongoDB (via `mongodb-memory-server`), so no database is needed; the first run downloads a MongoDB server binary. GitHub Actions runs all three on pull requests and on pushes to `main` and `claude/**` branches (`.github/workflows/ci.yml`).
 
 ## Online admission with placement tokens
 
@@ -56,8 +56,23 @@ Only students posted to Achimota by the school placement system can apply online
 
 SMS and email run in **demo mode** until the school chooses providers: nothing is sent, and the *Outbox* tab shows each message as the student would receive it. To go live, implement the provider in `backend/utils/notify.js` and set `SMS_PROVIDER` / `EMAIL_PROVIDER`.
 
+## Passwords
+
+- Everyone can change their own password in **Settings → Account & security** (at least 8 characters). Changing it signs out every other device.
+- **Forgot password?** on the student and teacher sign-in pages records a request; the account shows *Asked for a password reset* in Student Data / Staff Data. The office checks the person's ID and presses **Reset password**, which shows a temporary password once. Signing in with it gives no access until the person chooses a new password.
+- Admin accounts are reset by Management (*Accounts* tab → open the account → *Reset password*). New admin accounts also choose their own password at first sign-in.
+- Every reset is written to the audit log. Existing passwords are kept as they are.
+
+## PTA Shop payments
+
+The server prices every order from the catalogue, reserves the stock, and keeps payment *Pending* until it is confirmed.
+
+- `PAYMENT_PROVIDER=demo` (default): no money is taken. The PTA Office confirms payment in the Accounts portal.
+- `PAYMENT_PROVIDER=paystack` with `PAYSTACK_SECRET_KEY`: buyers pay by Mobile Money or card on Paystack. An order is marked *Paid* only when Paystack confirms the exact total in GH₵ (on the buyer's return and through the signed webhook at `/api/orders/payment/webhook`). Online payments not finished within an hour are cancelled and their stock released.
+- Cancelling an order (Accounts portal) puts its items back in stock once; cancelled orders can't be reopened, and handed-over orders can't be cancelled (mark them *Refunded*).
+- Amounts are rounded to the pesewa when saved.
+
 ## Known gaps
 
-- **Shop payments are a demo.** Orders are saved and priced by the server, but no payment provider is connected; orders stay *Pending* until the Accounts portal marks them paid.
-- Prices are stored as decimal numbers rather than integer pesewas.
-- Rate limits are kept in memory, so they reset on restart and aren't shared between server instances.
+- **SMS and email delivery are demo-only** until the school picks providers (see above).
+- **Paystack needs the school's account keys** before real payments can be taken; until then checkout runs in demo mode.

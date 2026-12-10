@@ -3,7 +3,7 @@ import { useOutletContext, useLocation, useNavigate } from 'react-router-dom'
 import { Icons } from '../../assets/icons'
 import {
   FiChevronLeft, FiShoppingBag, FiTrash2, FiUser,
-  FiMapPin, FiPhone, FiMail, FiChevronDown
+  FiMapPin, FiPhone, FiMail, FiChevronDown, FiLoader, FiAlertCircle, FiCheck
 } from 'react-icons/fi'
 import PaymentPortal from '../../components/Payment-portal'
 import API from '../../config/api'
@@ -41,6 +41,75 @@ function OrderLine({ item, onRemove }) {
   )
 }
 
+// Shown when Paystack sends the buyer back to /pta-shop/checkout?reference=…
+// The server checks with Paystack; a webhook may land a moment later, so
+// a still-pending payment is asked about again a few times.
+function PaymentReturn({ reference, onBack }) {
+  const [state, setState] = useState({ loading: true })
+
+  useEffect(() => {
+    let cancelled = false
+    let tries = 0
+    const check = async () => {
+      tries += 1
+      try {
+        const res = await fetch(`${API}/api/orders/payment/${encodeURIComponent(reference)}`)
+        const data = await res.json().catch(() => ({}))
+        if (cancelled) return
+        if (!res.ok) { setState({ error: data.error || 'We could not find this order.' }); return }
+        const waiting = data.paymentStatus === 'Pending' && data.payment?.status === 'awaiting'
+        if (waiting && tries < 6) { setTimeout(check, 2500); setState({ loading: true, order: data }); return }
+        setState({ order: data })
+      } catch {
+        if (!cancelled) setState({ error: 'Could not connect to the server. Your payment is safe; check again in a moment.' })
+      }
+    }
+    check()
+    return () => { cancelled = true }
+  }, [reference])
+
+  const o = state.order
+  const paid = o?.paymentStatus === 'Paid'
+  const failed = o && !paid && (o.payment?.status === 'failed' || o.payment?.status === 'abandoned' || o.orderStatus === 'Cancelled')
+
+  return (
+    <div className="co-main">
+      <div className="co-scroll">
+        <div className="co-success-page" aria-live="polite">
+          <div className={`co-success-ring${failed || state.error ? ' co-success-ring--warn' : ''}`}>
+            {state.loading ? <FiLoader className="co-spin" /> : paid ? <FiCheck /> : <FiAlertCircle />}
+          </div>
+          {state.loading && <h2 className="co-success-title">Confirming your payment…</h2>}
+          {!state.loading && state.error && <><h2 className="co-success-title">Something went wrong</h2><p className="co-success-detail">{state.error}</p></>}
+          {!state.loading && paid && (
+            <>
+              <h2 className="co-success-title">Payment received</h2>
+              <p className="co-success-detail">
+                Thank you, {o.buyerFirstName}. We received GH₵{o.total.toFixed(2)}{o.payment?.channel === 'mobile_money' ? ' by Mobile Money' : o.payment?.channel === 'card' ? ' by card' : ''}.
+                {o.deliveryMethod === 'school' ? ' Collect your order from the PTA Office during school hours.' : ' Your order will be delivered within the selected timeframe.'}
+              </p>
+            </>
+          )}
+          {!state.loading && failed && (
+            <>
+              <h2 className="co-success-title">Payment not completed</h2>
+              <p className="co-success-detail">No money was taken for this order{o.orderStatus === 'Cancelled' ? ', and it has been cancelled' : ''}. You can go back to the shop and try again.</p>
+            </>
+          )}
+          {!state.loading && o && !paid && !failed && (
+            <>
+              <h2 className="co-success-title">Payment still processing</h2>
+              <p className="co-success-detail">Paystack hasn&apos;t confirmed your payment yet. If money left your account, it will show here shortly; keep your order reference.</p>
+            </>
+          )}
+          {o && <div className="co-success-ref">Order ref: {o.reference}</div>}
+          <button className="co-primary-btn" onClick={onBack}>Back to Shop</button>
+        </div>
+      </div>
+    </div>
+  )
+}
+
 function Field({ label, id, error, children }) {
   return (
     <div className={`co-field${error ? ' co-field--error' : ''}`}>
@@ -63,6 +132,12 @@ export default function Checkout() {
   const [order, setOrder] = useState(null)        // saved order from the server
   const [placing, setPlacing] = useState(false)
   const [orderError, setOrderError] = useState('')
+  const [payCfg, setPayCfg] = useState({ provider: 'demo' })
+  const returnRef = new URLSearchParams(location.search).get('reference')
+
+  useEffect(() => {
+    fetch(`${API}/api/orders/payment-config`).then((r) => r.json()).then(setPayCfg).catch(() => {})
+  }, [])
 
   const [form, setForm] = useState({
     firstName: '', lastName: '', email: '', phone: '',
@@ -113,44 +188,65 @@ export default function Checkout() {
     return Object.keys(e).length === 0
   }
 
-  const handleProceed = () => {
+  // Saves the order. The server prices it from the catalogue and reserves
+  // the stock; it stays Pending until payment is confirmed.
+  const createOrder = async () => {
+    const res = await fetch(`${API}/api/orders`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        buyerName: `${form.firstName} ${form.lastName}`.trim(),
+        buyerEmail: form.email,
+        buyerPhone: form.phone,
+        deliveryMethod: delivery,
+        deliveryAddress: delivery === 'school' ? undefined : [form.address, form.city, form.region].filter(Boolean).join(', '),
+        deliveryNote: form.notes,
+        items: cart.map((i) => ({ productId: i.id, qty: i.qty })),
+      }),
+    })
+    const data = await res.json().catch(() => ({}))
+    if (!res.ok) throw new Error(data.error || 'Could not place your order. Please try again.')
+    return data
+  }
+
+  const handleProceed = async () => {
     if (cart.length === 0) return
     if (!validate()) return
     setOrderError('')
-    setShowPayment(true)
+    if (payCfg.provider !== 'paystack') { setShowPayment(true); return }
+
+    // Real payment: save the order, then pay on Paystack's page. Paystack
+    // sends the buyer back here with ?reference=…
+    setPlacing(true)
+    try {
+      const data = await createOrder()
+      if (!data.payment?.authorizationUrl) throw new Error('Online payment is not available right now. Please try again shortly.')
+      window.location.assign(data.payment.authorizationUrl)
+    } catch (err) {
+      setOrderError(err.message === 'Failed to fetch' ? 'Could not connect to the server. Your order was not placed. Please try again.' : err.message)
+      setPlacing(false)
+    }
   }
 
-  // Online payment is a demo for now, so the order is saved once the payment
-  // step finishes. The server prices it from the catalogue and reserves the
-  // stock; payment stays Pending until the PTA Office confirms it.
-  // (With a real payment provider, create the order first and pay its total.)
+  // Demo payment: nothing is charged, so the order is saved once the practice
+  // payment screen finishes, and the PTA Office confirms payment later.
   const handlePaymentSuccess = async () => {
     setPlacing(true)
     try {
-      const res = await fetch(`${API}/api/orders`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          buyerName: `${form.firstName} ${form.lastName}`.trim(),
-          buyerEmail: form.email,
-          buyerPhone: form.phone,
-          deliveryMethod: delivery,
-          deliveryAddress: delivery === 'school' ? undefined : [form.address, form.city, form.region].filter(Boolean).join(', '),
-          deliveryNote: form.notes,
-          items: cart.map((i) => ({ productId: i.id, qty: i.qty })),
-        }),
-      })
-      const data = await res.json().catch(() => ({}))
+      const data = await createOrder()
       setShowPayment(false)
-      if (!res.ok) { setOrderError(data.error || 'Could not place your order. Please try again.'); return }
       setOrder(data)
       setOrderPlaced(true)
-    } catch {
+    } catch (err) {
       setShowPayment(false)
-      setOrderError('Could not connect to the server. Your order was not placed. Please try again.')
+      setOrderError(err.message === 'Failed to fetch' ? 'Could not connect to the server. Your order was not placed. Please try again.' : err.message)
     } finally {
       setPlacing(false)
     }
+  }
+
+  if (returnRef) {
+    return <PaymentReturn reference={returnRef} onBack={() => navigate('/pta-shop')} />
   }
 
   if (orderPlaced) {
@@ -330,12 +426,15 @@ export default function Checkout() {
                   onClick={handleProceed}
                   disabled={cart.length === 0 || placing}
                 >
-                  {placing ? 'Placing order…' : `Pay GH₵${total.toFixed(2)}`}
+                  {placing ? 'Placing order…' : `Pay GH₵${total.toFixed(2)}${payCfg.provider === 'paystack' ? ' with Paystack' : ''}`}
                 </button>
                 {orderError && <p className="co-order-error" role="alert">{orderError}</p>}
 
                 <p className="co-secure-note">
-                  <FiShoppingBag /> Secured by Achimota PTA Pay
+                  <FiShoppingBag />
+                  {payCfg.provider === 'paystack'
+                    ? ' Pay securely with Mobile Money or card on Paystack'
+                    : ' Demo checkout: no money is taken. The PTA Office confirms payment.'}
                 </p>
               </div>
             </aside>

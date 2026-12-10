@@ -4,8 +4,11 @@ const mongoose = require('mongoose')
 const { Order, Product } = require('../schema')
 const { requireAdminPortal } = require('../middleware/adminAuth')
 const { rateLimit } = require('../middleware/auth')
+const { updateOrder } = require('../utils/orders')
+const { paymentConfig, startPayment, verifyPayment, applyTransaction, webhookSignatureValid } = require('../utils/payments')
 const accountsOnly = requireAdminPortal('accounts')
-const checkoutLimiter = rateLimit({ windowMs: 60 * 60 * 1000, max: 20 })
+const checkoutLimiter = rateLimit({ windowMs: 60 * 60 * 1000, max: 20, name: 'checkout' })
+const verifyLimiter = rateLimit({ windowMs: 15 * 60 * 1000, max: 60, name: 'payment-verify' })
 const router  = express.Router()
 
 // Delivery choices offered at checkout. Fees live here, not in the browser.
@@ -26,7 +29,10 @@ function orderReference() {
  * Prices, subtotals, the delivery fee and the total are all worked out
  * here from the product catalogue; anything the client sends for them is
  * ignored. Stock is reserved as the order is placed. Payment starts as
- * Pending: only the Accounts portal can mark an order paid.
+ * Pending. With PAYMENT_PROVIDER=paystack the answer carries
+ * payment.authorizationUrl to send the buyer to; it is marked Paid only once
+ * Paystack confirms it (see utils/payments.js). In demo mode only the
+ * Accounts portal can mark it paid.
  */
 router.post('/', checkoutLimiter, async (req, res) => {
   const reserved = []
@@ -79,11 +85,61 @@ router.post('/', checkoutLimiter, async (req, res) => {
       paymentStatus: 'Pending',
       reference: orderReference(),
     })
-    res.status(201).json({ _id: order._id, reference: order.reference, items: order.items, deliveryFee, total, paymentStatus: order.paymentStatus })
+    reserved.length = 0 // the order owns the stock now
+
+    let payment
+    try {
+      payment = await startPayment(order)
+    } catch (err) {
+      // Couldn't reach the payment provider: release the order rather than hold stock for nobody.
+      console.error('[payments] could not start payment', err.message)
+      await updateOrder(order._id, { orderStatus: 'Cancelled' }).catch(() => {})
+      throw Object.assign(new Error('Online payment is not available right now. Nothing was charged; please try again shortly.'), { status: 502 })
+    }
+    res.status(201).json({ _id: order._id, reference: order.reference, items: order.items, deliveryFee, total, paymentStatus: order.paymentStatus, payment })
   } catch (err) {
     for (const [id, qty] of reserved) await Product.updateOne({ _id: id }, { $inc: { stock: qty } }).catch(() => {})
     if (err.status) return res.status(err.status).json({ error: err.message })
     if (err.name === 'ValidationError') return res.status(400).json({ error: err.message })
+    console.error(err)
+    res.status(500).json({ error: 'Server error' })
+  }
+})
+
+// GET /api/orders/payment-config — which checkout the shop should show.
+router.get('/payment-config', (req, res) => res.json(paymentConfig()))
+
+// POST /api/orders/payment/webhook — Paystack's signed notification.
+// Needs the raw body (kept by express.json's verify hook in index.js).
+router.post('/payment/webhook', async (req, res) => {
+  if (!webhookSignatureValid(req.rawBody, req.get('x-paystack-signature'))) return res.status(401).end()
+  try {
+    const { event, data } = req.body || {}
+    if (event?.startsWith('charge.') && data?.reference) await applyTransaction(data)
+    res.sendStatus(200)
+  } catch (err) {
+    console.error('[payments] webhook failed', err.message)
+    res.sendStatus(500) // Paystack retries
+  }
+})
+
+// GET /api/orders/payment/:reference — the buyer's page asks after returning
+// from Paystack. Shows only what the buyer already knows about their order.
+router.get('/payment/:reference', verifyLimiter, async (req, res) => {
+  try {
+    const ref = String(req.params.reference)
+    if (!/^ACH-[0-9A-F]{10}$/.test(ref)) return res.status(404).json({ error: 'Order not found' })
+    const order = await verifyPayment(ref)
+    if (!order) return res.status(404).json({ error: 'Order not found' })
+    res.json({
+      reference: order.reference, total: order.total, deliveryMethod: order.deliveryMethod,
+      paymentStatus: order.paymentStatus, orderStatus: order.orderStatus,
+      payment: { provider: order.payment?.provider, status: order.payment?.status, channel: order.payment?.channel },
+      items: (order.items || []).map((i) => ({ productName: i.productName, qty: i.qty })),
+      buyerFirstName: String(order.buyerName || '').split(' ')[0],
+    })
+  } catch (err) {
+    if (err.status) return res.status(err.status).json({ error: err.message })
     console.error(err)
     res.status(500).json({ error: 'Server error' })
   }
@@ -106,14 +162,14 @@ router.get('/:id', accountsOnly, async (req, res) => {
 
 router.patch('/:id/status', accountsOnly, async (req, res) => {
   try {
-    const { paymentStatus, orderStatus } = req.body
-    const order = await Order.findByIdAndUpdate(
-      req.params.id,
-      { ...(paymentStatus && { paymentStatus }), ...(orderStatus && { orderStatus }) },
-      { new: true, runValidators: true }
-    )
-    res.json(order)
-  } catch (err) { res.status(400).json({ error: err.message }) }
+    if (!mongoose.isValidObjectId(req.params.id)) return res.status(400).json({ error: 'Invalid order ID' })
+    const { paymentStatus, orderStatus } = req.body || {}
+    res.json(await updateOrder(req.params.id, { paymentStatus, orderStatus }))
+  } catch (err) {
+    if (err.status) return res.status(err.status).json({ error: err.message })
+    console.error(err)
+    res.status(500).json({ error: 'Server error' })
+  }
 })
 
 module.exports = router
