@@ -7,4 +7,5 @@ node docs/handbook/inventory.cjs && node docs/handbook/files.cjs && python3 docs
 ```
 
 Needs Node, Python 3 with `pypdf`, Playwright's Chromium, and the Inter font.
+Screenshots: see `screens/README.md`.
 Hand-written chapters (flows, debugging, deployment, maintenance) live in `build.py`: update them when behaviour changes.

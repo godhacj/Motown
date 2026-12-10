@@ -334,9 +334,9 @@ add(H(2, 'How to find anything (debug path)'))
 add(OL([
     'Note the page URL → find it in the <b>Route map</b> (§5.2) → page file.',
     'In the browser DevTools → Network, find the failing ' + c('/api/...') + ' call.',
-    'Match its prefix in the <b>API reference</b> (§4) → route file and who may call it.',
+    'Match its prefix in the <b>API reference</b> (§4.3) → route file and who may call it.',
     'The route file\'s header comment lists each endpoint\'s body and rules.',
-    'Data shape → <b>Data models</b> (§6). Then use the <b>Debugging guide</b> (§9).',
+    'Data shape → <b>Database models</b> (§7). Then use the <b>Debugging guide</b> (§9).',
 ]))
 
 # 2 ─ Running locally
@@ -581,7 +581,110 @@ add(T(['Key', 'Where', 'Holds'], [
 ], widths=['42%', '16%', '42%'], cls='small'))
 add(P('Clearing site data in the browser signs the user out and resets these.'))
 
-# 6 ─ Data models
+# 6 ─ UI components (screenshots)
+IMG = HB / 'img'
+def FIG(name, cap='', w=100):
+    src = (IMG / (name + '.jpg')).as_uri()
+    capt = f'<figcaption>{cap}</figcaption>' if cap else ''
+    return f'<figure style="width:{w}%"><img src="{src}" alt="">{capt}</figure>'
+def ROW(*figs):
+    return '<div class="figrow">' + ''.join(figs) + '</div>'
+def COMP(title, file, does, used=None, props=None):
+    bits = [f'<div class="comp"><div class="comp-head"><b>{E(title)}</b> {c(file)}</div><ul>']
+    bits.append(f'<li>{does}</li>')
+    if props: bits.append(f'<li><b>Props:</b> {props}</li>')
+    if used: bits.append(f'<li><b>Used by:</b> {used}</li>')
+    bits.append('</ul></div>')
+    return ''.join(bits)
+
+add(H(1, 'UI components (with screenshots)'))
+add(UL([
+    'Shared pieces every page is built from. Change one here and every page that uses it changes.',
+    'Colours come from theme tokens in ' + c('styles/global.css') + ', so every component follows the 5 themes. Never hard-code colours.',
+    'To retake the screenshots: see ' + c('docs/handbook/screens/README.md') + '. The showcase page renders each component on its own.',
+]))
+
+add(H(2, 'App shell'))
+add(FIG('s-home', 'Layout: floating top bar, page content and the floating section control (bottom right).'))
+add(COMP('Layout', 'layout/Layout.jsx', 'Wraps every page: top bar, sidebar, load screen, message alerts. Picks the sidebar menu for the signed-in role.', 'App.jsx (every route)'))
+add(FIG('s-topbar', 'Top bar'))
+add(COMP('Topbar', 'components/Topbar.jsx', 'Menu button, theme button, page title "notch", search (pages that pass searchConfig) and the account button. On phones it collapses into the notch.', 'Layout', c('setIsOpen, searchConfig, conversationActions')))
+add(ROW(FIG('s-sidebar-open', 'Sidebar open (guest menu)', 56), '<div style="width:44%">' + COMP('Sidebar', 'components/Sidebar.jsx', 'Slide-in navigation. Menu items come from ' + c('src/config') + ' per role (guest, student, teacher, each admin portal). Groups expand; badges show counts.', 'Layout', c('isOpen, setIsOpen, sideMenu, activeMenu')) + COMP('ThemeToggle / Tooltip', 'components/ThemeToggle.jsx, Tooltip.jsx', 'Theme picker (system, light, dark, ocean, forest, sunset). Tooltip draws its label in a portal so it is never clipped.', 'Topbar') + '</div>'))
+add(ROW(FIG('c-themetoggle', 'ThemeToggle expanded', 60), FIG('c-tooltip', 'Tooltip on hover', 40)))
+add(COMP('LoadScreen, MessageAlerts', 'components/LoadScreen.jsx, MessageAlerts.jsx', 'Badge splash while the first page loads; pop-up alerts for new chat messages (from socket.io) on any page.', 'Layout'))
+add(ROW(FIG('s-sectionnav-open', 'SectionNav with its menu open (Student Data)', 100)))
+add(COMP('SectionNav', 'components/admin/SectionNav.jsx', 'Floating "‹ Section ›" switcher at the bottom of portal pages. Arrows step through sections; the middle button opens a menu. Badges show items waiting.', '15 pages: every admin portal, Gallery, About, Map, Syllabus', c('tabs [{id,label,icon,badge}], value, onChange')))
+
+add(H(2, 'AdminKit building blocks'))
+add(P('One file, ' + c('components/admin/AdminKit.jsx') + ' (styles ' + c('styles/admin/AdminKit.css') + '), used by 52 files. Use these before writing new UI.'))
+add(ROW(FIG('c-buttons', '', 62), FIG('c-pills', '', 38)))
+add(T(['Component', 'Use', 'Key props'], [
+    [c('Button'), 'All admin buttons', c("variant: primary | ghost | success | danger") + ', ' + c("size='sm'") + ', ' + c('block')],
+    [c('Pill'), 'Status labels', c('tone: neutral | accent | success | warning | danger')],
+], widths=['18%', '30%', '52%'], cls='small'))
+add(ROW(FIG('c-notice', 'Notice: success, error, info', 52), FIG('c-tabs', 'Tabs with icons and counts', 48)))
+add(T(['Component', 'Use', 'Key props'], [
+    [c('Notice'), 'Result message at the top of a page (error is read out by screen readers)', c('notice {type, text}, onClose')],
+    [c('Tabs'), 'Switch views inside a section', c('tabs [{id,label,icon,count}], value, onChange')],
+    [c('TabPanel'), 'Slides tab content in from the side moved to', c('direction, key={tab}')],
+], widths=['18%', '50%', '32%'], cls='small'))
+add(ROW(FIG('c-toolbar', 'Toolbar + SearchInput', 50), FIG('c-stats', 'Stats (numbers count up)', 50)))
+add(FIG('c-datatable', 'DataTable with Pill statuses. Below 720 px wide each row becomes a card.', 80))
+add(T(['Component', 'Use', 'Key props'], [
+    [c('Toolbar') + ', ' + c('SearchInput'), 'Filter row above lists', c('value, onChange, placeholder')],
+    [c('Stats') + ' / ' + c('AnimatedNumber'), 'Summary figures', c('items [{label, value, tone}]')],
+    [c('DataTable'), 'Every admin list. Shows Empty when there are no rows', c('columns [{key,label,render}], rows, rowKey, onRowClick, empty')],
+], widths=['24%', '40%', '36%'], cls='small'))
+add(ROW(FIG('c-loading', 'Loading rows', 50), FIG('c-loadingcards', 'Loading cards', 25), FIG('c-empty', 'Empty', 25)))
+add(T(['Component', 'Use', 'Key props'], [
+    [c('Loading'), 'Skeleton while data loads', c("variant: rows | cards, count, label")],
+    [c('Empty'), 'Nothing to show', c('text, icon, action')],
+], widths=['18%', '40%', '42%'], cls='small'))
+add(ROW(FIG('c-form', 'FormGrid, Field, Toggle', 55), FIG('c-imageupload', 'ImageUpload', 45)))
+add(T(['Component', 'Use', 'Key props'], [
+    [c('FormGrid') + ', ' + c('Field'), 'Two-column form; field label + hint', c('label, hint, wide')],
+    [c('Toggle'), 'On/off switch', c('checked, onChange, label')],
+    [c('ImageUpload'), 'Uploads to Cloudinary (' + c('/api/media/upload/:folder') + ') or accepts a pasted URL', c('value, onChange, folder, onError, aspect')],
+], widths=['22%', '48%', '30%'], cls='small'))
+add(ROW(FIG('m-modal', 'Modal', 50), FIG('m-confirm', 'ConfirmDialog (danger)', 50)))
+add(T(['Component', 'Use', 'Key props'], [
+    [c('Modal'), 'Edit forms and records. Rendered into ' + c('<body>') + '; Esc or backdrop closes; page scroll locked', c('title, subtitle, onClose, footer, width')],
+    [c('ConfirmDialog'), 'Ask before destructive actions', c('title, message, confirmLabel, danger, busy, onConfirm, onCancel')],
+], widths=['18%', '50%', '32%'], cls='small'))
+add(FIG('c-placeholder', 'PlaceholderSection: built-in content visitors see until real content exists', 80))
+add(COMP('PlaceholderSection', 'AdminKit.jsx', 'On Media/PTA pages: shows the fallback items the public page uses, with "Save as real item" to turn one into a database record.', 'Media (gallery, page posts), PTA shop (products, banners)', c('items, live, onAdopt, adoptLabel, hint')))
+
+add(H(2, 'Admin portal components'))
+add(FIG('s-admin-data', 'Admin page: Toolbar filters + DataTable (Student Data office).'))
+add(FIG('s-record', 'Record editor: Modal + FormGrid, opened by clicking a row.'))
+add(COMP('DataDirectory', 'pages/admin/Data/DataDirectory.jsx', 'Generic list + record editor driven by a config (columns, filters, fields, passwordReset). Student-data and Staff-data are configs for it.', 'Student-data, Staff-data'))
+add(ROW(FIG('e-password-reset', 'PasswordResetPanel after a reset', 60), '<div style="width:40%">' + COMP('PasswordResetPanel', 'components/admin/PasswordResetPanel.jsx', 'Inside a record: reset → temporary password shown once with Copy; marks forced change. Audit-logged.', 'DataDirectory, Management (admin users)', c('endpoint, record, name, onReset')) + COMP('StudentPicker', 'components/admin/StudentPicker.jsx', 'Search-as-you-type student chooser (name or ID).', 'Accounts, Chapel, Club, Domestic', c('value, onChange, placeholder')) + '</div>'))
+add(ROW(FIG('s-portalguard', 'PortalGuard: Library account opening the Media page', 50), FIG('s-filelibrary', 'FileLibrary (warning shows Cloudinary not configured)', 50)))
+add(COMP('PortalGuard', 'components/admin/PortalGuard.jsx', 'Wraps admin routes in App.jsx. Wrong portal/mode → StatusScreen with "Go to your portal" and "Sign in with another account". Management passes.', 'App.jsx', c('portal, mode')))
+add(COMP('FileLibrary', 'components/admin/FileLibrary.jsx', 'Browse, upload and delete Cloudinary files by folder and type; shows which records use a file before delete.', 'Media (Files), Data Records', c('notify, defaultFolder')))
+add(COMP('ReportsDesk', 'components/admin/ReportsDesk.jsx', 'Incident reports inbox for an office: read, reply, change status (live via socket).', 'Academics, House, Management', c('notify, portal')))
+add(ROW(FIG('c-status', 'StatusScreen kind="network"', 50), FIG('c-status-forbidden', 'StatusScreen kind="forbidden"', 50)))
+add(COMP('StatusScreen', 'components/StatusScreen.jsx', 'Full-panel message for loading, auth, forbidden, notfound, network, server.', 'PortalGuard, Student, NotFound', c('kind, title, message, actions [{label,onClick}], detail')))
+
+add(H(2, 'Public site components'))
+add(FIG('s-gallery', 'Gallery: ImageCard masonry grid with SectionNav.'))
+add(FIG('s-gallerymodal', 'GalleryModal: viewer, likes, share, comments.'))
+add(COMP('ImageCard / GalleryModal', 'components/ImageCard.jsx, GalleryModal.jsx', 'Card with like/share/open; modal with arrows, zoom and comments (guests are asked to sign in).', 'Gallery', c('image, liked, onLike, onShare, onOpen')))
+add(ROW(FIG('m-share', 'ShareDialog', 50), FIG('m-gate', 'SignInGateModal', 50)))
+add(COMP('ShareDialog / SignInGateModal', 'components/ShareDialog.jsx, SignInGateModal.jsx', 'Copy link / share to apps; prompt guests to sign in before like, save, comment or tracking.', 'Gallery, Page, Library, Syllabus', c('action ("like", "save", "comment", "track"), onClose')))
+add(FIG('s-library', 'Library: BookCover (uploaded cover, or a generated cloth cover with the title).'))
+add(COMP('BookCover / LibraryDialog', 'components/BookCover.jsx, LibraryDialog.jsx', 'Cover with fallback colour from the title; dialog for borrow/reserve results.', 'Library, admin Library', c('book, children (overlays)')))
+add(ROW(FIG('e-payment', 'Payment portal (demo mode) in checkout', 50), FIG('e-admission-gate', 'Admission token gate', 50)))
+add(COMP('Payment-portal', 'components/Payment-portal.jsx', 'Checkout payment steps: method → details → verify. Demo mode shows a warning; Paystack mode redirects to Paystack.', 'Checkout'))
+add(COMP('PostPortal', 'components/PostPortal.jsx', 'Rich post editor with media, used to write announcements.', 'Announcement'))
+
+add(H(2, 'Sign-in and account'))
+add(ROW(FIG('s-login', 'Login page', 50), FIG('s-forgot', 'ForgotPassword', 50)))
+add(COMP('Login pages + PasswordRecovery', 'pages/Log-in-pages/*, components/PasswordRecovery.jsx', 'Student/teacher/admin sign-in. ForgotPassword sends a reset request; ChooseNewPassword appears after signing in with a temporary password.', 'Login pages', c('role, idLabel, placeholder, onBack')))
+add(ROW(FIG('s-settings', 'Settings', 50), FIG('s-chat', 'Chat (Inbox, Groups, Live Conference, Write Report)', 50)))
+add(COMP('Chat components', 'components/chat/*', 'MessageList, MessageComposer (emoji, attachments, voice notes), MessageTicks (sent/delivered/read), CreateGroupDialog, GroupInviteCard, ReportPanel, AttachmentLightbox.', 'advanced/Chat'))
+
+# 7 ─ Data models
 add(H(1, 'Database (MongoDB) models'))
 add(UL([
     'All schemas live in ' + c('backend/schema.js') + ' (sections numbered as below), except the files in ' + c('backend/models/') + '.',
@@ -948,6 +1051,15 @@ b.bad{color:#b42318}
 .toc .l2 .n{color:var(--dim);width:30px;display:inline-block}
 .toc-cols{columns:2;column-gap:12mm}
 .toc-cols .grp{break-inside:avoid}
+figure{margin:4px 0 8px;break-inside:avoid}
+figure img{width:100%;display:block;border:1px solid var(--line);border-radius:6px}
+figcaption{font-size:7.6pt;color:var(--dim);margin-top:2px}
+.figrow{display:flex;gap:10px;align-items:flex-start;break-inside:avoid}
+.figrow figure{flex:0 1 auto;min-width:0}
+.figrow > div{flex:0 1 auto;min-width:0}
+.comp{border:1px solid var(--line);border-left:3px solid var(--brand2);border-radius:5px;padding:5px 8px;margin:4px 0 10px;break-inside:avoid;font-size:8.6pt}
+.comp-head{margin-bottom:2px}
+.comp ul{margin:2px 0 0;padding-left:16px}
 '''
 
 def toc_html(pages):
