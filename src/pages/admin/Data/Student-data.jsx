@@ -1,6 +1,12 @@
 import React from 'react'
-import { Pill } from '../../../components/admin/AdminKit'
+import { FiUsers, FiKey } from 'react-icons/fi'
+import { Pill, Notice, TabPanel } from '../../../components/admin/AdminKit'
+import { useNotice } from '../../../components/admin/adminUtils'
+import { useAdminPortal } from '../../../hooks/useAdminPortal'
+import usePortalTabs from '../../../hooks/usePortalTabs'
+import SectionNav from '../../../components/admin/SectionNav'
 import DataDirectory from './DataDirectory'
+import Placements from './Placements'
 import '../../../styles/admin/Data/Student-data.css'
 
 const PROGRAMS = ['General Science', 'General Arts', 'Home Economics', 'Visual Arts', 'Agriculture']
@@ -59,6 +65,32 @@ const config = {
   ],
 }
 
+const SECTIONS = [
+  { id: 'students', label: 'Students', icon: FiUsers },
+  { id: 'placements', label: 'Placements & tokens', icon: FiKey },
+]
+
+function PlacementsSection() {
+  const session = useAdminPortal('Placements', null)
+  const [notice, notify, clearNotice] = useNotice()
+  if (!session) return null
+  return (
+    <div className="page-container">
+      <h1 className="ak-sr-only">Placements and admission tokens</h1>
+      <Notice notice={notice} onClose={clearNotice} />
+      <Placements notify={notify} />
+    </div>
+  )
+}
+
 export default function StudentData() {
-  return <DataDirectory config={config} />
+  const [tab, , direction, sectionNav] = usePortalTabs('adminStudentDataTab', SECTIONS)
+  return (
+    <>
+      <TabPanel key={tab} direction={direction}>
+        {tab === 'students' ? <DataDirectory config={config} /> : <PlacementsSection />}
+      </TabPanel>
+      <SectionNav {...sectionNav} />
+    </>
+  )
 }

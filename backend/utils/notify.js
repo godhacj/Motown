@@ -17,7 +17,7 @@
 const OutboxMessage = require('../models/OutboxMessage')
 
 const SCHOOL = process.env.SCHOOL_NAME || 'Achimota School'
-const APPLY_URL = process.env.APPLY_URL || `${(process.env.CLIENT_ORIGIN || 'http://localhost:5173').replace(/\/$/, '')}/prospect`
+const APPLY_URL = process.env.APPLY_URL || `${(process.env.CLIENT_ORIGIN || 'http://localhost:5173').replace(/\/$/, '')}/student/prospect`
 
 function notConfigured(name, vars) {
   return {
@@ -62,7 +62,8 @@ function composeTokenMessage(channel, p) {
   const name = firstName(p.fullName)
   if (channel === 'sms') {
     return {
-      body: `${SCHOOL}: Congratulations ${name}, you have been placed here. Your admission token is ${p.token.code} (index ${p.jhsIndex}). Apply at ${APPLY_URL}. Do not share this token.`,
+      // Kept to one SMS part (160 characters) with a typical URL.
+      body: `${SCHOOL}: Congrats ${name}! Admission token: ${p.token.code} (index ${p.jhsIndex}). Apply at ${APPLY_URL}. Keep it private.`,
     }
   }
   return {
