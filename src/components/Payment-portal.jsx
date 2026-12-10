@@ -338,7 +338,9 @@ function SuccessScreen({ amount, method, onClose }) {
 }
 
 // ── Main component ────────────────────────────────────────────────────────────
-export default function PaymentPortal({ amount = 0, onClose, onSuccess }) {
+// demo: online payment isn't connected to a payment provider yet. Nothing is
+// charged; the screen says so and asks people not to enter real details.
+export default function PaymentPortal({ amount = 0, onClose, onSuccess, demo = false }) {
   const [step, setStep] = useState('method')   // method | momo | card | otp | success
   const [method, setMethod] = useState('')
   const [otpPhone, setOtpPhone] = useState('')
@@ -379,6 +381,13 @@ export default function PaymentPortal({ amount = 0, onClose, onSuccess }) {
             </button>
           )}
         </div>
+
+        {demo && step !== 'success' && (
+          <p className="pay-demo-note" role="note">
+            <strong>Demo:</strong> online payment is not live yet and no money will be taken.
+            Please don&apos;t enter real card or PIN details. Your order will be saved and the PTA Office will confirm payment with you.
+          </p>
+        )}
 
         {/* Step indicator */}
         {step !== 'success' && (

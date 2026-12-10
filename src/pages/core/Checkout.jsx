@@ -6,6 +6,7 @@ import {
   FiMapPin, FiPhone, FiMail, FiChevronDown
 } from 'react-icons/fi'
 import PaymentPortal from '../../components/Payment-portal'
+import API from '../../config/api'
 import '../../styles/core/Checkout.css'
 
 const REGIONS = [
@@ -59,6 +60,9 @@ export default function Checkout() {
   const [delivery, setDelivery] = useState('school')
   const [showPayment, setShowPayment] = useState(false)
   const [orderPlaced, setOrderPlaced] = useState(false)
+  const [order, setOrder] = useState(null)        // saved order from the server
+  const [placing, setPlacing] = useState(false)
+  const [orderError, setOrderError] = useState('')
 
   const [form, setForm] = useState({
     firstName: '', lastName: '', email: '', phone: '',
@@ -112,12 +116,41 @@ export default function Checkout() {
   const handleProceed = () => {
     if (cart.length === 0) return
     if (!validate()) return
+    setOrderError('')
     setShowPayment(true)
   }
 
-  const handlePaymentSuccess = () => {
-    setShowPayment(false)
-    setOrderPlaced(true)
+  // Online payment is a demo for now, so the order is saved once the payment
+  // step finishes. The server prices it from the catalogue and reserves the
+  // stock; payment stays Pending until the PTA Office confirms it.
+  // (With a real payment provider, create the order first and pay its total.)
+  const handlePaymentSuccess = async () => {
+    setPlacing(true)
+    try {
+      const res = await fetch(`${API}/api/orders`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          buyerName: `${form.firstName} ${form.lastName}`.trim(),
+          buyerEmail: form.email,
+          buyerPhone: form.phone,
+          deliveryMethod: delivery,
+          deliveryAddress: delivery === 'school' ? undefined : [form.address, form.city, form.region].filter(Boolean).join(', '),
+          deliveryNote: form.notes,
+          items: cart.map((i) => ({ productId: i.id, qty: i.qty })),
+        }),
+      })
+      const data = await res.json().catch(() => ({}))
+      setShowPayment(false)
+      if (!res.ok) { setOrderError(data.error || 'Could not place your order. Please try again.'); return }
+      setOrder(data)
+      setOrderPlaced(true)
+    } catch {
+      setShowPayment(false)
+      setOrderError('Could not connect to the server. Your order was not placed. Please try again.')
+    } finally {
+      setPlacing(false)
+    }
   }
 
   if (orderPlaced) {
@@ -128,15 +161,16 @@ export default function Checkout() {
             <div className="co-success-ring">
               <FiShoppingBag />
             </div>
-            <h2 className="co-success-title">Order Confirmed!</h2>
+            <h2 className="co-success-title">Order received</h2>
             <p className="co-success-detail">
-              Thank you, {form.firstName}. Your order of <strong>{itemCount} item{itemCount !== 1 ? 's' : ''}</strong> has been placed.
+              Thank you, {form.firstName}. Your order of <strong>{itemCount} item{itemCount !== 1 ? 's' : ''}</strong> (GH₵{order?.total?.toFixed(2)}) has been saved.
+              Online payment is not live yet, so no money was taken: the PTA Office will contact you to confirm payment.
               {delivery === 'school'
-                ? ' You can collect it from the PTA Office during school hours.'
-                : ' It will be delivered to your address within the selected timeframe.'}
+                ? ' Once paid, you can collect it from the PTA Office during school hours.'
+                : ' Once paid, it will be delivered to your address within the selected timeframe.'}
             </p>
             <div className="co-success-ref">
-              Order ref: ACH-{Date.now().toString().slice(-8).toUpperCase()}
+              Order ref: {order?.reference}
             </div>
             <button className="co-primary-btn" onClick={() => navigate('/pta-shop')}>
               Back to Shop
@@ -294,10 +328,11 @@ export default function Checkout() {
                 <button
                   className="co-primary-btn"
                   onClick={handleProceed}
-                  disabled={cart.length === 0}
+                  disabled={cart.length === 0 || placing}
                 >
-                  Pay GH₵{total.toFixed(2)}
+                  {placing ? 'Placing order…' : `Pay GH₵${total.toFixed(2)}`}
                 </button>
+                {orderError && <p className="co-order-error" role="alert">{orderError}</p>}
 
                 <p className="co-secure-note">
                   <FiShoppingBag /> Secured by Achimota PTA Pay
@@ -311,6 +346,7 @@ export default function Checkout() {
 
       {showPayment && (
         <PaymentPortal
+          demo
           amount={total}
           onClose={() => setShowPayment(false)}
           onSuccess={handlePaymentSuccess}

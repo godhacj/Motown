@@ -5,9 +5,9 @@
  *
  * POST /api/approvals
  *   Create a new approval request.
- *   Body: { kind, payload, requestedBy: {userType, id, name}, approverPortal }
- *   Any authenticated AdminUser (or a teacher/student via their own auth — no
- *   AdminUser token needed for submission, just valid JSON).
+ *   Body: { kind, payload, approverPortal }
+ *   Any signed-in admin, teacher or student. requestedBy comes from the
+ *   session token, not the body.
  *
  * GET /api/admin/:portal/approvals
  *   List pending (or all) approvals routed to :portal.
@@ -25,14 +25,17 @@ const express  = require('express')
 const mongoose = require('mongoose')
 const { Approval } = require('../schema')
 const { requireAdminPortal, requireAdminAny } = require('../middleware/adminAuth')
+const { requireUser } = require('../middleware/auth')
 const router   = express.Router()
 
 // ── POST /api/approvals ───────────────────────────────────────────────────────
-// Open to any caller (teachers, students, admins submit requests).
-// No auth guard here — the requesting user is captured in requestedBy payload.
-router.post('/', async (req, res) => {
+// Any signed-in account may file a request. Who asked is taken from the
+// session, never from the body, so a request can't be filed in someone
+// else's name.
+router.post('/', requireUser(), async (req, res) => {
   try {
-    const { kind, payload, requestedBy, approverPortal } = req.body
+    const { kind, payload, approverPortal } = req.body
+    const requestedBy = { userType: req.auth.kind, id: req.auth.id, name: req.auth.name }
 
     if (!kind || !approverPortal) {
       return res.status(400).json({ error: 'kind and approverPortal are required' })
@@ -41,7 +44,7 @@ router.post('/', async (req, res) => {
     const approval = await Approval.create({
       kind,
       payload:        payload || {},
-      requestedBy:    requestedBy || {},
+      requestedBy,
       approverPortal,
       status:         'pending',
       chain: [{
@@ -54,8 +57,9 @@ router.post('/', async (req, res) => {
 
     res.status(201).json(approval)
   } catch (err) {
+    if (err.name === 'ValidationError') return res.status(400).json({ error: err.message })
     console.error(err)
-    res.status(500).json({ error: err.message })
+    res.status(500).json({ error: 'Server error' })
   }
 })
 

@@ -840,7 +840,7 @@ function ChangePasswordPanel({ studentId, currentPassword, onChanged }) {
 
   const submit = async () => {
     setError('')
-    if (newPassword.length < 6) { setError('New password must be at least 6 characters'); return }
+    if (newPassword.length < 8) { setError('New password must be at least 8 characters'); return }
     if (newPassword !== confirm) { setError('Passwords do not match'); return }
 
     setSaving(true)
@@ -864,7 +864,7 @@ function ChangePasswordPanel({ studentId, currentPassword, onChanged }) {
   return (
     <div className="ps-pw-panel">
       <Field label="New Password" error={error && error.toLowerCase().includes('new') ? error : undefined}>
-        <Input type="password" value={newPassword} onChange={e => setNewPassword(e.target.value)} placeholder="At least 6 characters" />
+        <Input type="password" value={newPassword} onChange={e => setNewPassword(e.target.value)} placeholder="At least 8 characters" />
       </Field>
       <Field label="Confirm New Password">
         <Input type="password" value={confirm} onChange={e => setConfirm(e.target.value)} placeholder="Re-enter new password" />

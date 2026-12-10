@@ -233,8 +233,8 @@ router.patch('/:studentId/password', passwordLimiter, async (req, res) => {
 
   if (!currentPassword || !newPassword)
     return res.status(400).json({ error: 'Current and new password are required' })
-  if (newPassword.length < 6)
-    return res.status(400).json({ error: 'New password must be at least 6 characters' })
+  if (String(newPassword).length < 8)
+    return res.status(400).json({ error: 'New password must be at least 8 characters' })
 
   try {
     const student = await Student.findOne({ studentId: req.params.studentId })

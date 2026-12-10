@@ -354,6 +354,10 @@ const orderSchema = new mongoose.Schema({
   items:         [orderItemSchema],
   total:         { type: Number, required: true },
   paymentMethod: { type: String, enum: ['Mobile Money','Cash','Card','Bank Transfer'] },
+  // Set by the server from DELIVERY_OPTIONS in routes/orders.js; never trusted from the client.
+  deliveryMethod:  { type: String, enum: ['school','standard','express'], default: 'school' },
+  deliveryFee:     { type: Number, default: 0, min: 0 },
+  deliveryAddress: { type: String },
   paymentStatus: { type: String, enum: ['Pending','Paid','Failed','Refunded'], default: 'Pending' },
   orderStatus:   { type: String, enum: ['Pending','Processing','Fulfilled','Cancelled'], default: 'Pending' },
   reference:     { type: String, sparse: true },

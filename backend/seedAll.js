@@ -25,6 +25,28 @@ const {
 
 const APPEND = process.argv.includes('--append')
 
+// Demo accounts get random passwords, printed at the end and saved to the
+// git-ignored seed-credentials.json (never hard-coded in the repository).
+const fs = require('fs')
+const path = require('path')
+const { seedPassword } = require('./utils/seedPassword')
+const demoCredentials = []
+async function demoPassword(username) {
+  const plain = seedPassword(10)
+  demoCredentials.push({ username, password: plain })
+  return bcrypt.hash(plain, 10)
+}
+function saveDemoCredentials() {
+  if (!demoCredentials.length) return
+  const file = path.join(__dirname, 'seed-credentials.json')
+  let existing = {}
+  try { existing = JSON.parse(fs.readFileSync(file, 'utf8')) } catch { /* first run */ }
+  existing.seedAll = demoCredentials
+  fs.writeFileSync(file, JSON.stringify(existing, null, 2))
+  console.log('\n  Demo sign-ins (also saved to backend/seed-credentials.json):')
+  demoCredentials.forEach((c) => console.log(`    ${c.username.padEnd(20)} ${c.password}`))
+}
+
 // ─────────────────────────────────────────────────────────────────────────────
 // HELPERS
 // ─────────────────────────────────────────────────────────────────────────────
@@ -50,10 +72,9 @@ async function upsertOne(Model, filter, doc, label) {
 // ─────────────────────────────────────────────────────────────────────────────
 
 async function seedStudents() {
-  const hash = (pw) => bcrypt.hash(pw, 10)
   const students = [
     {
-      username: 'Student_001', password: await hash('Pass123'),
+      username: 'Student_001', password: await demoPassword('Student_001'),
       role: 'student', studentId: 'STU20240001',
       email: 'michael.owusu@achimota.edu.gh',
       passportPhoto: '/media/avatars/michael.jpg', fingerprint: 'captured',
@@ -93,7 +114,7 @@ async function seedStudents() {
       status: 'Active', isProspect: false,
     },
     {
-      username: 'Student_002', password: await hash('Pass123'),
+      username: 'Student_002', password: await demoPassword('Student_002'),
       role: 'student', studentId: 'STU20240002',
       email: 'ama.serwaa@achimota.edu.gh',
       firstName: 'Ama', lastName: 'Serwaa',
@@ -104,7 +125,7 @@ async function seedStudents() {
       status: 'Active', isProspect: false,
     },
     {
-      username: 'Student_003', password: await hash('Pass123'),
+      username: 'Student_003', password: await demoPassword('Student_003'),
       role: 'student', studentId: 'STU20240003',
       email: 'kofi.adu@achimota.edu.gh',
       firstName: 'Kofi', lastName: 'Adu',
@@ -123,10 +144,9 @@ async function seedStudents() {
 // ─────────────────────────────────────────────────────────────────────────────
 
 async function seedTeachers() {
-  const hash = (pw) => bcrypt.hash(pw, 10)
   const teachers = [
     {
-      username: 'teacher_adjoa', password: await hash('Teacher123'),
+      username: 'teacher_adjoa', password: await demoPassword('teacher_adjoa'),
       role: 'teacher', staffId: 'TCH20240001',
       firstName: 'Adjoa', lastName: 'Mensah',
       email: 'adjoa.mensah@achimota.edu.gh', phone: '+233 24 111 2233',
@@ -137,7 +157,7 @@ async function seedTeachers() {
       qualification: 'M.Sc Biology', yearsOfService: 8, status: 'Active',
     },
     {
-      username: 'teacher_kweku', password: await hash('Teacher123'),
+      username: 'teacher_kweku', password: await demoPassword('teacher_kweku'),
       role: 'teacher', staffId: 'TCH20240002',
       firstName: 'Kweku', lastName: 'Mensah',
       email: 'kweku.mensah@achimota.edu.gh', phone: '+233 20 444 5566',
@@ -148,7 +168,7 @@ async function seedTeachers() {
       status: 'Active',
     },
     {
-      username: 'teacher_felicia', password: await hash('Teacher123'),
+      username: 'teacher_felicia', password: await demoPassword('teacher_felicia'),
       role: 'teacher', staffId: 'TCH20240003',
       firstName: 'Felicia', lastName: 'Ansah',
       email: 'felicia.ansah@achimota.edu.gh', phone: '+233 26 777 8899',
@@ -167,10 +187,9 @@ async function seedTeachers() {
 // ─────────────────────────────────────────────────────────────────────────────
 
 async function seedAdmins() {
-  const hash = (pw) => bcrypt.hash(pw, 10)
   const admins = [
     {
-      username: 'headmaster', password: await hash('Admin123'),
+      username: 'headmaster', password: await demoPassword('headmaster'),
       role: 'admin', adminId: 'ADM20240001',
       name: 'Dr. Kwesi Aboagye',
       email: 'headmaster@achimota.edu.gh', phone: '+233 30 123 4567',
@@ -179,7 +198,7 @@ async function seedAdmins() {
       status: 'Active',
     },
     {
-      username: 'admin_academic', password: await hash('Admin123'),
+      username: 'admin_academic', password: await demoPassword('admin_academic'),
       role: 'admin', adminId: 'ADM20240002',
       name: 'Mrs. Patricia Asante',
       email: 'academic@achimota.edu.gh', phone: '+233 30 123 4568',
@@ -188,7 +207,7 @@ async function seedAdmins() {
       status: 'Active',
     },
     {
-      username: 'admin_ict', password: await hash('Admin123'),
+      username: 'admin_ict', password: await demoPassword('admin_ict'),
       role: 'admin', adminId: 'ADM20240003',
       name: 'Mr. Isaac Dankwa',
       email: 'ict@achimota.edu.gh', phone: '+233 30 123 4569',
@@ -620,6 +639,7 @@ async function main() {
   console.log('      Message, Infrastructure, Conference — start empty, ready for data')
 
   console.log('\nSeed complete.')
+  saveDemoCredentials()
   await mongoose.disconnect()
 }
 

@@ -10,7 +10,7 @@ const app = express();
 connectDB();
 
 // ── Static media ──────────────────────────────────────────────────────────────
-const MEDIA_DIR = process.env.MEDIA_DIR || 'C:\\Users\\HP\\Downloads\\Motown_Media';
+const MEDIA_DIR = process.env.MEDIA_DIR || require('path').join(__dirname, 'media');
 app.use('/media', express.static(MEDIA_DIR));
 
 app.disable('x-powered-by');
@@ -41,7 +41,6 @@ app.use('/api/media',          require('./routes/media'));
 app.use('/api/students',       require('./routes/students'));
 app.use('/api/admissions',     require('./routes/admissions'));
 app.use('/api/teachers',       require('./routes/teachers'));
-app.use('/api/admins',         require('./routes/admins'));
 app.use('/api/announcements',  require('./routes/announcements'));
 app.use('/api/map-locations',  require('./routes/mapLocations'));
 app.use('/api/school-profile', require('./routes/schoolProfile'));

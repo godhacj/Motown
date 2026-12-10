@@ -625,3 +625,14 @@
     font-size: 1.2rem;
   }
 }
+
+.pay-demo-note {
+  margin: 0 20px 12px;
+  padding: 9px 12px;
+  border-radius: 10px;
+  border: 1px solid color-mix(in srgb, var(--color-warning, #d97706) 40%, transparent);
+  background: color-mix(in srgb, var(--color-warning, #d97706) 10%, transparent);
+  font-size: 0.78rem;
+  line-height: 1.45;
+  color: var(--color-text-secondary);
+}

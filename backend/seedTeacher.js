@@ -25,6 +25,7 @@ const {
   Student, Teacher, Subject, AchiClass,
   Timetable, ClassAttendance, ClassAssessment,
 } = require('./schema')
+const { seedPassword } = require('./utils/seedPassword')
 
 // ─── Domain constants ────────────────────────────────────────────────────────
 
@@ -346,7 +347,7 @@ async function seed() {
         const cls = groupClasses[ci]
         const staffId   = `ACH-T-${pad(teacherIdx, 3)}`
         const username  = staffId
-        const plainPwd  = `Teacher@${pad(teacherIdx, 3)}`
+        const plainPwd  = seedPassword(10)
         const hashedPwd = await bcrypt.hash(plainPwd, 10)
 
         // HOD = first teacher in each dept at SHS 1; HOD assistant = second
@@ -411,7 +412,7 @@ async function seed() {
     for (let s = 0; s < 3; s++) {
       const studentId = `STU${pad(studentIdx, 5)}`
       const username  = studentId.toLowerCase()
-      const plainPwd  = `Student@${studentIdx}`
+      const plainPwd  = seedPassword(10)
       const hashedPwd = await bcrypt.hash(plainPwd, 10)
 
       const stu = await Student.create({

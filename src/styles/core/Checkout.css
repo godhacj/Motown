@@ -566,3 +566,13 @@
     grid-template-columns: 1fr;
   }
 }
+
+.co-order-error {
+  margin: 10px 0 0;
+  padding: 9px 12px;
+  border-radius: var(--radius-md);
+  border: 1px solid color-mix(in srgb, var(--color-danger) 30%, transparent);
+  background: color-mix(in srgb, var(--color-danger) 8%, transparent);
+  color: var(--color-danger);
+  font-size: 0.85rem;
+}

@@ -14,12 +14,13 @@ const bcrypt   = require('bcryptjs')
 const {
   Student, Assessment, Attendance, Achievement, Clearance,
 } = require('./schema')
+const { seedPassword } = require('./utils/seedPassword')
 
 // ─── Student core profile ─────────────────────────────────────────────────────
 
 const STUDENT_RECORD = {
   username:        'Student_001',
-  password:        'Student@001',
+  password:        process.env.SEED_STUDENT_PASSWORD || seedPassword(10),
   role:            'student',
   firstName:       'Michael',
   middleName:      'Kwame',
@@ -406,6 +407,7 @@ async function seed() {
     { upsert: true, new: true }
   )
   console.log(`  Student upserted: ${student.firstName} ${student.lastName} (${student.studentId})`)
+  console.log(`  Sign in as ${STUDENT_RECORD.username} with password ${STUDENT_RECORD.password}`)
 
   const sid = student._id
 
