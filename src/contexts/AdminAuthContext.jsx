@@ -31,6 +31,8 @@ export function AdminAuthProvider({ children }) {
     })
     const data = await res.json()
     if (!res.ok) throw new Error(data.error || 'Login failed')
+    // After a reset by Management: no session until a new password is chosen.
+    if (data.mustChangePassword) return data
     localStorage.setItem(STORAGE_KEY, JSON.stringify(data))
     setSession(data)
     window.dispatchEvent(new Event('adminSessionChanged'))

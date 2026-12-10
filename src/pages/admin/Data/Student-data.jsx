@@ -35,6 +35,7 @@ const config = {
     { key: 'status', label: 'Status', render: (s) => <Pill tone={TONE[s.status]}>{s.status || '—'}</Pill> },
   ],
   recordTitle: (s) => `${s.firstName} ${s.lastName}`,
+  passwordReset: true,
   sections: [
     { title: 'Identity', fields: [
       { name: 'studentId', label: 'Student ID', readOnly: true },

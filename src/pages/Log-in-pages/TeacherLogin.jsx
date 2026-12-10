@@ -9,6 +9,7 @@ import { Icons } from '../../assets/icons'
 import '../../styles/Login.css'
 import API from '../../config/api'
 import { consumeExpiredNotice } from '../../config/session'
+import { ForgotPassword, ChooseNewPassword } from '../../components/PasswordRecovery'
 
 
 function Spinner() {
@@ -30,8 +31,7 @@ export default function TeacherLogin() {
   const [error,        setError]        = useState(() => (consumeExpiredNotice() ? 'Your session has expired. Please sign in again.' : ''))
   const [fieldErrors,  setFieldErrors]  = useState({})
   const [view,         setView]         = useState('login')   // 'login' | 'forgot'
-  const [forgotId,     setForgotId]     = useState('')
-  const [forgotSent,   setForgotSent]   = useState(false)
+  const [change,       setChange]       = useState(null)      // { ticket, username } after an office reset
 
   const idRef = useRef(null)
 
@@ -70,6 +70,11 @@ export default function TeacherLogin() {
     const errs = validate()
     if (Object.keys(errs).length) { setFieldErrors(errs); return }
     setFieldErrors({})
+    await signIn(employeeId.trim(), password)
+  }
+
+  // Also used right after choosing a new password following an office reset.
+  const signIn = async (username, pw) => {
     setLoading(true)
 
     const saveAndGo = (profile) => {
@@ -82,11 +87,17 @@ export default function TeacherLogin() {
       const res = await fetch(`${API}/api/teachers/login`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ username: employeeId.trim(), password }),
+        body: JSON.stringify({ username, password: pw }),
       })
       const data = await res.json()
       if (!res.ok) {
         setError(data.error || 'Invalid Employee ID or password. Please try again.')
+        setLoading(false)
+        return
+      }
+      if (data.mustChangePassword) {
+        setChange({ ticket: data.changeTicket, username: data.username })
+        setPassword('')
         setLoading(false)
         return
       }
@@ -119,64 +130,24 @@ export default function TeacherLogin() {
     }
   }
 
-  const handleForgot = (e) => {
-    e.preventDefault()
-    if (!forgotId.trim()) return
-    setLoading(true)
-    setTimeout(() => {
-      setLoading(false)
-      setForgotSent(true)
-    }, 1200)
+  // ── Forgot view ───────────────────────────────────────────
+  if (change) {
+    return (
+      <ChooseNewPassword
+        ticket={change.ticket}
+        username={change.username}
+        iconClass="sl-icon--teacher"
+        buttonClass="sl-btn--teacher"
+        onDone={(pw) => { const u = change.username; setChange(null); return signIn(u, pw) }}
+        onCancel={() => setChange(null)}
+      />
+    )
   }
 
-  // ── Forgot view ───────────────────────────────────────────
   if (view === 'forgot') {
     return (
-      <div className="sl-shell">
-        <div className="sl-card">
-          <button className="sl-back" onClick={() => { setView('login'); setForgotSent(false); setForgotId('') }}>
-            <FiAlertCircle size={14} style={{ transform: 'rotate(180deg)' }} /> Back to login
-          </button>
-
-          <div className="sl-icon-wrap sl-icon--teacher">
-            <FiLock size={28} />
-          </div>
-          <h1 className="sl-title">Reset Password</h1>
-          <p className="sl-subtitle">Enter your Employee ID and we'll send reset instructions to your registered email.</p>
-
-          {forgotSent ? (
-            <div className="sl-success">
-              <FiCheck size={16} />
-              Reset instructions sent! Check your inbox.
-            </div>
-          ) : (
-            <form onSubmit={handleForgot} className="sl-form" noValidate>
-              <div className="sl-field">
-                <label htmlFor="forgotId">Employee ID</label>
-                <div className="sl-input-wrap">
-                  <FiUser className="sl-input-icon" />
-                  <input
-                    id="forgotId"
-                    type="text"
-                    placeholder="e.g. ACH-T-001"
-                    value={forgotId}
-                    onChange={e => setForgotId(e.target.value)}
-                    disabled={loading}
-                    autoFocus
-                  />
-                </div>
-              </div>
-              <button
-                type="submit"
-                className="sl-btn sl-btn--teacher"
-                disabled={loading || !forgotId.trim()}
-              >
-                {loading ? <><Spinner /> Sending…</> : 'Send Reset Link'}
-              </button>
-            </form>
-          )}
-        </div>
-      </div>
+      <ForgotPassword role="teacher" idLabel="Employee ID" placeholder="e.g. ACH-T-001"
+        iconClass="sl-icon--teacher" buttonClass="sl-btn--teacher" onBack={() => setView('login')} />
     )
   }
 

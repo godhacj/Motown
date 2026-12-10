@@ -7,6 +7,7 @@ const PlacedStudent = require('../models/PlacedStudent')
 const { resolveTicket } = require('./admissions')
 const { Assessment, Attendance, Achievement, Clearance, AchiHouse } = require('../schema')
 const { requireUser, mustBeSelf, loginLimiter, rateLimit, signToken } = require('../middleware/auth')
+const { checkNewPassword, mustChangeResponse } = require('../utils/password')
 const passwordLimiter = rateLimit({ windowMs: 15 * 60 * 1000, max: 8, key: (req) => `${req.ip}|pw` })
 const applyLimiter = rateLimit({ windowMs: 60 * 60 * 1000, max: 5, message: 'Too many applications from this connection. Please try again later.' })
 const router     = express.Router()
@@ -233,8 +234,8 @@ router.patch('/:studentId/password', passwordLimiter, async (req, res) => {
 
   if (!currentPassword || !newPassword)
     return res.status(400).json({ error: 'Current and new password are required' })
-  if (String(newPassword).length < 8)
-    return res.status(400).json({ error: 'New password must be at least 8 characters' })
+  const problem = checkNewPassword(newPassword, currentPassword)
+  if (problem) return res.status(400).json({ error: problem })
 
   try {
     const student = await Student.findOne({ studentId: req.params.studentId })
@@ -244,6 +245,8 @@ router.patch('/:studentId/password', passwordLimiter, async (req, res) => {
     if (!match) return res.status(401).json({ error: 'Current password is incorrect' })
 
     student.password = await bcrypt.hash(newPassword, 10)
+    student.mustChangePassword = false
+    student.passwordResetRequestedAt = undefined
     // Signs out every other session; this device gets a fresh token.
     student.tokenVersion = (student.tokenVersion || 0) + 1
     await student.save()
@@ -269,6 +272,10 @@ router.post('/login', loginLimiter, async (req, res) => {
     const match = await bcrypt.compare(password, student.password)
     if (!match)
       return res.status(401).json({ error: 'Invalid username or password' })
+
+    if (student.mustChangePassword) return res.json(mustChangeResponse('student', student))
+    // They remembered it after all: drop a waiting "forgot password" request.
+    if (student.passwordResetRequestedAt) await Student.updateOne({ _id: student._id }, { $unset: { passwordResetRequestedAt: 1 } })
 
     res.json({
       token:      signToken('student', student),
