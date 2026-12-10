@@ -28,34 +28,6 @@ function currentUserId() {
 }
 
 /* ─────────────────────────────────────────────
-   MOCK DATA (features with no backend yet)
-───────────────────────────────────────────── */
-const CONFERENCES = [
-  {
-    id: 'c1', title: 'SHS 3 Physics Lecture', host: 'Mr. Asante Kwame',
-    status: 'live', participants: 28, maxParticipants: 42,
-    startedAt: '10:00 AM', topic: 'Electromagnetic Induction',
-  },
-  {
-    id: 'c2', title: 'Science Club — Lab Demo', host: 'Mrs. Boateng',
-    status: 'scheduled', participants: 0, maxParticipants: 18,
-    scheduledAt: 'Fri, 3:00 PM', topic: 'Titration Experiment',
-  },
-  {
-    id: 'c3', title: 'PTA Q2 Meeting', host: 'PTA Chairperson',
-    status: 'scheduled', participants: 0, maxParticipants: 120,
-    scheduledAt: 'Sat, 10:00 AM', topic: 'Term 2 Academic Report',
-  },
-  {
-    id: 'c4', title: 'Mathematics Revision', host: 'Mr. Kweku Frimpong',
-    status: 'ended', participants: 35, maxParticipants: 42,
-    startedAt: 'Yesterday 2:00 PM', topic: 'Differentiation & Integration',
-  },
-]
-
-
-
-/* ─────────────────────────────────────────────
    HELPERS
 ───────────────────────────────────────────── */
 function Avatar({ initials, src, size = 40, online = false, color }) {

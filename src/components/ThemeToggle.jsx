@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react'
+import React, { useEffect, useState } from 'react'
 import { useTheme } from 'next-themes'
 import { FiSun, FiMoon, FiDroplet, FiFeather, FiCloud } from 'react-icons/fi'
 import Tooltip from './Tooltip'

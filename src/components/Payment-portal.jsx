@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect } from 'react'
+import React, { useState, useRef } from 'react'
 import {
   FiX, FiCheck, FiChevronLeft, FiSmartphone, FiCreditCard,
   FiLock, FiAlertCircle, FiLoader

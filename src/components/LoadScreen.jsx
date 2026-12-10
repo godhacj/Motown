@@ -47,6 +47,8 @@ function LoadScreen({ children }) {
     prevPath.current = location.pathname;
     startSequence();
     return clearTimers;
+  // Only on navigation: startSequence/clearTimers are recreated every render.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [location.pathname]);
 
   return (

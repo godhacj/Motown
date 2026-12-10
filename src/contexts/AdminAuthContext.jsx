@@ -48,7 +48,7 @@ export function AdminAuthProvider({ children }) {
   const apiFetch = useCallback(async (path, options = {}) => {
     const res = await fetch(`${API}${path}`, {
       ...options,
-      headers: { 'Content-Type': 'application/json', ...authHeader, ...options.headers },
+      headers: { 'Content-Type': 'application/json', ...(session ? { Authorization: `Bearer ${session.token}` } : {}), ...options.headers },
     })
     const data = await res.json()
     if (!res.ok) throw new Error(data.error || `${res.status} error`)

@@ -68,7 +68,7 @@ function resolveAccount() {
 }
 
 
-function Topbar({ isOpen, setIsOpen, searchConfig, conversationActions }) {
+function Topbar({ setIsOpen, searchConfig, conversationActions }) {
   const navigate = useNavigate()
   const { notchText, notchIcon, notchTabs, notchActiveTab, setNotchActiveTab } = useNotch()
   const searchInputRef   = React.useRef(null)
@@ -653,13 +653,13 @@ function Topbar({ isOpen, setIsOpen, searchConfig, conversationActions }) {
                     )}
 
                     {/* Non-admin quick links */}
-                    {account.kind !== 'admin' && QUICK_LINKS.map(({ label, to, icon: Icon }) => (
+                    {account.kind !== 'admin' && QUICK_LINKS.map(({ label, to, icon }) => (
                       <button
                         key={to}
                         className="pd-nav__item"
                         onClick={() => { setShowProfile(false); navigate(to) }}
                       >
-                        <span className="pd-nav__icon"><Icon /></span>
+                        <span className="pd-nav__icon">{React.createElement(icon)}</span>
                         <span className="pd-nav__label">{label}</span>
                         <FiChevronRight size={14} className="pd-nav__arrow" />
                       </button>

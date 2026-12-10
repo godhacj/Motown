@@ -157,7 +157,7 @@ function VisibilityPicker({ value, onChange }) {
 export default function PostPortal({ mode = 'page', title = 'New Post', onClose, onSubmit, extraFields, submitLabel = 'Post' }) {
   /* ── Form state ── */
   const [postTitle,    setPostTitle]    = useState('')
-  const [body,         setBody]         = useState('')
+  const [body]                         = useState('')  // initial text; the editor holds the live content
   const [visibility,   setVisibility]   = useState('public')
   const [mediaFiles,   setMediaFiles]   = useState([])   // [{ file, position }]
   const [busy,         setBusy]         = useState(false)
@@ -173,14 +173,10 @@ export default function PostPortal({ mode = 'page', title = 'New Post', onClose,
   const fileInput  = useRef(null)
 
   /* ── Exec command helpers ── */
-  const exec = useCallback((cmd, val = null) => {
-    editorRef.current?.focus()
-    document.execCommand(cmd, false, val)
-    syncFmt()
-  }, [])
-
   const syncFmt = useCallback(() => {
-    setFmt({
+    // Functional update: keep the font size the user picked (execCommand
+    // can't report it), without making this callback depend on fmt.
+    setFmt((prev) => ({
       bold:      document.queryCommandState('bold'),
       italic:    document.queryCommandState('italic'),
       underline: document.queryCommandState('underline'),
@@ -188,12 +184,19 @@ export default function PostPortal({ mode = 'page', title = 'New Post', onClose,
            : document.queryCommandState('justifyRight')  ? 'right'
            : document.queryCommandState('justifyFull')   ? 'justify'
            : 'left',
-      fontSize: fmt.fontSize,
+      fontSize: prev.fontSize,
       listStyle: document.queryCommandState('insertUnorderedList') ? 'ul'
                : document.queryCommandState('insertOrderedList')   ? 'ol'
                : null,
-    })
-  }, [fmt.fontSize])
+    }))
+  }, [])
+
+  const exec = useCallback((cmd, val = null) => {
+    editorRef.current?.focus()
+    document.execCommand(cmd, false, val)
+    syncFmt()
+  }, [syncFmt])
+
 
   const setAlign = (dir) => {
     const map = { left: 'justifyLeft', center: 'justifyCenter', right: 'justifyRight', justify: 'justifyFull' }

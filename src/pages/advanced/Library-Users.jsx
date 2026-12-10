@@ -5,7 +5,7 @@ import '../../styles/PageContent.css'
 import { Icons } from '../../assets/icons'
 
 const LibraryUsers = () => {
-  const {setIsOpen, setSideMenu, setSearchConfig, setNotchText} = useOutletContext();
+  const {setSideMenu, setSearchConfig, setNotchText} = useOutletContext();
   const [users] = useState([
     { id: 1, name: 'John Doe', books: 3, status: 'Active' },
     { id: 2, name: 'Jane Smith', books: 5, status: 'Active' },

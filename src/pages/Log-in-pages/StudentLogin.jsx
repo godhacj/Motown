@@ -6,7 +6,7 @@ import '../../styles/Login.css'
 import API from '../../config/api'
 import { consumeExpiredNotice } from '../../config/session'
 
-const ID_REGEX = /^[A-Za-z0-9][A-Za-z0-9_\-]{2,29}$/
+const ID_REGEX = /^[A-Za-z0-9][A-Za-z0-9_-]{2,29}$/
 
 function Spinner() {
   return (

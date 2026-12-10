@@ -30,6 +30,14 @@ export default defineConfig([
     },
   },
 
+  // Each context file exports its provider together with its useX() hook.
+  // Splitting them only to please fast refresh would add a file per context;
+  // editing these files simply triggers a full reload instead.
+  {
+    files: ['src/contexts/**/*.jsx'],
+    rules: { 'react-refresh/only-export-components': 'off' },
+  },
+
   {
     files: ['backend/**/*.js', 'server/**/*.js', 'scripts/**/*.js', 'scripts/**/*.cjs'],
     languageOptions: {

@@ -1359,7 +1359,7 @@ export default function ProspectStudent() {
             </button>
 
             <div className="ps-stage-dots">
-              {STAGES.map((s, i) => (
+              {STAGES.map((s) => (
                 <button
                   key={s.value}
                   className={`ps-dot${activeStage === s.value ? ' ps-dot--active' : ''}${completedStages.includes(s.value) ? ' ps-dot--done' : ''}`}
