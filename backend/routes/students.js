@@ -3,6 +3,8 @@ const crypto     = require('crypto')
 const bcrypt     = require('bcryptjs')
 const Student    = require('../models/Student')
 const { nextProspectStudentId, syncApplicantCounter } = require('../utils/applicantId')
+const PlacedStudent = require('../models/PlacedStudent')
+const { resolveTicket } = require('./admissions')
 const { Assessment, Attendance, Achievement, Clearance, AchiHouse } = require('../schema')
 const { requireUser, mustBeSelf, loginLimiter, rateLimit, signToken } = require('../middleware/auth')
 const passwordLimiter = rateLimit({ windowMs: 15 * 60 * 1000, max: 8, key: (req) => `${req.ip}|pw` })
@@ -74,21 +76,46 @@ function validateApplication(body) {
   return errs
 }
 
-// POST /api/students/apply — prospect student admission form submission
+// POST /api/students/apply — prospect student admission form submission.
+// Needs the application ticket from POST /api/admissions/verify (the placed
+// student's admission token). The placement list decides index number,
+// programme, residence and gender; the form can't change those.
 router.post('/apply', applyLimiter, async (req, res) => {
-  const body = req.body || {}
+  const body = { ...(req.body || {}) }
+
+  let gate
+  try { gate = await resolveTicket(body.applicationTicket) } catch (err) {
+    console.error(err)
+    return res.status(500).json({ error: 'Server error' })
+  }
+  if (gate.error) return res.status(gate.status).json({ error: gate.error, needsToken: true })
+  const placement = gate.placement
+
+  body.jhsIndex = placement.jhsIndex
+  if (placement.programme) body.program = placement.programme
+  if (placement.residence) body.campus = placement.residence
+  if (placement.gender) body.gender = placement.gender
 
   const errors = validateApplication(body)
   if (Object.keys(errors).length) {
     return res.status(400).json({ error: 'Please complete all required fields', errors })
   }
 
+  // Claim the token before creating anything, so two submissions with the
+  // same token can't both succeed.
+  const claimed = await PlacedStudent.findOneAndUpdate(
+    { _id: placement._id, status: 'token-issued', 'token.version': gate.ticketVersion },
+    { $set: { status: 'used', 'application.submittedAt': new Date() } },
+  ).catch(() => null)
+  if (!claimed) return res.status(409).json({ error: 'This admission token has already been used or replaced.', needsToken: true })
+
+  let student = null
   try {
     const studentId = await nextProspectStudentId()
     const plainPassword = randomPassword()
     const hashedPassword = await bcrypt.hash(plainPassword, 10)
 
-    const student = new Student({
+    student = new Student({
       username: studentId,
       password: hashedPassword,
 
@@ -127,6 +154,7 @@ router.post('/apply', applyLimiter, async (req, res) => {
       essayPersonality: body.essayPersonality,
 
       studentId,
+      indexNumber: placement.jhsIndex,
       isProspect: true,
       status:     'Active',
     })
@@ -157,6 +185,11 @@ router.post('/apply', applyLimiter, async (req, res) => {
       }
     }
 
+    await PlacedStudent.updateOne(
+      { _id: placement._id },
+      { $set: { 'application.studentRef': student._id, 'application.studentId': student.studentId } },
+    )
+
     if (assignedHouse) {
       await AchiHouse.updateOne({ _id: assignedHouse.id }, { $push: { students: student._id } })
     }
@@ -180,6 +213,13 @@ router.post('/apply', applyLimiter, async (req, res) => {
     })
   } catch (err) {
     console.error(err)
+    // Nothing was saved: give the token back so the student can try again.
+    if (!student || student.isNew) {
+      await PlacedStudent.updateOne(
+        { _id: placement._id, status: 'used' },
+        { $set: { status: 'token-issued' }, $unset: { application: 1 } },
+      ).catch((e) => console.error('could not release placement token', e.message))
+    }
     res.status(500).json({ error: 'Server error' })
   }
 })

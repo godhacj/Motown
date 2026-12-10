@@ -19,6 +19,7 @@
  *   mustBeSelf({ params, body, query }) → 403 if a listed identity field names someone else
  *   rateLimit({ windowMs, max, key }) → simple in-memory limiter
  *   authSocket(io)                → socket.io middleware: socket.data.auth from handshake token
+ *   signTicket / verifyTicket     → short-lived signed payloads bound to one purpose
  */
 
 const crypto = require('crypto')
@@ -141,6 +142,29 @@ function mustBeSelf(spec) {
   }
 }
 
+// ── Purpose-bound tickets ────────────────────────────────────────────────────
+// Short-lived signed payloads that are not sign-in sessions, e.g. the
+// application ticket issued once a placed student's token is verified.
+// The purpose is part of the signed data, so a ticket for one purpose can
+// never be accepted as another, nor as a session token (those start "v1.").
+function signTicket(purpose, data, ttlSeconds) {
+  const now = Math.floor(Date.now() / 1000)
+  const body = b64url(JSON.stringify({ ...data, pur: purpose, iat: now, exp: now + ttlSeconds }))
+  return `t1.${body}.${hmac(`t1.${purpose}.${body}`)}`
+}
+
+function verifyTicket(purpose, ticket) {
+  if (typeof ticket !== 'string') return null
+  const parts = ticket.split('.')
+  if (parts.length !== 3 || parts[0] !== 't1') return null
+  const expected = hmac(`t1.${purpose}.${parts[1]}`)
+  if (expected.length !== parts[2].length || !crypto.timingSafeEqual(Buffer.from(expected), Buffer.from(parts[2]))) return null
+  let payload
+  try { payload = JSON.parse(Buffer.from(parts[1], 'base64url').toString('utf8')) } catch { return null }
+  if (payload?.pur !== purpose || !(payload.exp > Date.now() / 1000)) return null
+  return payload
+}
+
 // ── Rate limiting (in-memory, per process) ────────────────────────────────────
 function rateLimit({ windowMs = 15 * 60 * 1000, max = 10, key = (req) => req.ip, message = 'Too many attempts. Please wait a few minutes and try again.' } = {}) {
   const hits = new Map() // key -> { count, reset }
@@ -180,4 +204,4 @@ function authSocket(io) {
   })
 }
 
-module.exports = { signToken, verifyToken, verifySession, authenticate, requireUser, mustBeSelf, rateLimit, loginLimiter, authSocket }
+module.exports = { signToken, verifyToken, signTicket, verifyTicket, verifySession, authenticate, requireUser, mustBeSelf, rateLimit, loginLimiter, authSocket }

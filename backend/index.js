@@ -39,6 +39,7 @@ app.use('/api/gallery',        require('./routes/gallery'));
 app.use('/api/products',       require('./routes/products'));
 app.use('/api/media',          require('./routes/media'));
 app.use('/api/students',       require('./routes/students'));
+app.use('/api/admissions',     require('./routes/admissions'));
 app.use('/api/teachers',       require('./routes/teachers'));
 app.use('/api/admins',         require('./routes/admins'));
 app.use('/api/announcements',  require('./routes/announcements'));
@@ -81,6 +82,7 @@ app.use('/api/admin/records',     require('./routes/adminRecords'));
 app.use('/api/admin/files',       require('./routes/adminFiles'));
 app.use('/api/admin/management',  require('./routes/adminManagement'));
 app.use('/api/admin/accounts',    require('./routes/adminAccounts'));
+app.use('/api/admin/placements',  require('./routes/adminPlacements'));
 // House LAST — its /:id wildcard must not swallow any of the above
 app.use('/api/admin/house-ops',   require('./routes/houseOps'));
 app.use('/api/admin/house',       require('./routes/adminHouse'));
