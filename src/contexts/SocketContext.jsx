@@ -22,7 +22,7 @@ function readSeenAt(uid) {
 // Announcements meant for this person (private notices come back only to their owner).
 const forRole = (role) => (a) => {
   const aud = Array.isArray(a.audience) && a.audience.length ? a.audience : ['all']
-  return aud.includes('all') || (role === 'student' && aud.includes('students')) || (role === 'teacher' && aud.includes('teachers'))
+  return aud.includes('all') || (role === 'student' && aud.includes('students')) || (['teacher', 'hod', 'hod_assistant'].includes(role) && aud.includes('teachers'))
 }
 
 export function SocketProvider({ children }) {
