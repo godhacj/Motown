@@ -1,0 +1,51 @@
+services:
+  # ── Backend: Express + Socket.IO ────────────────────────────────────────────
+  # A Web Service (not serverless) so WebSockets and the long-lived HTTP server
+  # in backend/index.js work as written. Uploads go to Cloudinary, so no disk
+  # is needed.
+  - type: web
+    name: motown-api
+    runtime: node
+    rootDir: backend
+    plan: free # upgrade to "starter" to stop the 15-min idle spin-down
+    buildCommand: npm ci --omit=dev
+    startCommand: node index.js
+    healthCheckPath: /healthz
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: TRUST_PROXY
+        value: "1" # Render sits in front of the app; rate limits need the real client IP
+      - key: AUTH_SECRET
+        generateValue: true # signs every login session; changing it signs everyone out
+      - key: MONGO_URI
+        sync: false # set in the Render dashboard; never commit this
+      - key: CLIENT_ORIGIN
+        sync: false # e.g. https://motown-web.onrender.com (comma-separate several)
+      - key: CLOUDINARY_CLOUD_NAME
+        sync: false
+      - key: CLOUDINARY_API_KEY
+        sync: false
+      - key: CLOUDINARY_API_SECRET
+        sync: false
+      - key: PAYMENT_PROVIDER
+        value: demo # "paystack" once PAYSTACK_SECRET_KEY is set
+      - key: PAYSTACK_SECRET_KEY
+        sync: false
+
+  # ── Frontend: Vite static build ─────────────────────────────────────────────
+  - type: web
+    name: motown-web
+    runtime: static
+    buildCommand: npm ci && npm run build
+    staticPublishPath: dist
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: VITE_API_URL
+        sync: false # e.g. https://motown-api.onrender.com
+    routes:
+      # SPA fallback so react-router deep links don't 404 on refresh.
+      - type: rewrite
+        source: /*
+        destination: /index.html

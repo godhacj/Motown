@@ -2,6 +2,7 @@ const { Server } = require('socket.io')
 const mongoose = require('mongoose')
 const { Conference, Message, Student, Teacher } = require('./schema')
 const { authSocket } = require('./middleware/auth')
+const { clientOrigins } = require('./config/origins')
 
 // Resolve a studentId/staffId/username/ObjectId to { id, role, name } — same
 // pattern used by routes/messages.js and routes/reports.js.
@@ -111,7 +112,7 @@ async function markPendingAsDelivered(userId) {
 
 function attachSignaling(httpServer) {
   const io = new Server(httpServer, {
-    cors: { origin: process.env.CLIENT_ORIGIN || 'http://localhost:5173' },
+    cors: { origin: clientOrigins() },
   })
   // Reads the session token from the handshake into socket.data.auth.
   authSocket(io)

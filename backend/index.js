@@ -4,6 +4,7 @@ const express  = require('express');
 const cors     = require('cors');
 const connectDB = require('./config/db');
 const { attachSignaling } = require('./socket');
+const { clientOrigins } = require('./config/origins');
 
 const app = express();
 
@@ -28,7 +29,7 @@ app.use((req, res, next) => {
   next();
 });
 
-app.use(cors({ origin: process.env.CLIENT_ORIGIN || 'http://localhost:5173', exposedHeaders: ['X-Auth-Error', 'Retry-After'] }));
+app.use(cors({ origin: clientOrigins(), exposedHeaders: ['X-Auth-Error', 'Retry-After'] }));
 // The payment webhook is signed over the exact bytes sent, so keep them.
 app.use(express.json({
   limit: '1mb',
@@ -92,6 +93,12 @@ app.use('/api/admin/house-ops',   require('./routes/houseOps'));
 app.use('/api/admin/house',       require('./routes/adminHouse'));
 
 app.get('/', (req, res) => res.json({ message: 'Motown API running' }));
+
+// Health check: Render pings this to confirm the service is up.
+app.get('/healthz', (req, res) => {
+  const states = ['disconnected', 'connected', 'connecting', 'disconnecting'];
+  res.json({ status: 'ok', db: states[require('mongoose').connection.readyState] || 'unknown' });
+});
 
 // ── Start ─────────────────────────────────────────────────────────────────────
 const PORT = process.env.PORT || 5000;

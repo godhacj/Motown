@@ -17,7 +17,7 @@
 const OutboxMessage = require('../models/OutboxMessage')
 
 const SCHOOL = process.env.SCHOOL_NAME || 'Achimota School'
-const APPLY_URL = process.env.APPLY_URL || `${(process.env.CLIENT_ORIGIN || 'http://localhost:5173').replace(/\/$/, '')}/student/prospect`
+const APPLY_URL = process.env.APPLY_URL || `${require('../config/origins').primaryOrigin()}/student/prospect`
 
 function notConfigured(name, vars) {
   return {

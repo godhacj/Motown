@@ -26,7 +26,7 @@ const { Order } = require('../schema')
 const provider = () => (process.env.PAYMENT_PROVIDER || 'demo').toLowerCase()
 const secret = () => process.env.PAYSTACK_SECRET_KEY || ''
 const baseUrl = () => (process.env.PAYSTACK_BASE_URL || 'https://api.paystack.co').replace(/\/$/, '')
-const clientOrigin = () => (process.env.CLIENT_ORIGIN || 'http://localhost:5173').replace(/\/$/, '')
+const clientOrigin = () => require('../config/origins').primaryOrigin()
 const callbackUrl = () => process.env.PAYSTACK_CALLBACK_URL || `${clientOrigin()}/pta-shop/checkout`
 
 const toPesewas = (cedis) => Math.round(Number(cedis) * 100)
