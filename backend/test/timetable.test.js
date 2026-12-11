@@ -258,6 +258,9 @@ test('department overview: load from timetables, form classes, timetable status'
   const c1 = r.body.classes.find((c) => c.name === 'SHS 1 General Science 1')
   assert.equal(c1.timetable, 'published')
   assert.equal(c1.classTeacher, 'Mo Maths')
+  assert.deepEqual(c1.days, { Mon: 1, Tue: 1 })
+  assert.deepEqual(c1.subjects, [{ subject: 'Mathematics', teacher: 'Mo Maths', teacherId: String(maths._id), periods: 2, activity: false }])
+  assert.ok(c1.updatedAt)
   assert.equal(r.body.classes.find((c) => c.name === 'SHS 1 General Science 2').timetable, 'none')
 
   assert.equal((await call('GET', `/api/portal/hod/${plain._id}/department`, null, plain)).status, 403)

@@ -485,13 +485,14 @@ router.get('/hod/:id/department', async (req, res) => {
       .select('class slots periods published updatedAt')
       .populate('class', 'name')
       .populate('periods.subject', 'name')
+      .populate('periods.teacher', 'firstName lastName')
       .lean()
 
     const load = {}
     for (const tt of timetables) {
       for (const p of tt.periods) {
-        if (!p.teacher) continue
-        const l = (load[p.teacher] ||= { periods: 0, days: {}, classes: new Set(), subjects: new Set() })
+        if (!p.teacher?._id) continue
+        const l = (load[p.teacher._id] ||= { periods: 0, days: {}, classes: new Set(), subjects: new Set() })
         l.periods += 1
         l.days[p.day] = (l.days[p.day] || 0) + 1
         if (tt.class?.name) l.classes.add(tt.class.name)
@@ -499,6 +500,20 @@ router.get('/hod/:id/department', async (req, res) => {
       }
     }
     const byClass = new Map(timetables.map((tt) => [String(tt.class?._id || tt.class), tt]))
+    // What each class is taught, and by whom: one row per subject (or activity) and teacher.
+    const lessonsOf = (tt) => {
+      const rows = new Map()
+      const days = {}
+      for (const p of tt.periods) {
+        days[p.day] = (days[p.day] || 0) + 1
+        const subject = p.subject?.name || p.label || 'Unassigned'
+        const key = `${subject}|${p.teacher?._id || ''}`
+        const row = rows.get(key) || { subject, teacher: teacherName(p.teacher), teacherId: p.teacher?._id || null, periods: 0, activity: !p.subject && !!p.label }
+        row.periods += 1
+        rows.set(key, row)
+      }
+      return { days, subjects: [...rows.values()].sort((a, b) => b.periods - a.periods || a.subject.localeCompare(b.subject)) }
+    }
     const formOf = {}
     for (const c of classes) if (c.classTeacher?._id) (formOf[c.classTeacher._id] ||= []).push(c.name)
 
@@ -528,9 +543,12 @@ router.get('/hod/:id/department', async (req, res) => {
           yearGroup: c.yearGroup,
           students: c.students?.length || 0,
           classTeacher: c.classTeacher ? teacherName(c.classTeacher) : '',
+          classTeacherId: c.classTeacher?._id || null,
           timetable: !tt ? 'none' : tt.published === false ? 'draft' : 'published',
           filled: tt?.periods.length || 0,
           total: lessons,
+          updatedAt: tt?.updatedAt || null,
+          ...(tt ? lessonsOf(tt) : { days: {}, subjects: [] }),
         }
       }),
     })

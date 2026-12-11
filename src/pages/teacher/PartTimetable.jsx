@@ -7,6 +7,7 @@ import API from '../../config/api'
 import { Modal, Notice } from '../../components/admin/AdminKit'
 import { useNotice } from '../../components/admin/adminUtils'
 import '../../styles/Teacher/Timetable.css'
+import { currentTermGuess, OPEN_KEY } from './ttShared'
 
 // ─── HOD Timetable Builder ───────────────────────────────────────────────────
 // One class's week for one term. The HOD fills lesson periods with a subject
@@ -34,7 +35,6 @@ const DEFAULT_SLOTS = [
   { start: '13:30', end: '14:10', kind: 'lesson' },
   { start: '14:10', end: '14:50', kind: 'lesson' },
 ]
-const currentTermGuess = () => { const m = new Date().getMonth(); return m >= 8 ? 'Term 1' : m <= 3 ? 'Term 2' : 'Term 3' }
 
 const keyOf = (day, start) => `${day}|${start}`
 const splitKey = (k) => { const [day, start] = k.split('|'); return { day, start } }
@@ -105,6 +105,8 @@ const serialise = (doc) => JSON.stringify({
   cells: Object.keys(doc.cells).sort().map((k) => [k, doc.cells[k].subject || '', doc.cells[k].teacher || '', doc.cells[k].label || '']),
 })
 
+const readHandoff = () => { try { return JSON.parse(sessionStorage.getItem(OPEN_KEY) || 'null') } catch { return null } }
+
 export default function PartTimetableBuilder({ profile }) {
   const teacherId = profile?.teacherId
   const isHod = ['hod', 'hod_assistant'].includes(profile?.role)
@@ -120,9 +122,14 @@ export default function PartTimetableBuilder({ profile }) {
   const [refNames, setRefNames] = useState({ subjects: {}, teachers: {} })  // names seen in loaded timetables
 
   // What is open
-  const [yg, setYg] = useState(profile?.yearGroup && YEAR_GROUPS.includes(profile.yearGroup) ? profile.yearGroup : 'SHS 1')
-  const [classId, setClassId] = useState(null)
-  const [term, setTerm] = useState(currentTermGuess)
+  const [handoff] = useState(readHandoff)
+  useEffect(() => { try { sessionStorage.removeItem(OPEN_KEY) } catch { /* private mode */ } }, [])
+  const [yg, setYg] = useState(() => {
+    if (YEAR_GROUPS.includes(handoff?.yearGroup)) return handoff.yearGroup
+    return profile?.yearGroup && YEAR_GROUPS.includes(profile.yearGroup) ? profile.yearGroup : 'SHS 1'
+  })
+  const [classId, setClassId] = useState(handoff?.classId || null)
+  const [term, setTerm] = useState(() => (TERMS.includes(handoff?.term) ? handoff.term : currentTermGuess()))
   const [day, setDay] = useState(() => (DAYS.includes(['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][new Date().getDay()]) ? ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][new Date().getDay()] : 'Mon'))
 
   // The timetable being edited
