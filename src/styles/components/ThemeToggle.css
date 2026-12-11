@@ -33,7 +33,7 @@
 
 /* Expanded */
 .theme-toggle-container[data-expanded="true"] {
-  width: 340px;
+  width: 390px;
   border-radius: 20px;
   justify-content: flex-start;
   /* Restore the pill background when expanded — it now needs to show
@@ -165,12 +165,12 @@
 /* ── Responsive ── */
 @media (max-width: 768px) {
   .theme-toggle-container[data-expanded="true"] {
-    width: 300px;
+    width: 344px;
   }
 }
 
 @media (max-width: 600px) {
   .theme-toggle-container[data-expanded="true"] {
-    width: 260px;
+    width: 300px;
   }
 }

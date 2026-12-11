@@ -510,6 +510,7 @@ export default function Badge({ className = '', isLoading = false }) {
 
   return (
     <div className={`badge-container ${className}${entered ? ' is-entered' : ' is-entering'}`}>
+      <h1 className="badge-school">Achimota School</h1>
       <div
         className={`badge-cover${spinOn ? ' can-spin' : ''}`}
         ref={coverRef}

@@ -146,6 +146,35 @@ div.bshield__key { cursor: default; }
   hyphens: auto;
 }
 
+/* School name over the badge, set like a crest heading between two rules */
+.badge-school {
+  display: flex;
+  align-items: center;
+  gap: 0.75em;
+  margin: 0 0 calc(0.6rem + 0.6vw);
+  padding: 0 1rem;
+  font-size: clamp(0.95rem, 2.1vw, 1.55rem);
+  font-weight: 700;
+  letter-spacing: 0.24em;
+  text-transform: uppercase;
+  text-align: center;
+  color: var(--color-text-primary);
+  position: relative;
+  z-index: 1;
+  /* the letter-spacing adds a gap after the last letter; balance it */
+  text-indent: 0.24em;
+}
+
+.badge-school::before,
+.badge-school::after {
+  content: '';
+  width: clamp(1.25rem, 4vw, 3rem);
+  height: 1px;
+  background: currentColor;
+  opacity: 0.35;
+  flex-shrink: 0;
+}
+
 /* ===================== POPUP (portalled to <body>) ===================== */
 .badge-popup {
   position: fixed;
@@ -348,6 +377,7 @@ div.bshield__key { cursor: default; }
   .badge-shield { width: min(clamp(13.2em, 69.6vw, 16.8em), 52vh); width: min(clamp(13.2em, 69.6vw, 16.8em), 52dvh); }
   .motto { margin-top: 8px; }
   .motto span { font-size: 1.1rem; }
+  .badge-school { font-size: 0.9rem; letter-spacing: 0.18em; text-indent: 0.18em; margin-bottom: 8px; }
 }
 
 /* Landscape phones: short viewport, let height drive the size */
@@ -355,6 +385,7 @@ div.bshield__key { cursor: default; }
   .badge-shield { width: min(18em, 58vh); width: min(18em, 58dvh); }
   .motto { margin-top: 4px; }
   .motto span { font-size: clamp(0.9rem, 4vh, 1.3rem); }
+  .badge-school { font-size: clamp(0.8rem, 3.4vh, 1.1rem); margin-bottom: 4px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -445,6 +476,7 @@ button.bshield__key.is-active { box-shadow: inset 0 -4px 0 0 var(--color-accent)
 
 /* ── Entrance: keys drop in one after another, then the motto ── */
 .badge-container.is-entering .bshield__key,
+.badge-container.is-entering .badge-school,
 .badge-container.is-entering .motto,
 .badge-container.is-entering .badge-meta { opacity: 0; }
 
@@ -455,6 +487,7 @@ button.bshield__key.is-active { box-shadow: inset 0 -4px 0 0 var(--color-accent)
   animation: keyIn 0.55s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
   animation-delay: calc(var(--key-i, 0) * 55ms);
 }
+.badge-container.is-entered .badge-school { animation: fadeUp 0.5s ease 0.1s both; }
 .badge-container.is-entered .motto { animation: fadeUp 0.5s ease 0.45s both; }
 .badge-container.is-entered .badge-meta { animation: fadeUp 0.5s ease 0.8s both; }
 
@@ -622,6 +655,7 @@ button.bshield__key.is-active { box-shadow: inset 0 -4px 0 0 var(--color-accent)
   .badge-shield { transform: none !important; transition: none; }
   .bshield__sheen, .bshield__ripple-wrap { display: none; }
   .badge-container.is-entered button.bshield__key,
+  .badge-container.is-entered .badge-school,
   .badge-container.is-entered .motto,
   .badge-container.is-entered .badge-meta,
   .slide-next, .slide-prev, .badge-like.is-on, .badge-popup__media.is-loading { animation: none; }

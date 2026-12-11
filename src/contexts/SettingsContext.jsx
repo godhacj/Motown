@@ -184,7 +184,7 @@ export function SettingsProvider({ children }) {
 
   // Theme: the setting drives next-themes; picking a theme from the topbar
   // button updates the setting (and so the account) in turn.
-  const { theme, setTheme } = useTheme()
+  const { theme, resolvedTheme, setTheme } = useTheme()
   const requestedTheme = useRef(null)
   useEffect(() => {
     if (theme !== settings.theme) { requestedTheme.current = settings.theme; setTheme(settings.theme) }
@@ -194,6 +194,20 @@ export function SettingsProvider({ children }) {
     if (theme === requestedTheme.current) { requestedTheme.current = null; return }
     if (requestedTheme.current === null && theme !== settingsRef.current.theme) update('theme', theme)
   }, [theme, update])
+
+  // The phone's browser bar takes the page colour of whichever theme is showing.
+  useEffect(() => {
+    if (!resolvedTheme) return
+    const id = requestAnimationFrame(() => {
+      const bg = getComputedStyle(document.documentElement).getPropertyValue('--background-page').trim()
+      if (!bg) return
+      document.querySelectorAll('meta[name="theme-color"]').forEach((m) => {
+        m.setAttribute('content', bg)
+        m.removeAttribute('media')
+      })
+    })
+    return () => cancelAnimationFrame(id)
+  }, [resolvedTheme])
 
   const value = useMemo(() => ({
     settings, update, updateMany, reset, status, error,

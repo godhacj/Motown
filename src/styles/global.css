@@ -1,44 +1,52 @@
+/* ── Palette notes ───────────────────────────────────────────
+   Light is warm paper and ink rather than cool slate; dark is a warm
+   charcoal rather than navy. Neutrals carry a slight yellow-brown tint so
+   photos and the badge sit naturally on them, and the accent is a calm
+   ink blue. Muted text keeps at least ~3.5:1 contrast on its page. */
+
 /* ── LIGHT (default) ─────────────────────────────────────── */
 :root,
 :root[data-theme="light"] {
-  --background-page:       #f1f5f9;
-  --background-surface:    #ffffff;
-  --background-elevated:   #ffffff;
-  --background-subtle:     #f8fafc;
+  color-scheme: light;
 
-  --color-text-primary:    #0f172a;
-  --color-text-secondary:  #475569;
-  --color-text-muted:      #94a3b8;
-  --color-text-bars:       #0f172a;
+  --background-page:       #f3f1ec;
+  --background-surface:    #fbfaf7;
+  --background-elevated:   #fffdfa;
+  --background-subtle:     #f8f6f1;
 
-  --color-accent:          #2563eb;
-  --color-accent-hover:    #1e40af;
+  --color-text-primary:    #1d201e;
+  --color-text-secondary:  #4f554f;
+  --color-text-muted:      #80857e;
+  --color-text-bars:       #1d201e;
+
+  --color-accent:          #2c6496;
+  --color-accent-hover:    #234f78;
   --color-accent-fg:       #ffffff;
 
-  --color-success:         #10b981;
-  --color-danger:          #ef4444;
-  --color-warning:         #f59e0b;
+  --color-success:         #2e8b62;
+  --color-danger:          #c94a3f;
+  --color-warning:         #c98a1e;
 
-  --border-color:          rgba(15, 23, 42, 0.08);
-  --border-color-strong:   rgba(15, 23, 42, 0.25);
-  --background-hover:      #e2e8f0;
-  --border-color-hover:    rgba(15, 23, 42, 0.35);
+  --border-color:          rgba(45, 40, 30, 0.09);
+  --border-color-strong:   rgba(45, 40, 30, 0.24);
+  --background-hover:      #ebe8e1;
+  --border-color-hover:    rgba(45, 40, 30, 0.34);
 
-  --topbar-bg:             rgba(255, 255, 255, 0.6);
-  --topbar-shadow:         0 2px 8px rgba(0, 0, 0, 0.13);
-  --topbar-backdrop:       blur(12px);
+  --topbar-bg:             rgba(251, 250, 247, 0.68);
+  --topbar-shadow:         0 2px 10px rgba(45, 38, 25, 0.12);
+  --topbar-backdrop:       blur(12px) saturate(1.2);
 
-  --sidebar-bg:            #ffffff;
-  --sidebar-border:        rgba(15, 23, 42, 0.08);
+  --sidebar-bg:            #fbfaf7;
+  --sidebar-border:        rgba(45, 40, 30, 0.08);
 
-  --card-bg:               #ffffff;
-  --card-shadow:           0 1px 4px rgba(15, 23, 42, 0.525);
+  --card-bg:               #fffdfa;
+  --card-shadow:           0 1px 4px rgba(45, 38, 25, 0.2);
 
-  --input-bg:              #ffffff;
-  --input-border:          rgba(15, 23, 42, 0.14);
-  --input-placeholder:     #94a3b8;
+  --input-bg:              #fffdfa;
+  --input-border:          rgba(45, 40, 30, 0.16);
+  --input-placeholder:     #8f938c;
 
-  --font-name:             'Open Sans', sans-serif;
+  --font-name:             'Nunito Sans', 'Open Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
   --font-size-base:        16px;
   --radius-md:             8px;
   --radius-lg:             12px;
@@ -46,44 +54,46 @@
 
 /* ── DARK ─────────────────────────────────────────────────── */
 :root[data-theme="dark"] {
-  --background-page:       #0a0f1a;
-  --background-surface:    #0f1724;
-  --background-elevated:   #162032;
-  --background-subtle:     #111827;
+  color-scheme: dark;
 
-  --color-text-primary:    #f1f5f9;
-  --color-text-secondary:  #94a3b8;
-  --color-text-muted:      #475569;
-  --color-text-bars:       #080d18e7;
+  --background-page:       #121311;
+  --background-surface:    #181a17;
+  --background-elevated:   #1f221e;
+  --background-subtle:     #161815;
 
-  --color-accent:          #3b82f6;
-  --color-accent-hover:    #2563eb;
+  --color-text-primary:    #ecebe6;
+  --color-text-secondary:  #a9aca3;
+  --color-text-muted:      #767a72;
+  --color-text-bars:       #0f100ee7;
+
+  --color-accent:          #4f86bd;
+  --color-accent-hover:    #3f72a6;
   --color-accent-fg:       #ffffff;
 
-  --color-success:         #059669;
-  --color-danger:          #ef4444;
-  --color-warning:         #d97706;
+  --color-success:         #3fa877;
+  --color-danger:          #e0605a;
+  --color-warning:         #d79a3a;
 
-  --border-color:          rgba(255, 255, 255, 0.08);
-  --border-color-strong:   rgba(255, 255, 255, 0.25);
-  --background-hover:      #1e293b;
-  --border-color-hover:    rgba(255, 255, 255, 0.35);
+  --border-color:          rgba(236, 232, 220, 0.08);
+  --border-color-strong:   rgba(236, 232, 220, 0.22);
+  --background-hover:      #2a2d28;
+  --border-color-hover:    rgba(236, 232, 220, 0.32);
 
-  --topbar-bg:             rgba(10, 15, 26, 0.7);
-  --topbar-shadow:         0 2px 8px rgba(0, 0, 0, 0.40);
-  --topbar-backdrop:       blur(12px);
+  --topbar-bg:             rgba(18, 19, 17, 0.72);
+  --topbar-shadow:         0 2px 10px rgba(0, 0, 0, 0.45);
+  --topbar-backdrop:       blur(12px) saturate(1.2);
 
-  --sidebar-bg:            #0f1724;
-  --sidebar-border:        rgba(255, 255, 255, 0.06);
+  --sidebar-bg:            #181a17;
+  --sidebar-border:        rgba(236, 232, 220, 0.06);
 
-  --card-bg:               #162032;
-  --card-shadow:           0 1px 4px rgba(220, 220, 220, 0.152);
+  --card-bg:               #1f221e;
+  --card-shadow:           0 1px 4px rgba(0, 0, 0, 0.45);
 
-  --input-bg:              #111827;
-  --input-border:          rgba(255, 255, 255, 0.10);
-  --input-placeholder:     #475569;
+  --input-bg:              #161815;
+  --input-border:          rgba(236, 232, 220, 0.12);
+  --input-placeholder:     #6f736b;
 
-  --font-name:             'Open Sans', sans-serif;
+  --font-name:             'Nunito Sans', 'Open Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
   --font-size-base:        16px;
   --radius-md:             8px;
   --radius-lg:             12px;
@@ -91,14 +101,16 @@
 
 /* ── OCEAN ────────────────────────────────────────────────── */
 :root[data-theme="ocean"] {
+  color-scheme: dark;
+
   --background-page:       #0c1e35;
   --background-surface:    #102a47;
   --background-elevated:   #163659;
   --background-subtle:     #0d2237;
 
   --color-text-primary:    #e0f2fe;
-  --color-text-secondary:  #7dd3fc;
-  --color-text-muted:      #38bdf8;
+  --color-text-secondary:  #a3c9e2;
+  --color-text-muted:      #6f9cbd;
   --color-text-bars:       #0f172a;
 
   --color-accent:          #0ea5e9;
@@ -126,9 +138,9 @@
 
   --input-bg:              #0d2237;
   --input-border:          rgba(14, 165, 233, 0.18);
-  --input-placeholder:     #38bdf8;
+  --input-placeholder:     #6f9cbd;
 
-  --font-name:             'Open Sans', sans-serif;
+  --font-name:             'Nunito Sans', 'Open Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
   --font-size-base:        16px;
   --radius-md:             8px;
   --radius-lg:             12px;
@@ -136,14 +148,16 @@
 
 /* ── FOREST ───────────────────────────────────────────────── */
 :root[data-theme="forest"] {
+  color-scheme: dark;
+
   --background-page:       #0d1f13;
   --background-surface:    #132a1a;
   --background-elevated:   #1a3823;
   --background-subtle:     #0f2216;
 
   --color-text-primary:    #dcfce7;
-  --color-text-secondary:  #86efac;
-  --color-text-muted:      #4ade80;
+  --color-text-secondary:  #a8d4b4;
+  --color-text-muted:      #75a684;
   --color-text-bars:       #0f172a;
 
   --color-accent:          #22c55e;
@@ -171,9 +185,9 @@
 
   --input-bg:              #0f2216;
   --input-border:          rgba(34, 197, 94, 0.16);
-  --input-placeholder:     #4ade80;
+  --input-placeholder:     #75a684;
 
-  --font-name:             'Open Sans', sans-serif;
+  --font-name:             'Nunito Sans', 'Open Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
   --font-size-base:        16px;
   --radius-md:             8px;
   --radius-lg:             12px;
@@ -181,14 +195,16 @@
 
 /* ── SUNSET ───────────────────────────────────────────────── */
 :root[data-theme="sunset"] {
+  color-scheme: dark;
+
   --background-page:       #1c0d0a;
   --background-surface:    #2a1208;
   --background-elevated:   #3b1a0c;
   --background-subtle:     #1f0e0b;
 
   --color-text-primary:    #fff1ee;
-  --color-text-secondary:  #fca5a5;
-  --color-text-muted:      #f87171;
+  --color-text-secondary:  #e8b9a8;
+  --color-text-muted:      #bb8774;
   --color-text-bars:       #0f172a;
 
   --color-accent:          #f97316;
@@ -216,14 +232,21 @@
 
   --input-bg:              #1f0e0b;
   --input-border:          rgba(249, 115, 22, 0.16);
-  --input-placeholder:     #f87171;
+  --input-placeholder:     #bb8774;
 
-  --font-name:             'Open Sans', sans-serif;
+  --font-name:             'Nunito Sans', 'Open Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
   --font-size-base:        16px;
   --radius-md:             8px;
   --radius-lg:             12px;
 }
 
+
+/* Softer, more even text rendering for the rounder face. */
+body {
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+}
 
 /* Page titles: the notch shows the page name, so pages carry no visible
    title or description. Each keeps <h1 className="ak-sr-only"> so screen
