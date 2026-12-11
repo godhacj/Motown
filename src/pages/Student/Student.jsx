@@ -914,7 +914,9 @@ function PartClearance({ clearance }) {
 function PartNavButton({ parts, currentIdx, onNext, onPrev }) {
   const [open, setOpen] = useState(false)
   const wrapRef = useRef(null)
-  const current = parts[currentIdx]
+  // Never index past the list: a saved section can be one this list doesn't
+  // have (yet), and an undefined part here crashed the whole page.
+  const current = parts[currentIdx] || parts[0]
 
   useEffect(() => {
     if (!open) return
@@ -996,6 +998,7 @@ export default function Student() {
   const outgoing     = isOutgoing(data)
   const visibleParts = useMemo(() => (outgoing ? PARTS : PARTS.filter(p => !p.conditional)), [outgoing])
   const currentPart  = visibleParts[partIdx] || visibleParts[STATUS_IDX]
+  const shownIdx     = visibleParts.indexOf(currentPart)
   const tabs        = SUB_TABS[currentPart.value] || null
 
   const navigate = useNavigate()
@@ -1148,9 +1151,9 @@ export default function Student() {
 
       <PartNavButton
         parts={visibleParts}
-        currentIdx={partIdx}
+        currentIdx={shownIdx}
         onNext={goToPart}
-        onPrev={() => goToPart(partIdx - 1)}
+        onPrev={() => goToPart(shownIdx - 1)}
       />
     </div>
   )
