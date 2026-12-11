@@ -466,9 +466,11 @@ async function seed() {
         ...coreSubjectDocs.map(s => ({ teacher: null, subject: s._id })),
       ]
 
-      for (const cls of groupClasses) {
+      for (const [ci, cls] of groupClasses.entries()) {
         const periods = []
-        let pairIdx = 0
+        // Start each class at a different point in the rotation, so the same
+        // teacher isn't booked in every class of the group at once.
+        let pairIdx = ci
         for (const day of DAYS) {
           for (const slot of SLOTS) {
             const pair = paddedPairs[pairIdx % paddedPairs.length]

@@ -103,8 +103,10 @@ router.get('/:id/schedule', requireUser('teacher', 'admin'), mustBeSelf({ params
   try {
     const { term = 'Term 1' } = req.query
     // Find all timetables that contain a period taught by this teacher
+    // Drafts (published: false) stay with the department until published.
     const timetables = await Timetable.find({
       term,
+      published: { $ne: false },
       'periods.teacher': req.params.id,
     })
       .populate('class', 'name department yearGroup')
