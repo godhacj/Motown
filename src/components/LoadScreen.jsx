@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
 import { useLocation } from 'react-router-dom';
+import BADGE from '../assets/badge.png';
 import '../styles/components/LoadScreen.css';
 
 function LoadScreen({ children }) {
@@ -27,7 +28,11 @@ function LoadScreen({ children }) {
 
     const raf = requestAnimationFrame(() => {
       setPhase('hold');
-      const t1 = setTimeout(() => setPhase('exit'), 1300);
+      const t1 = setTimeout(() => {
+        setPhase('exit');
+        // Lets the page underneath start its entrance as the cover fades.
+        window.dispatchEvent(new Event('loadscreen:exit'));
+      }, 1300);
       const t2 = setTimeout(() => { setVisible(false); setPhase('idle'); }, 1600);
       timerRefs.current = [t1, t2];
     });
@@ -57,7 +62,8 @@ function LoadScreen({ children }) {
       {visible && (
         <div className={`load-screen load-screen--${phase}`} aria-hidden="true">
           <div className="load-screen__logo">
-            <span className="load-screen__wordmark">Motown</span>
+            {/* The school badge (src/assets/badge.png, rendered from BadgeShield). */}
+            <img className="load-screen__badge" src={BADGE} alt="" draggable={false} decoding="async" fetchPriority="high" />
           </div>
           <div className="load-screen__bar-track">
             <div className="load-screen__bar" />
