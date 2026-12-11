@@ -1149,13 +1149,29 @@ const periodSchema = new mongoose.Schema({
   endTime:   { type: String, required: true },  // e.g. "08:10"
   subject:   { type: mongoose.Schema.Types.ObjectId, ref: 'Subject' },
   teacher:   { type: mongoose.Schema.Types.ObjectId, ref: 'Teacher' },
+  label:     { type: String, trim: true },        // an activity with no subject ("Assembly", "Games")
+}, { _id: false })
+
+// The day's structure: lesson periods and breaks. Older timetables have none
+// stored; the builder derives them from their periods (utils/timetable.js).
+const timetableSlotSchema = new mongoose.Schema({
+  start: { type: String, required: true },
+  end:   { type: String, required: true },
+  kind:  { type: String, enum: ['lesson', 'break'], default: 'lesson' },
+  label: { type: String, trim: true },
 }, { _id: false })
 
 const timetableSchema = new mongoose.Schema({
   class:     { type: mongoose.Schema.Types.ObjectId, ref: 'AchiClass', required: true },
   term:      { type: String, required: true, enum: ['Term 1','Term 2','Term 3'] },
   createdBy: { type: mongoose.Schema.Types.ObjectId, ref: 'Teacher' },
+  updatedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'Teacher' },
+  slots:     [timetableSlotSchema],
   periods:   [periodSchema],
+  // false = a draft only the department sees. Unset (older timetables) counts
+  // as published, so teachers' schedules keep showing them.
+  published:   { type: Boolean },
+  publishedAt: { type: Date },
 }, { timestamps: true })
 
 timetableSchema.index({ class: 1, term: 1 }, { unique: true })

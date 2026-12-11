@@ -238,9 +238,10 @@ router.get('/:id/timetable', async (req, res) => {
   } catch (err) { res.status(500).json({ error: err.message }) }
 })
 
-// PUT /api/classes/:id/timetable  (HOD timetable builder — upsert)
+// PUT /api/classes/:id/timetable  (admin upsert; HODs use the checked
+// builder routes in teacherPortal.js, which enforce department and clashes)
 // Body: { term, createdBy, periods: [{ day, startTime, endTime, subject, teacher }] }
-router.put('/:id/timetable', async (req, res) => {
+router.put('/:id/timetable', requireUser('admin'), async (req, res) => {
   try {
     const { term, createdBy, periods } = req.body
     if (!term || !Array.isArray(periods))

@@ -21,10 +21,11 @@ router.use(mustBeSelf({ query: ['teacherId'], body: ['teacherId', 'markedBy', 'u
 router.use(['/teacher/:id', '/hod/:id'], (req, res, next) => mustBeSelf({ params: ['id'] })(req, res, next));
 
 const {
-  Teacher, Student,
+  Teacher, Student, Subject,
   AchiClass, Timetable,
   ClassAttendance, ClassAssessment, RosterDoc, LessonNote,
 } = require('../schema')
+const TT = require('../utils/timetable')
 
 // ---------------------------------------------------------------------------
 // HELPERS
@@ -266,7 +267,8 @@ router.get('/teacher/:id/schedule', async (req, res) => {
     const term = req.query.term || 'Term 1'
 
     // Find all timetables that have a period taught by this teacher
-    const timetables = await Timetable.find({ term })
+    // Drafts stay with the department until the HOD publishes them.
+    const timetables = await Timetable.find({ term, published: { $ne: false } })
       .populate('class', 'name department yearGroup')
       .populate('periods.subject', 'name')
       .lean()
@@ -392,63 +394,196 @@ router.get('/hod/:id/classes', async (req, res) => {
   } catch (err) { res.status(500).json({ error: err.message }) }
 })
 
-// HOD: save / update a timetable for a specific class
-//   PUT /api/portal/hod/:id/timetable/:classId
-//       body: { term, periods: [{ day, startTime, endTime, subjectId, teacherId }] }
+// ---------------------------------------------------------------------------
+// HOD TIMETABLE BUILDER
+//   GET  /hod/:id/subjects                      department + core subjects
+//   GET  /hod/:id/teachers?scope=all            department (or all) teachers
+//   GET  /hod/:id/timetables?term=              status of every class in the department
+//   GET  /hod/:id/busy?term=&exclude=classId    when each teacher is booked elsewhere
+//   GET  /hod/:id/timetable/:classId?term=      one class's timetable
+//   PUT  /hod/:id/timetable/:classId            save (draft or publish)
+//        body: { term, slots, periods: [{ day, startTime, subject, teacher, label }], publish, allowClashes }
+// ---------------------------------------------------------------------------
 
-router.put('/hod/:id/timetable/:classId', async (req, res) => {
+async function loadHod(id) {
+  const hod = await Teacher.findById(id).select('-password').lean()
+  return hod && ['hod', 'hod_assistant'].includes(hod.role) ? hod : null
+}
+
+async function hodClass(req) {
+  const hod = await loadHod(req.params.id)
+  if (!hod) return { error: [403, 'The Timetable Builder is for HODs and HOD assistants'] }
+  if (!/^[a-f\d]{24}$/i.test(req.params.classId)) return { error: [404, 'Class not found'] }
+  const cls = await AchiClass.findById(req.params.classId).lean()
+  if (!cls) return { error: [404, 'Class not found'] }
+  if (cls.department !== hod.department) return { error: [403, 'That class is in another department'] }
+  return { hod, cls }
+}
+
+const termOf = (t) => (TT.TERMS.includes(t) ? t : null)
+const teacherName = (t) => (t ? `${t.firstName || ''} ${t.lastName || ''}`.trim() : '')
+
+// Every other class's periods for a term, for clash checks.
+async function otherTimetables(term, excludeClassId) {
+  const rows = await Timetable.find({ term, class: { $ne: excludeClassId } })
+    .select('class periods')
+    .populate('class', 'name')
+    .lean()
+  return rows.map((r) => ({ classId: String(r.class?._id || r.class), className: r.class?.name || 'another class', periods: r.periods }))
+}
+
+router.get('/hod/:id/subjects', async (req, res) => {
   try {
-    const hod = await Teacher.findById(req.params.id).select('-password').lean()
-    const cls = await AchiClass.findById(req.params.classId).lean()
-    if (!hod || !cls || !['hod','hod_assistant'].includes(hod.role) || cls.department !== hod.department) {
-      return res.status(403).json({ error: 'Forbidden' })
-    }
-
-    const term = req.body.term || 'Term 1'
-    const doc  = await Timetable.findOneAndUpdate(
-      { class: cls._id, term },
-      { class: cls._id, term, createdBy: hod._id, periods: req.body.periods || [] },
-      { upsert: true, new: true }
-    )
-    res.json(doc)
+    const hod = await loadHod(req.params.id)
+    if (!hod) return res.status(403).json({ error: 'Forbidden' })
+    const subjects = await Subject.find({
+      $or: [{ departments: hod.department }, { departments: { $size: 0 } }, { departments: { $exists: false } }],
+    }).select('name code departments').sort({ name: 1 }).lean()
+    res.json(subjects.map((s) => ({ _id: s._id, name: s.name, code: s.code, core: !s.departments?.length })))
   } catch (err) { res.status(500).json({ error: err.message }) }
 })
 
-// HOD: all teachers in their department (for period assignment dropdowns)
-//   GET /api/portal/hod/:id/teachers
-
 router.get('/hod/:id/teachers', async (req, res) => {
   try {
-    const hod = await Teacher.findById(req.params.id).select('-password').lean()
-    if (!hod || !['hod', 'hod_assistant'].includes(hod.role)) {
-      return res.status(403).json({ error: 'Forbidden' })
-    }
-    const teachers = await Teacher.find({ department: hod.department })
-      .select('-password')
+    const hod = await loadHod(req.params.id)
+    if (!hod) return res.status(403).json({ error: 'Forbidden' })
+    const query = req.query.scope === 'all'
+      ? { status: { $nin: ['Retired', 'Resigned'] } }
+      : { department: hod.department }
+    const teachers = await Teacher.find(query)
+      .select('firstName lastName staffId department yearGroup role subject status')
       .populate('subject', 'name code')
-      .sort({ lastName: 1 })
+      .sort({ lastName: 1, firstName: 1 })
       .lean()
     res.json(teachers)
   } catch (err) { res.status(500).json({ error: err.message }) }
 })
 
-// HOD: get timetable for a class
-//   GET /api/portal/hod/:id/timetable/:classId?term=
+router.get('/hod/:id/timetables', async (req, res) => {
+  try {
+    const hod = await loadHod(req.params.id)
+    if (!hod) return res.status(403).json({ error: 'Forbidden' })
+    const term = termOf(req.query.term) || 'Term 1'
+    const classes = await AchiClass.find({ department: hod.department }).select('_id').lean()
+    const rows = await Timetable.find({ term, class: { $in: classes.map((c) => c._id) } })
+      .select('class slots periods published updatedAt')
+      .lean()
+    res.json(rows.map((r) => {
+      const lessons = TT.slotsFor(r).filter((s) => s.kind === 'lesson').length
+      return {
+        classId: r.class,
+        filled: r.periods.length,
+        total: lessons * TT.DAYS.length,
+        published: r.published !== false,
+        updatedAt: r.updatedAt,
+      }
+    }))
+  } catch (err) { res.status(500).json({ error: err.message }) }
+})
+
+router.get('/hod/:id/busy', async (req, res) => {
+  try {
+    const hod = await loadHod(req.params.id)
+    if (!hod) return res.status(403).json({ error: 'Forbidden' })
+    const term = termOf(req.query.term) || 'Term 1'
+    const exclude = /^[a-f\d]{24}$/i.test(req.query.exclude || '') ? req.query.exclude : null
+    const busy = {}
+    for (const o of await otherTimetables(term, exclude)) {
+      for (const p of o.periods) {
+        if (!p.teacher) continue
+        ;(busy[p.teacher] ||= []).push({ day: p.day, start: p.startTime, end: p.endTime, className: o.className })
+      }
+    }
+    res.json(busy)
+  } catch (err) { res.status(500).json({ error: err.message }) }
+})
 
 router.get('/hod/:id/timetable/:classId', async (req, res) => {
   try {
-    const hod = await Teacher.findById(req.params.id).select('-password').lean()
-    const cls = await AchiClass.findById(req.params.classId).lean()
-    if (!hod || !cls || !['hod','hod_assistant'].includes(hod.role) || cls.department !== hod.department) {
-      return res.status(403).json({ error: 'Forbidden' })
+    const { error, cls } = await hodClass(req)
+    if (error) return res.status(error[0]).json({ error: error[1] })
+    const term = termOf(req.query.term) || 'Term 1'
+    const tt = await Timetable.findOne({ class: cls._id, term })
+      .populate('periods.subject', 'name code')
+      .populate('periods.teacher', 'firstName lastName staffId')
+      .populate('updatedBy', 'firstName lastName')
+      .lean()
+    if (!tt) return res.json({ class: cls._id, term, exists: false, published: false, slots: TT.DEFAULT_SLOTS, periods: [] })
+    res.json({
+      ...tt,
+      exists: true,
+      published: tt.published !== false,
+      slots: TT.slotsFor(tt),
+      updatedByName: teacherName(tt.updatedBy),
+    })
+  } catch (err) { res.status(500).json({ error: err.message }) }
+})
+
+router.put('/hod/:id/timetable/:classId', async (req, res) => {
+  try {
+    const { error, hod, cls } = await hodClass(req)
+    if (error) return res.status(error[0]).json({ error: error[1] })
+
+    const term = termOf(req.body.term)
+    if (!term) return res.status(400).json({ error: 'Choose Term 1, Term 2 or Term 3' })
+
+    const sl = TT.normaliseSlots(req.body.slots || TT.DEFAULT_SLOTS)
+    if (sl.error) return res.status(400).json({ error: sl.error })
+    const pr = TT.normalisePeriods(req.body.periods || [], sl.slots)
+    if (pr.error) return res.status(400).json({ error: pr.error })
+
+    // Every subject and teacher named must exist. A teacher with no subject
+    // chosen teaches their own.
+    const teacherIds = [...new Set(pr.periods.map((p) => p.teacher).filter(Boolean))]
+    const subjectIds = [...new Set(pr.periods.map((p) => p.subject).filter(Boolean))]
+    const [teachers, subjectCount] = await Promise.all([
+      Teacher.find({ _id: { $in: teacherIds } }).select('subject').lean(),
+      Subject.countDocuments({ _id: { $in: subjectIds } }),
+    ])
+    if (teachers.length !== teacherIds.length) return res.status(400).json({ error: 'A chosen teacher no longer exists' })
+    if (subjectCount !== subjectIds.length) return res.status(400).json({ error: 'A chosen subject no longer exists' })
+    const ownSubject = new Map(teachers.map((t) => [String(t._id), t.subject ? String(t.subject) : null]))
+    for (const p of pr.periods) if (p.teacher && !p.subject && !p.label && ownSubject.get(p.teacher)) p.subject = ownSubject.get(p.teacher)
+
+    // A teacher can't be in two classes at once. Drafts may be saved with
+    // clashes when the HOD says so; a published timetable may not have any.
+    const publish = req.body.publish === true
+    const clashes = TT.findClashes(pr.periods, await otherTimetables(term, cls._id))
+    if (clashes.length && (publish || req.body.allowClashes !== true)) {
+      return res.status(409).json({
+        error: publish
+          ? `Can't publish: ${clashes.length} ${clashes.length === 1 ? 'period clashes' : 'periods clash'} with other classes`
+          : `${clashes.length} ${clashes.length === 1 ? 'period clashes' : 'periods clash'} with other classes`,
+        clashes,
+      })
     }
 
-    const term = req.query.term || 'Term 1'
-    const tt   = await Timetable.findOne({ class: cls._id, term })
+    const existing = await Timetable.findOne({ class: cls._id, term }).select('published publishedAt createdBy').lean()
+    // Saving a published timetable keeps it published (teachers see the latest
+    // version) unless the HOD unpublishes it, or it now has clashes: a
+    // published timetable never does, so it goes back to being a draft.
+    const published = publish ? true
+      : req.body.unpublish === true || clashes.length ? false
+        : existing ? existing.published !== false : false
+    const doc = await Timetable.findOneAndUpdate(
+      { class: cls._id, term },
+      {
+        $set: {
+          class: cls._id, term,
+          slots: sl.slots,
+          periods: pr.periods,
+          updatedBy: hod._id,
+          published,
+          ...(publish ? { publishedAt: new Date() } : {}),
+        },
+        $setOnInsert: { createdBy: hod._id },
+      },
+      { upsert: true, new: true },
+    )
       .populate('periods.subject', 'name code')
       .populate('periods.teacher', 'firstName lastName staffId')
       .lean()
-    res.json(tt || { class: cls._id, term, periods: [] })
+    res.json({ ...doc, exists: true, published: doc.published !== false, slots: TT.slotsFor(doc), clashes, updatedByName: teacherName(hod) })
   } catch (err) { res.status(500).json({ error: err.message }) }
 })
 
