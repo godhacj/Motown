@@ -18,6 +18,8 @@ const GAP = 16
 const EDGE = 8
 const CLOSE_MS = 200
 const DISMISS_DRAG = 90  // px a bottom sheet must be pulled down to close
+const SHEET_MAX = 0.94   // expanded sheet height, as a share of the viewport
+const RESIZE_MS = 260    // matches the sheet's height transition
 const SWIPE = 50         // px of sideways swipe on the photo that changes highlight
 const MAX_TILT = 5       // degrees
 const SPIN_DRAG = 0.45   // degrees of turn per px dragged beside the badge (touch)
@@ -91,6 +93,7 @@ export default function Badge({ className = '', isLoading = false }) {
   const [keyData, setKeyData] = useState(FALLBACK_KEY_DATA)
   const [popup, setPopup] = useState(null)      // { index, anchor: DOMRect, dir: -1 | 0 | 1 }
   const [closing, setClosing] = useState(false)
+  const [expanded, setExpanded] = useState(false) // phone sheet pulled up to full height
   const [liked, setLiked] = useState(readLikes)
   const [focusIdx, setFocusIdx] = useState(0)   // roving tab stop among the keys
   const [ripple, setRipple] = useState(null)    // { i, x, y, id }
@@ -106,6 +109,8 @@ export default function Badge({ className = '', isLoading = false }) {
   const movedRef = useRef(false)                 // user dragged the popup somewhere
   const dragRef = useRef(null)                   // active drag / swipe state
   const closeTimer = useRef()
+  const resizeTimer = useRef()
+  const baseHRef = useRef(0)                     // sheet's natural (collapsed) height
   const toastTimer = useRef()
   const keyRefs = useRef([])
   const mediaRef = useRef(null)
@@ -222,6 +227,7 @@ export default function Badge({ className = '', isLoading = false }) {
     closeTimer.current = setTimeout(() => {
       setPopup(null)
       setClosing(false)
+      setExpanded(false)
       setNotchText('Badge')
     }, CLOSE_MS)
   }, [setNotchText])
@@ -397,16 +403,51 @@ export default function Badge({ className = '', isLoading = false }) {
     }
   }
 
+  // ── Sheet resize ───────────────────────────────────────────────────────────
+  // Animates the sheet between its natural height and SHEET_MAX of the screen.
+  // Heights are set in px for the transition, then handed back to the CSS.
+  const sheetMax = () => Math.round(window.innerHeight * SHEET_MAX)
+  const settleSheet = (el, fromH, toExpanded) => {
+    const to = toExpanded ? sheetMax() : (baseHRef.current || fromH)
+    clearTimeout(resizeTimer.current)
+    el.style.maxHeight = 'none'
+    el.style.height = `${fromH}px`
+    void el.offsetHeight // commit the start height so the change animates
+    el.style.height = `${to}px`
+    setExpanded(toExpanded)
+    resizeTimer.current = setTimeout(() => {
+      el.style.height = ''
+      el.style.maxHeight = ''
+    }, RESIZE_MS)
+  }
+  const toggleExpand = () => {
+    const el = popupRef.current
+    if (!el) return
+    const h = el.getBoundingClientRect().height
+    if (!expanded) baseHRef.current = h
+    buzz()
+    settleSheet(el, h, !expanded)
+  }
+  useEffect(() => () => clearTimeout(resizeTimer.current), [])
+
   // ── Drag / swipe ───────────────────────────────────────────────────────────
   // Desktop: drag anywhere except controls, moves freely inside the viewport.
-  // Sheet:   drag the handle/header down; past DISMISS_DRAG (or a quick flick) closes.
+  // Sheet:   drag the handle/header up to make it taller, down to make it
+  //          shorter; below its natural height, past DISMISS_DRAG (or a quick
+  //          flick) closes. Tapping the handle toggles the two sizes.
   // Photo:   swipe sideways (touch, or anywhere on a sheet) for prev / next.
   const onPointerDown = (e) => {
     if (e.button !== undefined && e.button !== 0) return
-    if (e.target.closest('button, a, .badge-popup__body')) return
+    if (e.target.closest('button:not(.badge-popup__handle), a, .badge-popup__body')) return
     const el = popupRef.current
     if (!el) return
     const onMedia = !!e.target.closest('.badge-popup__media')
+    let startH = 0
+    if (isSheet) {
+      clearTimeout(resizeTimer.current)
+      startH = el.getBoundingClientRect().height
+      if (!expanded) baseHRef.current = startH
+    }
     dragRef.current = {
       id: e.pointerId,
       startX: e.clientX,
@@ -418,6 +459,9 @@ export default function Badge({ className = '', isLoading = false }) {
       // Sideways swipes only start on the photo, and on desktop only for touch.
       canSwipe: onMedia && (isSheet || e.pointerType === 'touch'),
       axis: null, // decided after a few px: 'x' (swipe) or 'y' (drag)
+      onHandle: !!e.target.closest('.badge-popup__handle'),
+      startH,      // sheet height when the drag began
+      h: startH,   // sheet height now
     }
     try { el.setPointerCapture(e.pointerId) } catch { /* older Safari */ }
     e.preventDefault() // stops Safari's text-selection / image-drag gestures
@@ -441,8 +485,21 @@ export default function Badge({ className = '', isLoading = false }) {
       return
     }
     if (isSheet) {
-      d.dy = Math.max(0, dy)
-      el.style.transform = `translate3d(0, ${d.dy}px, 0)`
+      // Above the natural height the sheet grows / shrinks; below it, it slides away.
+      const base = baseHRef.current || d.startH
+      const want = d.startH - dy
+      el.style.maxHeight = 'none'
+      if (want >= base) {
+        d.h = Math.min(sheetMax(), want)
+        d.dy = 0
+        el.style.height = `${d.h}px`
+        el.style.transform = ''
+      } else {
+        d.h = base
+        d.dy = base - want
+        el.style.height = `${base}px`
+        el.style.transform = `translate3d(0, ${d.dy}px, 0)`
+      }
       return
     }
     movedRef.current = true
@@ -465,9 +522,15 @@ export default function Badge({ className = '', isLoading = false }) {
       return
     }
     if (isSheet && el) {
-      const velocity = d.dy / Math.max(1, performance.now() - d.t)
-      if (d.dy > DISMISS_DRAG || velocity > 0.6) close()
-      else el.style.transform = ''
+      if (!d.axis) { if (d.onHandle) toggleExpand(); return } // a tap
+      const vy = (e.clientY - d.startY) / Math.max(1, performance.now() - d.t)
+      if (d.dy > DISMISS_DRAG || (d.dy > 0 && vy > 0.6)) { close(); return }
+      el.style.transform = ''
+      const base = baseHRef.current || d.startH
+      let toExpanded = d.h > (base + sheetMax()) / 2
+      if (vy < -0.5) toExpanded = true
+      else if (vy > 0.5) toExpanded = false
+      settleSheet(el, d.h, toExpanded)
     }
   }
 
@@ -583,7 +646,7 @@ export default function Badge({ className = '', isLoading = false }) {
       {item && createPortal(
         <div
           ref={popupRef}
-          className={`badge-popup${isSheet ? ' is-sheet' : ''}${closing ? ' fade-out' : ''}`}
+          className={`badge-popup${isSheet ? ' is-sheet' : ''}${isSheet && expanded ? ' is-expanded' : ''}${closing ? ' fade-out' : ''}`}
           role="dialog"
           aria-labelledby={titleId}
           aria-describedby="badge-popup-desc"
@@ -593,7 +656,17 @@ export default function Badge({ className = '', isLoading = false }) {
           onPointerUp={endDrag}
           onPointerCancel={endDrag}
         >
-          {isSheet && <div className="badge-popup__handle" aria-hidden="true" />}
+          {isSheet && (
+            <button
+              type="button"
+              className="badge-popup__handle"
+              aria-label={expanded ? 'Shrink panel' : 'Expand panel'}
+              aria-expanded={expanded}
+              // Pointer taps are handled in endDrag (the popup holds the pointer);
+              // this one is for keyboards and screen readers.
+              onClick={(e) => { if (e.detail === 0) toggleExpand() }}
+            />
+          )}
           <div className="badge-popup-header">
             <div className="badge-popup-header__text">
               <h3 id={titleId}>{item.title}</h3>
