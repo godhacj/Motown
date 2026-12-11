@@ -67,3 +67,11 @@
 
 /* ── Change log ── */
 .rk-log-action { font-weight: 700; text-transform: capitalize; }
+
+/* File library: audio / video files, empty-state hints */
+.rk-file__thumb { position: relative; }
+.rk-file__thumb.is-audio { color: var(--color-accent); background: color-mix(in srgb, var(--color-accent) 10%, var(--background-hover)); }
+.rk-file__badge { position: absolute; right: 6px; bottom: 6px; width: 18px; height: 18px; padding: 3px; border-radius: 6px; background: rgba(0, 0, 0, 0.55); color: #fff; }
+.rk-audio { display: block; width: 100%; margin-bottom: 0.75rem; }
+.rk-try { font-size: 0.82rem; color: var(--color-text-muted); }
+.rk-link { padding: 0; border: 0; background: none; font: inherit; color: var(--color-accent); font-weight: 600; cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }

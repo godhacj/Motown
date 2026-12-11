@@ -15,6 +15,7 @@ const mongoose = require('mongoose')
 const { ClearanceItem, Student, Announcement } = require('../schema')
 const { requireAdminAny } = require('../middleware/adminAuth')
 const { requireUser, mustBeSelf } = require('../middleware/auth')
+const { announceLater } = require('../utils/announce')
 
 // ── Shared helpers ────────────────────────────────────────────────────────────
 
@@ -40,6 +41,7 @@ async function ensureAnnouncement(clearanceItem, student) {
     // Tag the announcement as private to this student via attachments[0].name
     attachments: [{ name: `private:${student._id.toString()}`, url: '', type: 'doc' }],
   })
+  announceLater(ann)
   return ann._id
 }
 

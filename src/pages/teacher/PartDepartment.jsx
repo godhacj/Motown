@@ -1,10 +1,12 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react'
 import {
   FiUsers, FiGrid, FiList, FiMail, FiPhone, FiBookOpen, FiCalendar, FiAlertTriangle, FiStar, FiRefreshCw,
+  FiExternalLink, FiInfo, FiClock,
 } from 'react-icons/fi'
 import API from '../../config/api'
-import { Pill, Notice, Toolbar, SearchInput, DataTable, Empty, ConfirmDialog, Loading, Stats, Tabs } from '../../components/admin/AdminKit'
+import { Pill, Notice, Toolbar, SearchInput, DataTable, Empty, ConfirmDialog, Loading, Stats, Tabs, Modal, Button } from '../../components/admin/AdminKit'
 import { useNotice, mediaUrl } from '../../components/admin/adminUtils'
+import { currentTermGuess, OPEN_KEY } from './ttShared'
 import '../../styles/Teacher/Department.css'
 
 const ROLE_LABEL = { teacher: 'Teacher', hod: 'Head of Department', hod_assistant: 'HOD Assistant' }
@@ -36,7 +38,7 @@ async function call(path, options = {}) {
 }
 
 const fullName = (t) => `${t.firstName || ''} ${t.lastName || ''}`.trim()
-const initials = (t) => `${t.firstName?.[0] || ''}${t.lastName?.[0] || ''}`.toUpperCase() || '?'
+const initialsOf = (name) => name.split(/\s+/).filter(Boolean).map((w) => w[0]).slice(0, 2).join('').toUpperCase() || '?'
 const hueOf = (s) => [...s].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 360, 7)
 const subjectsOf = (t) => {
   const all = [t.subject?.name, ...(t.subjects || []), ...(t.load?.subjects || [])].filter(Boolean)
@@ -45,20 +47,40 @@ const subjectsOf = (t) => {
 const loadLevel = (n) => (n === 0 ? 'none' : n >= HEAVY ? 'heavy' : n < LIGHT ? 'light' : 'ok')
 const LOAD_TEXT = { none: 'No lessons', light: 'Light', ok: 'Balanced', heavy: 'Heavy' }
 
-function Avatar({ teacher, size = 44 }) {
+// A teacher's photo, or their initials on a colour picked from their name.
+function Avatar({ teacher, name, size = 44, title }) {
   const [broken, setBroken] = useState(false)
-  const src = teacher.photo && !broken ? mediaUrl(teacher.photo) : ''
+  const label = teacher ? fullName(teacher) : name || ''
+  const src = teacher?.photo && !broken ? mediaUrl(teacher.photo) : ''
   return (
-    <span className="dep-avatar" style={{ '--size': `${size}px`, '--hue': hueOf(fullName(teacher)) }} aria-hidden="true">
-      {src ? <img src={src} alt="" loading="lazy" onError={() => setBroken(true)} /> : initials(teacher)}
+    <span className="dep-avatar" style={{ '--size': `${size}px`, '--hue': hueOf(label) }} aria-hidden={title ? undefined : 'true'} title={title}>
+      {src ? <img src={src} alt="" loading="lazy" onError={() => setBroken(true)} /> : initialsOf(label)}
     </span>
+  )
+}
+
+// Mon–Fri columns, scaled to the busiest day (or to `max`).
+function DayBars({ days = {}, max, tall }) {
+  const top = max || Math.max(1, ...DAYS.map((d) => days[d] || 0))
+  return (
+    <div className={`dep-load__days${tall ? ' is-tall' : ''}`} aria-label="Periods per day">
+      {DAYS.map((d) => {
+        const n = days[d] || 0
+        return (
+          <div key={d} title={`${d}: ${n} period${n === 1 ? '' : 's'}`}>
+            {tall && <b>{n}</b>}
+            <i style={{ height: `${n ? Math.max(12, (n / top) * 100) : 0}%` }} />
+            <small>{tall ? d : d[0]}</small>
+          </div>
+        )
+      })}
+    </div>
   )
 }
 
 // Weekly periods as a bar, plus a Mon–Fri mini chart.
 function LoadMeter({ load, scale }) {
   const level = loadLevel(load.periods)
-  const dayMax = Math.max(1, ...DAYS.map((d) => load.days?.[d] || 0))
   return (
     <div className={`dep-load is-${level}`}>
       <div className="dep-load__head">
@@ -68,17 +90,7 @@ function LoadMeter({ load, scale }) {
       <div className="dep-load__bar" role="meter" aria-valuemin={0} aria-valuemax={scale} aria-valuenow={load.periods} aria-label="Weekly periods">
         <span style={{ width: `${Math.min(100, (load.periods / scale) * 100)}%` }} />
       </div>
-      <div className="dep-load__days" aria-label="Periods per day">
-        {DAYS.map((d) => {
-          const n = load.days?.[d] || 0
-          return (
-            <div key={d} title={`${d}: ${n} period${n === 1 ? '' : 's'}`}>
-              <i style={{ height: `${n ? Math.max(12, (n / dayMax) * 100) : 0}%` }} />
-              <small>{d[0]}</small>
-            </div>
-          )
-        })}
-      </div>
+      <DayBars days={load.days} />
     </div>
   )
 }
@@ -143,24 +155,270 @@ function TeacherCard({ t, me, canEdit, onRole, scale, i }) {
   )
 }
 
-function ClassCard({ c, i }) {
+// ── Classes tab ─────────────────────────────────────────────────────────────
+const CLASS_FILTERS = [
+  { id: 'all', label: 'All' },
+  { id: 'attention', label: 'Needs attention' },
+  { id: 'published', label: 'Published' },
+  { id: 'draft', label: 'Draft' },
+  { id: 'none', label: 'Not started' },
+]
+const pctOf = (c) => (c.total ? Math.round((c.filled / c.total) * 100) : 0)
+const unassignedOf = (c) => c.subjects.filter((r) => !r.teacher && !r.activity).reduce((n, r) => n + r.periods, 0)
+// Why a class needs the HOD's attention (empty when it doesn't).
+function issuesOf(c) {
+  const out = []
+  if (!c.classTeacher) out.push('No form teacher')
+  if (c.timetable === 'none') out.push('No timetable yet')
+  else if (c.timetable === 'draft') out.push('Timetable not published')
+  const free = c.total - c.filled
+  if (c.timetable !== 'none' && free > 0) out.push(`${free} free period${free === 1 ? '' : 's'}`)
+  const un = unassignedOf(c)
+  if (un) out.push(`${un} period${un === 1 ? '' : 's'} without a teacher`)
+  return out
+}
+const teachersOfClass = (c) => {
+  const seen = new Map()
+  for (const r of c.subjects) if (r.teacherId && !seen.has(r.teacherId)) seen.set(r.teacherId, r.teacher)
+  return [...seen.entries()].map(([id, name]) => ({ id, name }))
+}
+
+function ClassCard({ c, i, teacherById, onDetails, onOpen }) {
   const status = TT_STATUS[c.timetable]
-  const pct = c.total ? Math.round((c.filled / c.total) * 100) : 0
+  const pct = pctOf(c)
+  const issues = issuesOf(c)
+  const staff = teachersOfClass(c)
+  const form = c.classTeacherId ? teacherById[c.classTeacherId] : null
   return (
     <article className={`dep-class is-${c.timetable}`} style={{ '--i': i }}>
-      <div className="dep-class__top">
-        <strong>{c.name}</strong>
-        <Pill tone={status.tone}>{status.label}</Pill>
-      </div>
-      <span className="dep-class__meta">
-        {c.classTeacher ? `Form teacher: ${c.classTeacher}` : <span className="dep-warn"><FiAlertTriangle aria-hidden="true" /> No form teacher</span>}
-      </span>
-      <span className="dep-class__meta">{c.students} student{c.students === 1 ? '' : 's'}</span>
-      <div className="dep-class__fill">
-        <div className="dep-load__bar"><span style={{ width: `${pct}%` }} /></div>
-        <small>{c.total ? `${c.filled} of ${c.total} periods filled` : 'No timetable yet'}</small>
-      </div>
+      <button type="button" className="dep-class__main" onClick={() => onDetails(c)} aria-label={`${c.name}: details`}>
+        <div className="dep-class__top">
+          <strong>{c.name}</strong>
+          <Pill tone={status.tone}>{status.label}</Pill>
+        </div>
+
+        <div className="dep-class__form">
+          {c.classTeacher
+            ? <><Avatar teacher={form} name={c.classTeacher} size={26} /><span><small>Form teacher</small>{c.classTeacher}</span></>
+            : <span className="dep-warn"><FiAlertTriangle aria-hidden="true" /> No form teacher</span>}
+        </div>
+
+        <dl className="dep-class__nums">
+          <div><dt>Students</dt><dd>{c.students}</dd></div>
+          <div><dt>Subjects</dt><dd>{new Set(c.subjects.filter((r) => !r.activity).map((r) => r.subject)).size}</dd></div>
+          <div><dt>Teachers</dt><dd>{staff.length}</dd></div>
+        </dl>
+
+        <div className="dep-class__fill">
+          <div className="dep-class__fill-head">
+            <small>{c.total ? `${c.filled} of ${c.total} periods filled` : 'No timetable yet'}</small>
+            {c.total > 0 && <b>{pct}%</b>}
+          </div>
+          <div className="dep-load__bar"><span style={{ width: `${pct}%` }} /></div>
+        </div>
+
+        {c.filled > 0 && <DayBars days={c.days} />}
+
+        {issues.length > 0 && (
+          <ul className="dep-class__issues">
+            {issues.slice(0, 2).map((x) => <li key={x}><FiAlertTriangle aria-hidden="true" />{x}</li>)}
+            {issues.length > 2 && <li className="is-more">+{issues.length - 2} more</li>}
+          </ul>
+        )}
+      </button>
+
+      <footer className="dep-class__foot">
+        <div className="dep-stack" aria-label={`${staff.length} teachers`}>
+          {staff.slice(0, 5).map((t) => <Avatar key={t.id} teacher={teacherById[t.id]} name={t.name} size={26} title={t.name} />)}
+          {staff.length > 5 && <span className="dep-stack__more">+{staff.length - 5}</span>}
+          {!staff.length && <span className="dep-muted">No teachers yet</span>}
+        </div>
+        <button type="button" className="dep-link" onClick={() => onOpen(c)}>
+          {c.timetable === 'none' ? 'Build' : 'Edit'} timetable <FiExternalLink aria-hidden="true" />
+        </button>
+      </footer>
     </article>
+  )
+}
+
+function ClassDetails({ c, term, teacherById, onClose, onOpen }) {
+  const status = TT_STATUS[c.timetable]
+  const issues = issuesOf(c)
+  const top = Math.max(1, ...c.subjects.map((r) => r.periods))
+  const perDay = c.total ? Math.round(c.total / DAYS.length) : 0
+  return (
+    <Modal
+      title={c.name}
+      subtitle={`${c.yearGroup} · ${term}`}
+      onClose={onClose}
+      width={620}
+      footer={(
+        <>
+          <Button variant="ghost" onClick={onClose}>Close</Button>
+          <Button onClick={() => onOpen(c)}><FiExternalLink aria-hidden="true" /> Open in Timetable Builder</Button>
+        </>
+      )}
+    >
+      <div className="dep-detail">
+        <div className="dep-detail__tags">
+          <Pill tone={status.tone}>{status.label}</Pill>
+          <span><FiUsers aria-hidden="true" /> {c.students} student{c.students === 1 ? '' : 's'}</span>
+          {c.updatedAt && <span><FiClock aria-hidden="true" /> Updated {new Date(c.updatedAt).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })}</span>}
+        </div>
+
+        <div className="dep-detail__form">
+          {c.classTeacher
+            ? <><Avatar teacher={c.classTeacherId ? teacherById[c.classTeacherId] : null} name={c.classTeacher} size={36} /><span><small>Form teacher</small><strong>{c.classTeacher}</strong></span></>
+            : <span className="dep-warn"><FiAlertTriangle aria-hidden="true" /> No form teacher. The school office assigns form teachers.</span>}
+        </div>
+
+        {issues.length > 0 && (
+          <ul className="dep-class__issues is-detail">
+            {issues.map((x) => <li key={x}><FiAlertTriangle aria-hidden="true" />{x}</li>)}
+          </ul>
+        )}
+
+        {c.filled > 0 ? (
+          <>
+            <section>
+              <h4>Periods per day</h4>
+              <DayBars days={c.days} max={perDay || undefined} tall />
+            </section>
+            <section>
+              <h4>Subjects and teachers <span>{c.filled} periods a week</span></h4>
+              <table className="dep-detail__table">
+                <thead><tr><th>Subject</th><th>Teacher</th><th>Periods</th></tr></thead>
+                <tbody>
+                  {c.subjects.map((r) => (
+                    <tr key={`${r.subject}|${r.teacherId || ''}`}>
+                      <td>{r.subject}{r.activity && <em> activity</em>}</td>
+                      <td>
+                        {r.teacher
+                          ? <span className="dep-detail__who"><Avatar teacher={teacherById[r.teacherId]} name={r.teacher} size={22} />{r.teacher}</span>
+                          : <span className={r.activity ? 'dep-muted' : 'dep-warn'}>{r.activity ? '—' : 'No teacher'}</span>}
+                      </td>
+                      <td>
+                        <span className="dep-detail__periods">
+                          <span className="dep-load__bar"><span style={{ width: `${(r.periods / top) * 100}%` }} /></span>
+                          <b>{r.periods}</b>
+                        </span>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </section>
+          </>
+        ) : (
+          <p className="dep-detail__empty"><FiInfo aria-hidden="true" /> Nothing is timetabled for {term} yet. Open the Timetable Builder to plan this class's week.</p>
+        )}
+      </div>
+    </Modal>
+  )
+}
+
+function ClassesView({ classes, teachers, term }) {
+  const [q, setQ] = useState('')
+  const [yg, setYg] = useState('all')
+  const [filter, setFilter] = useState('all')
+  const [sort, setSort] = useState('name')
+  const [open, setOpen] = useState(null)   // class shown in the details dialog
+
+  const teacherById = useMemo(() => Object.fromEntries(teachers.map((t) => [t._id, t])), [teachers])
+
+  const years = useMemo(() => {
+    const out = {}
+    for (const c of classes) {
+      const y = (out[c.yearGroup] ||= { yearGroup: c.yearGroup, classes: 0, published: 0, students: 0, attention: 0 })
+      y.classes += 1
+      y.students += c.students
+      if (c.timetable === 'published') y.published += 1
+      if (issuesOf(c).length) y.attention += 1
+    }
+    return Object.values(out).sort((a, b) => a.yearGroup.localeCompare(b.yearGroup, undefined, { numeric: true }))
+  }, [classes])
+
+  const inYear = useMemo(() => classes.filter((c) => yg === 'all' || c.yearGroup === yg), [classes, yg])
+  const counts = useMemo(() => ({
+    all: inYear.length,
+    attention: inYear.filter((c) => issuesOf(c).length).length,
+    published: inYear.filter((c) => c.timetable === 'published').length,
+    draft: inYear.filter((c) => c.timetable === 'draft').length,
+    none: inYear.filter((c) => c.timetable === 'none').length,
+  }), [inYear])
+
+  const visible = useMemo(() => {
+    const n = q.trim().toLowerCase()
+    const rows = inYear.filter((c) => {
+      if (filter === 'attention' && !issuesOf(c).length) return false
+      if (['published', 'draft', 'none'].includes(filter) && c.timetable !== filter) return false
+      if (n && ![c.name, c.classTeacher, ...c.subjects.map((r) => `${r.subject} ${r.teacher}`)].join(' ').toLowerCase().includes(n)) return false
+      return true
+    })
+    const byName = (a, b) => a.name.localeCompare(b.name, undefined, { numeric: true })
+    if (sort === 'fill') return [...rows].sort((a, b) => pctOf(a) - pctOf(b) || byName(a, b))
+    if (sort === 'students') return [...rows].sort((a, b) => b.students - a.students || byName(a, b))
+    return [...rows].sort(byName)
+  }, [inYear, q, filter, sort])
+
+  const openInBuilder = (c) => {
+    try { sessionStorage.setItem(OPEN_KEY, JSON.stringify({ classId: c._id, yearGroup: c.yearGroup, term })) } catch { /* private mode */ }
+    window.dispatchEvent(new CustomEvent('teacher:open-part', { detail: 'timetable' }))
+  }
+
+  if (!classes.length) return <Empty icon={FiCalendar} text="No classes in your department yet" />
+
+  const groups = yg === 'all' && sort === 'name'
+    ? years.map((y) => [y.yearGroup, visible.filter((c) => c.yearGroup === y.yearGroup)]).filter(([, l]) => l.length)
+    : [[null, visible]]
+
+  return (
+    <>
+      <div className="dep-years" role="group" aria-label="Year groups">
+        {years.map((y) => {
+          const on = yg === y.yearGroup
+          const pct = y.classes ? Math.round((y.published / y.classes) * 100) : 0
+          return (
+            <button key={y.yearGroup} type="button" className={`dep-year-card${on ? ' is-on' : ''}`} aria-pressed={on} onClick={() => setYg(on ? 'all' : y.yearGroup)}>
+              <span className="dep-year-card__top"><strong>{y.yearGroup}</strong><em>{y.classes} class{y.classes === 1 ? '' : 'es'}</em></span>
+              <span className="dep-load__bar"><span style={{ width: `${pct}%` }} /></span>
+              <span className="dep-year-card__meta">
+                <span>{y.published}/{y.classes} published</span>
+                <span>{y.students} students</span>
+              </span>
+              {y.attention > 0 && <span className="dep-year-card__flag"><FiAlertTriangle aria-hidden="true" /> {y.attention} need attention</span>}
+            </button>
+          )
+        })}
+      </div>
+
+      <Toolbar>
+        <SearchInput value={q} onChange={setQ} placeholder="Search class, form teacher, subject…" />
+        <div className="dep-seg is-filters" role="group" aria-label="Filter classes">
+          {CLASS_FILTERS.map((f) => (
+            <button key={f.id} type="button" className={filter === f.id ? 'is-on' : ''} aria-pressed={filter === f.id} onClick={() => setFilter(f.id)}>
+              {f.label}<em>{counts[f.id]}</em>
+            </button>
+          ))}
+        </div>
+        <select className="dep-sort" value={sort} onChange={(e) => setSort(e.target.value)} aria-label="Sort classes">
+          <option value="name">By year and name</option>
+          <option value="fill">Least filled first</option>
+          <option value="students">Most students</option>
+        </select>
+      </Toolbar>
+
+      {!visible.length ? <Empty icon={FiCalendar} text="No classes match" /> : groups.map(([title, list]) => (
+        <section key={title || 'all'} className="dep-year">
+          {title && <h3>{title} <span>{list.length}</span></h3>}
+          <div className="dep-grid is-classes">
+            {list.map((c, i) => <ClassCard key={c._id} c={c} i={i} teacherById={teacherById} onDetails={setOpen} onOpen={openInBuilder} />)}
+          </div>
+        </section>
+      ))}
+
+      {open && <ClassDetails c={open} term={term} teacherById={teacherById} onClose={() => setOpen(null)} onOpen={openInBuilder} />}
+    </>
   )
 }
 
@@ -168,7 +426,7 @@ function ClassCard({ c, i }) {
 export default function PartDepartment({ profile }) {
   const hodId = profile?.teacherId
   const isHod = profile?.role === 'hod'
-  const [term, setTerm] = useState(() => sessionStorage.getItem('dep.term') || 'Term 1')
+  const [term, setTerm] = useState(() => sessionStorage.getItem('dep.term') || currentTermGuess())
   const [data, setData] = useState(null)
   const [loading, setLoading] = useState(true)
   const [tab, setTab] = useState('teachers')
@@ -269,12 +527,6 @@ export default function PartDepartment({ profile }) {
     { key: 'role', label: 'Role', render: (t) => <RoleControl teacher={t} canEdit={canEdit(t)} onChange={askRole} /> },
   ]
 
-  const byYear = useMemo(() => {
-    const groups = {}
-    for (const c of classes) (groups[c.yearGroup] ||= []).push(c)
-    return Object.entries(groups).sort(([a], [b]) => a.localeCompare(b, undefined, { numeric: true }))
-  }, [classes])
-
   return (
     <div className="dep">
       <Notice notice={notice} onClose={clearNotice} />
@@ -355,18 +607,7 @@ export default function PartDepartment({ profile }) {
             )
           )}
 
-          {tab === 'classes' && (
-            !classes.length ? <Empty icon={FiCalendar} text="No classes in your department yet" /> : (
-              byYear.map(([yg, list]) => (
-                <section key={yg} className="dep-year">
-                  <h3>{yg} <span>{list.length}</span></h3>
-                  <div className="dep-grid is-classes">
-                    {list.map((c, i) => <ClassCard key={c._id} c={c} i={i} />)}
-                  </div>
-                </section>
-              ))
-            )
-          )}
+          {tab === 'classes' && <ClassesView classes={classes} teachers={teachers} term={term} />}
         </>
       )}
 

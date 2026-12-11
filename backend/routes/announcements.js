@@ -16,6 +16,7 @@ const mongoose = require('mongoose')
 const { Announcement } = require('../schema')
 const upload = require('../middleware/upload')
 const { requireUser } = require('../middleware/auth')
+const { announceLater } = require('../utils/announce')
 const router  = express.Router()
 
 const PRIORITY_ALIAS = { low: 'low', medium: 'medium', normal: 'medium', high: 'high', urgent: 'high' }
@@ -78,6 +79,7 @@ router.post('/', requireUser('teacher', 'admin'), media, async (req, res) => {
       publishedAt: new Date(),
       attachments,
     })
+    announceLater(item)
     res.status(201).json(item)
   } catch (err) { res.status(400).json({ error: err.message }) }
 })
@@ -111,6 +113,7 @@ router.patch('/:id', requireUser('teacher', 'admin'), async (req, res) => {
       if (req.body[k] !== undefined) item[k] = req.body[k]
     }
     await item.save()
+    announceLater(item)   // a draft just published, if it hasn't been announced
     res.json(item)
   } catch (err) { res.status(400).json({ error: err.message }) }
 })

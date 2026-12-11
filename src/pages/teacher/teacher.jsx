@@ -1042,6 +1042,16 @@ export default function Teacher() {
       .then(r => r.json()).then(setClassInfo).catch(() => {})
   }, [profile?.classTeacherOf?._id, profile?.teacherId])
 
+  // Other sections can switch part: window.dispatchEvent(new CustomEvent('teacher:open-part', { detail: 'timetable' }))
+  useEffect(() => {
+    const open = (e) => {
+      const i = ALL_PARTS.findIndex(p => p.value === e.detail)
+      if (i >= 0) setPartIdx(i)
+    }
+    window.addEventListener('teacher:open-part', open)
+    return () => window.removeEventListener('teacher:open-part', open)
+  }, [])
+
   // Restore the sub-tab when the part changes
   useEffect(() => {
     setActiveTab(savedTab(currentPart.value, tabs))

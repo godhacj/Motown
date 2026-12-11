@@ -411,6 +411,9 @@ export default function Settings() {
           <Row label="New message alerts" hint="Show a pop-up when a message arrives while you're on another page" keywords="chat message popup toast">
             <Toggle checked={s.messageAlerts} onChange={v => update('messageAlerts', v)} />
           </Row>
+          <Row label="Announcement alerts" hint="Tell me when a new announcement is posted for me" keywords="announcement notice notification bell">
+            <Toggle checked={s.announcementAlerts !== false} onChange={v => update('announcementAlerts', v)} />
+          </Row>
           <Row label="Alert sound" hint="Play a short chime with each alert" keywords="sound audio chime">
             <div className="sett-inline-actions">
               <button type="button" className="sett-btn sett-btn--ghost" onClick={playChime}>Test</button>

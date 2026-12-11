@@ -43,6 +43,7 @@ const express  = require('express')
 const mongoose = require('mongoose')
 const { GalleryItem, PagePost, MapLocation, CampusHighlight, Approval, Reaction, Announcement, SchoolProfile } = require('../schema')
 const { cleanAbout } = require('../utils/aboutProfile')
+const { announceLater } = require('../utils/announce')
 const { requireAdminPortal } = require('../middleware/adminAuth')
 
 const router = express.Router()
@@ -346,6 +347,7 @@ router.post('/announcements', async (req, res) => {
       ...data,
       authorName: String(req.body.authorName || '').trim().slice(0, 120) || u.displayName || u.username,
     })
+    announceLater(item)   // scheduled ones are announced by the sweep when they go live
     res.status(201).json(item)
   } catch (err) { sendError(res, err) }
 })
@@ -361,6 +363,7 @@ router.patch('/announcements/:id', validId, async (req, res) => {
       return res.status(400).json({ error: 'Expiry must be after the publish date' })
     }
     await item.save()
+    announceLater(item)
     res.json(item.toObject())
   } catch (err) { sendError(res, err) }
 })

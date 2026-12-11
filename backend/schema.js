@@ -624,6 +624,8 @@ const announcementSchema = new mongoose.Schema({
   isPublished: { type: Boolean, default: true },
   isPinned:    { type: Boolean, default: false },
   attachments: [attachmentSchema],
+  // When people were told about it (utils/announce.js); unset until it goes live.
+  notifiedAt:  { type: Date },
 }, { timestamps: true })
 
 announcementSchema.index({ priority: 1, isPublished: 1, publishedAt: -1 })

@@ -54,16 +54,24 @@ async function audit(req, entry) {
 const URL_FIELDS = [
   ['GalleryItem', 'src', 'gallery'], ['GalleryItem', 'publisherAvatar', 'gallery'],
   ['PagePost', 'coverImage', 'posts'], ['PagePost', 'authorAvatar', 'posts'],
-  ['Product', 'image', 'products'],
-  ['CampusHighlight', 'image', 'highlights'],
+  ['Product', 'image', 'products'], ['Product', 'supplierDocuments.url', 'products'],
+  ['ShopBanner', 'image', 'banners'],
+  ['CampusHighlight', 'image', 'highlights'], ['CampusHighlight', 'sound', 'highlights'],
+  ['MapLocation', 'images', 'map'],
   ['LibraryResource', 'coverImage', 'library'], ['LibraryResource', 'fileUrl', 'library'],
   ['DigitalResource', 'fileUrl', 'digital'],
-  ['Student', 'passportPhoto', 'students'], ['Student', 'avatar', 'students'],
+  ['Student', 'passportPhoto', 'students'], ['Student', 'avatar', 'students'], ['Student', 'documents.url', 'students'],
   ['Teacher', 'photo', 'teachers'],
+  ['Admin', 'photo', 'admins'],
+  ['SubjectResource', 'url', 'subjects'],
+  ['HouseLog', 'photos', 'house'],
+  ['Conference', 'recordingUrl', 'conferences'], ['Conference', 'sharedDocs.url', 'conferences'],
+  ['Message', 'groupAvatar', 'messages'], ['Message', 'messages.attachments.url', 'messages'],
   ['Infrastructure', 'images', 'infrastructure'],
   ['Syllabus', 'fileAttachments.url', 'syllabus'], ['Syllabus', 'draft.fileAttachments.url', 'syllabus'],
   ['Announcement', 'attachments.url', 'announcements'],
-  ['SchoolProfile', 'logo', null],
+  ['SchoolProfile', 'logo', null], ['SchoolProfile', 'coverImage', null], ['SchoolProfile', 'anthemAudio', null],
+  ['SchoolProfile', 'leadership.photo', null], ['SchoolProfile', 'history.image', null],
 ]
 
 async function findUsage(publicId) {
@@ -72,10 +80,10 @@ async function findUsage(publicId) {
   const hits = await Promise.all(URL_FIELDS.map(async ([modelName, field, collection]) => {
     const Model = models[modelName]
     if (!Model || !Model.schema.path(field.split('.')[0])) return []
-    const docs = await Model.find({ [field]: rx }).select('_id title name firstName lastName subject facilityName').limit(20).lean()
+    const docs = await Model.find({ [field]: rx }).select('_id title name firstName lastName subject facilityName groupName').limit(20).lean()
     return docs.map((d) => ({
       model: modelName, collection, field, id: String(d._id),
-      label: d.title || d.name || d.subject || d.facilityName || [d.firstName, d.lastName].filter(Boolean).join(' ') || String(d._id),
+      label: d.title || d.name || d.groupName || d.subject || d.facilityName || [d.firstName, d.lastName].filter(Boolean).join(' ') || String(d._id),
     }))
   }))
   return hits.flat()
