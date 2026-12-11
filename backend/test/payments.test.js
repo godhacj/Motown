@@ -53,7 +53,7 @@ const call = async (method, path, body, headers = {}) => {
   const res = await fetch(base + path, { method, headers: { 'Content-Type': 'application/json', ...headers }, body: body == null ? undefined : (typeof body === 'string' ? body : JSON.stringify(body)) })
   return { status: res.status, body: await res.json().catch(() => ({})) }
 }
-const order = (qty = 2) => call('POST', '/api/orders', { buyerName: 'Ama Mensah', buyerEmail: 'ama@example.test', items: [{ productId: hoodie._id, qty }] })
+const order = (qty = 2) => call('POST', '/api/orders', { buyerName: 'Ama Mensah', buyerEmail: 'ama@example.test', buyerPhone: '0241234567', paymentMethod: 'Mobile Money', items: [{ productId: hoodie._id, qty }] })
 const stock = async () => (await Product.findById(hoodie._id)).stock
 
 test('money is rounded to the pesewa when saved', async () => {

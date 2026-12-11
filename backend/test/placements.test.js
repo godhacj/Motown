@@ -59,7 +59,7 @@ const application = (ticket, extra = {}) => ({
   guardians: [{ name: 'Ama Mensah', relation: 'Mother', address: 'Accra', phone: '0241234567' }],
   jhsIndex: '999999999999', previousSchool: 'Ridge JHS', previousSchoolLocation: 'Accra',
   program: 'Visual Arts', campus: 'Day',
-  essayWhy: words(60), essayPersonality: words(60),
+  essayWhy: words(160), essayPersonality: words(160), // essays need 150–500 words
   ...extra,
 })
 
