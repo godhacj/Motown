@@ -158,6 +158,7 @@ export default function PostPortal({ mode = 'page', title = 'New Post', onClose,
   /* ── Form state ── */
   const [postTitle,    setPostTitle]    = useState('')
   const [body]                         = useState('')  // initial text; the editor holds the live content
+  const [html,         setHtml]         = useState('')  // copy of the editor's content, for Preview
   const [visibility,   setVisibility]   = useState('public')
   const [mediaFiles,   setMediaFiles]   = useState([])   // [{ file, position }]
   const [busy,         setBusy]         = useState(false)
@@ -251,7 +252,14 @@ export default function PostPortal({ mode = 'page', title = 'New Post', onClose,
   }
 
   /* ── Preview rendered HTML ── */
-  const previewHtml = editorRef.current?.innerHTML || ''
+  // The editor stays mounted (only hidden) while previewing, so its text and
+  // undo history survive the switch; the preview shows the last copy taken.
+  const previewHtml = html.replace(/<br\s*\/?>/gi, '').trim() ? html : ''
+  const showTab = (tab) => {
+    if (editorRef.current) setHtml(editorRef.current.innerHTML)
+    setActiveTab(tab)
+    if (tab === 'write') requestAnimationFrame(() => editorRef.current?.focus())
+  }
 
   /* ── Keyboard close ── */
   useEffect(() => {
@@ -273,8 +281,8 @@ export default function PostPortal({ mode = 'page', title = 'New Post', onClose,
           <h2 className="pp-header__title">{title}</h2>
           <div className="pp-header__actions">
             <div className="pp-tabs">
-              <button type="button" className={`pp-tab${activeTab === 'write' ? ' pp-tab--active' : ''}`} onClick={() => setActiveTab('write')}>Write</button>
-              <button type="button" className={`pp-tab${activeTab === 'preview' ? ' pp-tab--active' : ''}`} onClick={() => setActiveTab('preview')}>Preview</button>
+              <button type="button" className={`pp-tab${activeTab === 'write' ? ' pp-tab--active' : ''}`} onClick={() => showTab('write')}>Write</button>
+              <button type="button" className={`pp-tab${activeTab === 'preview' ? ' pp-tab--active' : ''}`} onClick={() => showTab('preview')}>Preview</button>
             </div>
             <button type="button" className="pp-close" onClick={onClose} aria-label="Close"><FiX size={18} /></button>
           </div>
@@ -360,18 +368,18 @@ export default function PostPortal({ mode = 'page', title = 'New Post', onClose,
               </div>
             )}
 
-            {activeTab === 'write' ? (
-              <div
-                ref={editorRef}
-                className="pp-editor"
-                contentEditable
-                suppressContentEditableWarning
-                onInput={syncFmt}
-                onKeyUp={syncFmt}
-                onMouseUp={syncFmt}
-                data-placeholder="Write your content here…"
-              />
-            ) : (
+            <div
+              ref={editorRef}
+              className="pp-editor"
+              contentEditable
+              suppressContentEditableWarning
+              hidden={activeTab !== 'write'}
+              onInput={(e) => { setHtml(e.currentTarget.innerHTML); syncFmt() }}
+              onKeyUp={syncFmt}
+              onMouseUp={syncFmt}
+              data-placeholder="Write your content here…"
+            />
+            {activeTab === 'preview' && (
               <div
                 className="pp-preview"
                 dangerouslySetInnerHTML={{ __html: previewHtml || '<span class="pp-preview__empty">Nothing to preview yet.</span>' }}
