@@ -232,3 +232,34 @@ test('the old class route no longer lets teachers overwrite timetables', async (
   const r = await call('PUT', `/api/classes/${arts1._id}/timetable`, { term: 'Term 1', periods: [] }, plain)
   assert.equal(r.status, 403)
 })
+
+test('department overview: load from timetables, form classes, timetable status', async () => {
+  await AchiClass.updateOne({ _id: sci1._id }, { classTeacher: maths._id })
+  await Timetable.deleteMany({})
+  const periods = [
+    { day: 'Mon', startTime: '07:30', subject: String(mathsSubj._id), teacher: String(maths._id) },
+    { day: 'Tue', startTime: '07:30', subject: String(mathsSubj._id), teacher: String(maths._id) },
+  ]
+  assert.equal((await save(hod, sci1, { periods, publish: true })).status, 200)
+
+  const r = await call('GET', `/api/portal/hod/${hod._id}/department?term=Term+1`, null, hod)
+  assert.equal(r.status, 200, JSON.stringify(r.body))
+  assert.equal(r.body.department, 'General Science')
+  const names = r.body.teachers.map((t) => t.firstName)
+  assert.ok(names.includes('Mo') && !names.includes('Ena'))   // own department only
+  const mo = r.body.teachers.find((t) => t.firstName === 'Mo')
+  assert.equal(mo.load.periods, 2)
+  assert.deepEqual(mo.load.days, { Mon: 1, Tue: 1 })
+  assert.deepEqual(mo.load.classes, ['SHS 1 General Science 1'])
+  assert.deepEqual(mo.load.subjects, ['Mathematics'])
+  assert.deepEqual(mo.formClasses, ['SHS 1 General Science 1'])
+  assert.equal(r.body.teachers.find((t) => t.firstName === 'Pat').load.periods, 0)
+  assert.equal(r.body.teachers.some((t) => 'password' in t), false)
+  const c1 = r.body.classes.find((c) => c.name === 'SHS 1 General Science 1')
+  assert.equal(c1.timetable, 'published')
+  assert.equal(c1.classTeacher, 'Mo Maths')
+  assert.equal(r.body.classes.find((c) => c.name === 'SHS 1 General Science 2').timetable, 'none')
+
+  assert.equal((await call('GET', `/api/portal/hod/${plain._id}/department`, null, plain)).status, 403)
+  assert.equal((await call('GET', `/api/portal/hod/${hod._id}/department`, null, plain)).status, 403)
+})
