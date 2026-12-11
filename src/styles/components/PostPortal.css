@@ -515,3 +515,6 @@
   .pp-footer { flex-direction: column; align-items: stretch; }
   .pp-footer__right { justify-content: flex-end; }
 }
+
+/* Hidden (not removed) while previewing, so the text survives the switch */
+.pp-editor[hidden] { display: none; }
