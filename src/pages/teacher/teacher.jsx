@@ -1232,7 +1232,9 @@ function PartTimetableBuilder({ profile }) {
 function PartNavButton({ parts, currentIdx, onNext, onPrev }) {
   const [open, setOpen] = useState(false)
   const wrapRef = useRef(null)
-  const current = parts[currentIdx]
+  // Never index past the list: a saved section can be one this list doesn't
+  // have (yet), and an undefined part here crashed the whole page.
+  const current = parts[currentIdx] || parts[0]
 
   useEffect(() => {
     if (!open) return
@@ -1302,7 +1304,12 @@ export default function Teacher() {
   const isHod  = ['hod', 'hod_assistant'].includes(profile?.role)
   const PARTS  = isHod ? ALL_PARTS : ALL_PARTS.filter(p => !p.hodOnly)
 
+  // partIdx indexes ALL_PARTS. Until the profile loads (and always for
+  // non-HOD teachers) PARTS has no HOD sections, so a saved Timetable/
+  // Department index shows the first section; an HOD gets theirs back once
+  // the profile arrives.
   const currentPart = PARTS[partIdx] || PARTS[0]
+  const shownIdx    = PARTS.indexOf(currentPart)
   const tabs        = SUB_TABS[currentPart.value] || null
 
   // Read teacher profile from localStorage (stored on login)
@@ -1405,9 +1412,9 @@ export default function Teacher() {
 
       <PartNavButton
         parts={PARTS}
-        currentIdx={partIdx}
+        currentIdx={shownIdx}
         onNext={idx => goToPart(idx, PARTS)}
-        onPrev={() => goToPart(partIdx - 1, PARTS)}
+        onPrev={() => goToPart(shownIdx - 1, PARTS)}
       />
     </div>
   )
