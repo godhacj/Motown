@@ -9,6 +9,7 @@ import { mediaUrl } from '../../components/admin/adminUtils'
 import API from '../../config/api'
 import FALLBACK from '../../data/aboutContent'
 import ADMIN_BLOCK from '../../assets/Boardwalk and Fishing Pier images/sports-field.jpg'
+import BADGE from '../../assets/badge.png'
 import { SECTION_BY_KEY, sectionOrder, hasContent, VALUE_ICONS, webHref, paragraphs, verses, initials } from './about/aboutSections'
 import '../../styles/core/About.css'
 
@@ -17,6 +18,12 @@ const SOCIALS = [
   ['youtube', 'YouTube', FaYoutube], ['linkedin', 'LinkedIn', FaLinkedinIn], ['tiktok', 'TikTok', FaTiktok],
 ]
 const TOP = 'top'
+
+// Banner: the admin's upload, else (or if that file is gone) the admin block.
+function HeroCover({ src }) {
+  const [url, onError] = useMediaSrc(src)
+  return <img className="ab-hero__cover" src={url || ADMIN_BLOCK} alt="" onError={url ? onError : undefined} />
+}
 
 // ── Pieces ────────────────────────────────────────────────────────────────
 function SectionHead({ eyebrow, title, children }) {
@@ -29,21 +36,38 @@ function SectionHead({ eyebrow, title, children }) {
   )
 }
 
+/**
+ * An uploaded image that may no longer exist. Files saved as /media/... before
+ * uploads moved to Cloudinary only lived on the old server's disk, so they now
+ * 404. Instead of a broken-image icon (and its alt text blown up to the
+ * container's font size) the caller's fallback is shown.
+ */
+function useMediaSrc(src) {
+  const url = src ? mediaUrl(src) : ''
+  const [failed, setFailed] = useState(null)
+  const ok = !!url && failed !== url
+  return [ok ? url : '', () => setFailed(url)]
+}
+
+function MediaImg({ src, fallback = null, alt = '', ...rest }) {
+  const [url, onError] = useMediaSrc(src)
+  return url ? <img src={url} alt={alt} onError={onError} {...rest} /> : fallback
+}
+
 function Avatar({ photo, name, className = '' }) {
-  return photo
-    ? <img className={`ab-avatar ${className}`} src={mediaUrl(photo)} alt="" loading="lazy" />
-    : <span className={`ab-avatar ab-avatar--initials ${className}`} aria-hidden="true">{initials(name) || '?'}</span>
+  const initialsEl = <span className={`ab-avatar ab-avatar--initials ${className}`} aria-hidden="true">{initials(name) || '?'}</span>
+  return <MediaImg className={`ab-avatar ${className}`} src={photo} loading="lazy" fallback={initialsEl} />
 }
 
 function Welcome({ w }) {
-  const paras = paragraphs(w.message)
-  const long = w.message.length > 700
+  const paras = paragraphs(w.message || '')
+  const long = (w.message || '').length > 700
   const [open, setOpen] = useState(false)
   const shown = long && !open ? paras.slice(0, 2) : paras
   return (
     <div className="ab-welcome">
       <div className="ab-welcome__photo">
-        {w.photo ? <img src={mediaUrl(w.photo)} alt={w.name || ''} loading="lazy" /> : <span aria-hidden="true">{initials(w.name) || <MdOutlineSchool />}</span>}
+        <MediaImg src={w.photo} alt={w.name || ''} loading="lazy" fallback={<span aria-hidden="true">{initials(w.name) || <MdOutlineSchool />}</span>} />
       </div>
       <div className="ab-welcome__body">
         <p className="ab-eyebrow">Welcome</p>
@@ -100,7 +124,7 @@ function History({ items }) {
               <span className="ab-milestone__year">{h.year}</span>
               <h3>{h.title}</h3>
               {h.text && <p>{h.text}</p>}
-              {h.image && <img src={mediaUrl(h.image)} alt="" loading="lazy" />}
+              <MediaImg src={h.image} loading="lazy" />
             </div>
           </li>
         ))}
@@ -133,7 +157,7 @@ function Houses({ houses }) {
       <ul className="ab-houses">
         {houses.map((h, i) => (
           <li key={i} className="ab-house" style={{ '--house': h.color || '#64748b' }}>
-            <span className="ab-house__crest" aria-hidden="true">{h.name[0]}</span>
+            <span className="ab-house__crest" aria-hidden="true">{(h.name || '?')[0]}</span>
             <div>
               <strong>{h.name}</strong>
               {h.motto && <em>{h.motto}</em>}
@@ -143,6 +167,19 @@ function Houses({ houses }) {
         ))}
       </ul>
     </>
+  )
+}
+
+// preload="metadata" (not "none") so a missing file is noticed straight away
+// and the player is swapped for a short note instead of a dead control.
+function AnthemAudio({ src }) {
+  const url = mediaUrl(src)
+  const [failedUrl, setFailedUrl] = useState(null)
+  if (failedUrl === url) return <p className="ab-anthem__note">The recording isn't available right now.</p>
+  return (
+    <audio className="ab-anthem__audio" controls preload="metadata" src={url} onError={() => setFailedUrl(url)}>
+      Your browser can't play this recording.
+    </audio>
   )
 }
 
@@ -159,9 +196,7 @@ function Anthem({ d }) {
           <h2 className="ab-title">{d.anthemTitle || 'School Anthem'}</h2>
         </div>
       </div>
-      {d.anthemAudio && (
-        <audio className="ab-anthem__audio" controls preload="none" src={mediaUrl(d.anthemAudio)}>Your browser can't play this recording.</audio>
-      )}
+      {d.anthemAudio && <AnthemAudio src={d.anthemAudio} />}
       <div className="ab-anthem__verses">
         {shown.map((v, i) => <p key={i} className="ab-verse">{v.map((l, j) => <span key={j}>{l}</span>)}</p>)}
       </div>
@@ -350,10 +385,11 @@ export default function About() {
         {/* ── Hero ── */}
         {/* Banner photo: the admin's upload, else the administration block. */}
         <header className="ab-hero has-cover" data-section={TOP}>
-          <img className="ab-hero__cover" src={d.coverImage ? mediaUrl(d.coverImage) : ADMIN_BLOCK} alt="" />
+          <HeroCover src={d.coverImage} />
           <div className="ab-hero__inner">
             <span className="ab-hero__crest">
-              {d.logo ? <img src={mediaUrl(d.logo)} alt="" /> : <MdOutlineSchool aria-hidden="true" />}
+              {/* The school's badge until a crest is uploaded (or if the upload is gone). */}
+              <MediaImg src={d.logo} fallback={<img src={BADGE} alt="" className="is-badge" />} />
             </span>
             {eyebrow && <p className="ab-hero__eyebrow">{eyebrow}</p>}
             <h1 className="ab-hero__name">{d.schoolName}</h1>

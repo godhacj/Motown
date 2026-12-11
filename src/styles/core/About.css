@@ -740,3 +740,13 @@ body.modal-open .sn-wrapper.about-jump { display: none; }
   .ab-hero__inner, .ab-intro { animation: none; }
   .ab-value, .ab-btn { transition: none; }
 }
+
+/* School badge shown in the crest until a logo is uploaded */
+.ab-hero__crest img.is-badge { padding: 14px 16px; filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.25)); }
+
+/* Shown in place of the anthem player when the recording file is missing */
+.ab-anthem__note {
+  margin: 0.75rem 0 0;
+  font-size: 0.85rem;
+  color: var(--color-text-muted);
+}

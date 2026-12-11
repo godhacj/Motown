@@ -250,6 +250,9 @@ export function FormGrid({ children }) {
  */
 export function ImageUpload({ value, onChange, folder, label = 'Image', onError, aspect = '16 / 10' }) {
   const [busy, setBusy] = useState(false)
+  // A saved URL whose file no longer exists (e.g. an old /media/... upload
+  // from before Cloudinary) — say so instead of showing a broken preview.
+  const [missing, setMissing] = useState(null)
   const inputRef = useRef()
 
   const pick = async (e) => {
@@ -279,11 +282,16 @@ export function ImageUpload({ value, onChange, folder, label = 'Image', onError,
           disabled={busy}
           aria-label={value ? 'Replace image' : 'Upload image'}
         >
-          {value ? <img src={mediaUrl(value)} alt="" /> : <FiImage aria-hidden="true" />}
+          {value && missing !== value
+            ? <img src={mediaUrl(value)} alt="" onError={() => setMissing(value)} />
+            : <FiImage aria-hidden="true" />}
           <span className="ak-upload__overlay">
             <FiUploadCloud aria-hidden="true" /> {busy ? 'Uploading…' : value ? 'Replace' : 'Upload'}
           </span>
         </button>
+        {value && missing === value && (
+          <span className="ak-upload__missing" role="status">This file can't be found any more. Upload it again.</span>
+        )}
         <input
           className="ak-input"
           value={value || ''}

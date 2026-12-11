@@ -363,3 +363,234 @@ div.bshield__key { cursor: default; }
 
 /* Small static icon variant */
 .badge-icon__shield .bshield__key { border-width: 1px; }
+
+/* =====================================================================
+   INTERACTIONS (Badge.jsx) — same look, more feel
+   ===================================================================== */
+
+/* ── Tilt + sheen that follow the pointer (fine pointers only) ── */
+.badge-shield {
+  --tilt-x: 0deg;
+  --tilt-y: 0deg;
+  transform: perspective(1100px) rotateX(var(--tilt-x)) rotateY(var(--tilt-y));
+  transition: transform 0.6s cubic-bezier(0.2, 0.8, 0.2, 1);
+  transform-style: preserve-3d;
+}
+.badge-shield.is-tilting { transition: transform 0.12s linear; }
+
+.bshield__sheen {
+  position: absolute;
+  inset: 0;
+  z-index: 25;
+  pointer-events: none;
+  background: radial-gradient(circle at var(--sheen-x, 50%) var(--sheen-y, 0%), rgba(255, 255, 255, 0.28), transparent 55%);
+  opacity: 0;
+  transition: opacity 0.35s ease;
+}
+.badge-shield.is-tilting .bshield__sheen { opacity: 1; }
+
+/* ── Keys: a piano-key press + ripple ── */
+button.bshield__key { transition: background-color 0.2s ease, box-shadow 0.15s ease; }
+@media (hover: hover) {
+  button.bshield__key:hover { box-shadow: inset 0 -3px 0 0 color-mix(in srgb, var(--color-accent) 55%, transparent); }
+}
+button.bshield__key:active,
+button.bshield__key.is-active {
+  box-shadow: inset 0 -14px 18px -12px rgba(0, 0, 0, 0.35);
+}
+button.bshield__key.is-active { box-shadow: inset 0 -4px 0 0 var(--color-accent), inset 0 -14px 18px -12px rgba(0, 0, 0, 0.3); }
+
+.bshield__ripple-wrap {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 1; /* under the black bars (z 20) */
+}
+.bshield__ripple {
+  position: absolute;
+  width: 16px;
+  height: 16px;
+  margin: -8px 0 0 -8px;
+  border-radius: 50%;
+  background: var(--color-accent);
+  opacity: 0.35;
+  transform: scale(0);
+  animation: keyRipple 0.6s cubic-bezier(0.2, 0.8, 0.2, 1) forwards;
+}
+@keyframes keyRipple { to { transform: scale(22); opacity: 0; } }
+
+/* A small heart-coloured dot on keys you've liked */
+.bshield__key.is-liked::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 56%;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #ef4444;
+  box-shadow: 0 0 0 2px var(--background-surface);
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+
+/* ── Entrance: keys drop in one after another, then the motto ── */
+.badge-container.is-entering .bshield__key,
+.badge-container.is-entering .motto,
+.badge-container.is-entering .badge-hint { opacity: 0; }
+
+.badge-container.is-entered button.bshield__key {
+  /* backwards, not both: once finished the key must hold no transform or
+     opacity, or it stays its own layer and paints over the black bar that
+     reaches across from the key beside it (turning half of it grey). */
+  animation: keyIn 0.55s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+  animation-delay: calc(var(--key-i, 0) * 55ms);
+}
+.badge-container.is-entered .motto { animation: fadeUp 0.5s ease 0.45s both; }
+.badge-container.is-entered .badge-hint { animation: fadeUp 0.5s ease 0.8s both; }
+
+@keyframes keyIn {
+  from { opacity: 0; transform: translateY(-12%); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+@keyframes fadeUp {
+  from { opacity: 0; transform: translateY(6px); }
+  to   { opacity: 1; transform: none; }
+}
+
+.badge-hint {
+  margin: 0.4rem 0 0;
+  padding: 0 1rem;
+  font-size: 0.78rem;
+  color: var(--color-text-muted);
+  text-align: center;
+}
+@media (max-height: 560px) { .badge-hint { display: none; } }
+
+/* ── Popup: counter, slide between highlights, photo loading ── */
+.badge-popup:focus { outline: none; }
+.badge-popup:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
+
+.badge-popup-header__text { display: flex; align-items: baseline; gap: 10px; min-width: 0; }
+.badge-popup-header__text h3 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.badge-popup__count {
+  flex-shrink: 0;
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text-muted);
+}
+
+.badge-popup__slide {
+  flex-shrink: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  transition: transform 0.25s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.badge-popup.is-swiping .badge-popup__slide { transition: none; }
+.badge-popup__slide > .badge-popup__media { flex: 1 1 auto; }
+
+.slide-next { animation: slideFromRight 0.28s cubic-bezier(0.2, 0.8, 0.2, 1); }
+.slide-prev { animation: slideFromLeft 0.28s cubic-bezier(0.2, 0.8, 0.2, 1); }
+@keyframes slideFromRight { from { opacity: 0; transform: translateX(28px); } to { opacity: 1; transform: none; } }
+@keyframes slideFromLeft  { from { opacity: 0; transform: translateX(-28px); } to { opacity: 1; transform: none; } }
+
+.badge-popup__media { position: relative; }
+.badge-popup__media img { transition: opacity 0.3s ease; }
+.badge-popup__media.is-loading img { opacity: 0; }
+.badge-popup__media.is-loading {
+  background: linear-gradient(100deg, var(--background-hover) 30%, var(--background-subtle) 50%, var(--background-hover) 70%);
+  background-size: 300% 100%;
+  animation: mediaShimmer 1.2s linear infinite;
+}
+@keyframes mediaShimmer { from { background-position: 100% 0; } to { background-position: 0 0; } }
+.badge-popup__media-fallback {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font-size: 2rem;
+  color: var(--color-text-muted);
+}
+
+/* ── Popup footer: prev · dots · next on the left, like / share on the right ── */
+.badge-popup-actions { justify-content: space-between; align-items: center; position: relative; }
+.badge-popup__nav, .badge-popup__end { display: flex; align-items: center; gap: 6px; }
+
+.badge-popup-actions .badge-popup__nav > button {
+  min-width: 34px;
+  min-height: 34px;
+  padding: 0;
+  border-radius: 50%;
+  font-size: 1rem;
+}
+
+.badge-popup__dots { display: flex; align-items: center; gap: 2px; }
+.badge-popup-actions .badge-popup__dots button {
+  min-width: 0;
+  min-height: 0;
+  width: 18px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  position: relative;
+}
+.badge-popup-actions .badge-popup__dots button::before {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--border-color-strong, var(--border-color));
+  transform: translate(-50%, -50%);
+  transition: width 0.2s ease, background 0.2s ease;
+}
+.badge-popup-actions .badge-popup__dots button:hover { transform: none; background: transparent; }
+.badge-popup-actions .badge-popup__dots button.is-on::before { width: 14px; background: var(--color-accent); }
+
+/* Floats above the footer so it never pushes the buttons around */
+.badge-popup__toast {
+  position: absolute;
+  right: 14px;
+  bottom: calc(100% + 8px);
+  padding: 5px 10px;
+  border-radius: 999px;
+  background: var(--color-text-primary);
+  color: var(--background-elevated);
+  font-size: 0.75rem;
+  font-weight: 600;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.badge-popup__toast:empty { display: none; }
+.badge-popup__toast:not(:empty) { animation: fadeUp 0.2s ease; }
+
+.badge-like { display: inline-flex; }
+.badge-like.is-on { animation: likePop 0.35s cubic-bezier(0.34, 1.6, 0.64, 1); }
+@keyframes likePop { 0% { transform: scale(0.6); } 60% { transform: scale(1.25); } 100% { transform: none; } }
+
+/* Narrow sheets: tighter footer so the dots fit on small phones */
+@media (max-width: 380px) {
+  .badge-popup-actions { padding: 8px 10px; }
+  .badge-popup-actions .badge-popup__dots button { width: 14px; }
+  .badge-popup-actions .badge-popup__end button { padding: 8px 10px; min-width: 38px; }
+}
+
+/* ── Reduced motion: keep the behaviour, drop the movement ── */
+@media (prefers-reduced-motion: reduce) {
+  .badge-shield { transform: none !important; transition: none; }
+  .bshield__sheen, .bshield__ripple-wrap { display: none; }
+  .badge-container.is-entered button.bshield__key,
+  .badge-container.is-entered .motto,
+  .badge-container.is-entered .badge-hint,
+  .slide-next, .slide-prev, .badge-like.is-on, .badge-popup__media.is-loading { animation: none; }
+}
+[data-reduced-motion="true"] .badge-shield { transform: none !important; }
+[data-reduced-motion="true"] .badge-container.is-entered button.bshield__key,
+[data-reduced-motion="true"] .slide-next,
+[data-reduced-motion="true"] .slide-prev { animation: none; }

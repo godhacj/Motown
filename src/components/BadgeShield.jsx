@@ -38,9 +38,11 @@ const HOLE_KEYS = new Set([1, 3, 5])
 
 /**
  * renderKey(i, props) lets the caller turn keys into buttons; by default
- * they're inert divs (icon / loading use).
+ * they're inert divs (icon / loading use). props.style carries --key-i (the
+ * key's position) for staggered animations. overlay is drawn inside the
+ * clipped face, above the keys (e.g. a light sheen).
  */
-export default function BadgeShield({ className = '', keyClassName = '', renderKey, label, style }) {
+export default function BadgeShield({ className = '', keyClassName = '', renderKey, label, style, overlay = null }) {
   return (
     <div className={`bshield ${className}`} style={style} role={label ? 'group' : undefined} aria-label={label}>
       <div className="bshield__face" style={{ clipPath: CLIP, WebkitClipPath: CLIP }}>
@@ -49,11 +51,13 @@ export default function BadgeShield({ className = '', keyClassName = '', renderK
           {Array.from({ length: 8 }, (_, i) => {
             const hole = HOLE_KEYS.has(i) ? <span className="bshield__hole" aria-hidden="true"><span /></span> : null
             const cls = `bshield__key ${keyClassName}`
+            const keyStyle = { '--key-i': i }
             return renderKey
-              ? renderKey(i, { className: cls, children: hole })
-              : <div key={i} className={cls}>{hole}</div>
+              ? renderKey(i, { className: cls, children: hole, style: keyStyle })
+              : <div key={i} className={cls} style={keyStyle}>{hole}</div>
           })}
         </div>
+        {overlay}
       </div>
       <svg className="bshield__outline" viewBox={`0 0 ${VB_W} ${VB_H}`} preserveAspectRatio="none" aria-hidden="true" focusable="false">
         <path d={SHIELD_PATH} fill="none" stroke="currentColor" strokeWidth="4" />
