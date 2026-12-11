@@ -7,6 +7,7 @@ import {
 } from 'react-icons/fi'
 import API from '../../config/api'
 import '../../styles/core/Checkout.css'
+import ShopImage from '../../components/ShopImage'
 
 const REGIONS = [
   'Greater Accra', 'Ashanti', 'Western', 'Eastern', 'Central',
@@ -32,7 +33,7 @@ const PAYMENT_OPTIONS = [
 function OrderLine({ item, onRemove }) {
   return (
     <div className="co-order-line">
-      <img src={item.image} alt={item.name} className="co-order-line__img" />
+      <ShopImage src={item.image} alt={item.name} variant="thumb" className="co-order-line__img" />
       <div className="co-order-line__info">
         <span className="co-order-line__name">{item.name}</span>
         <span className="co-order-line__qty">Qty: {item.qty}</span>
