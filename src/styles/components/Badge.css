@@ -400,12 +400,13 @@ div.bshield__key { cursor: default; }
 }
 
 @media (max-width: 480px) {
-  .badge-shield { width: min(clamp(11em, 55vw, 14.5em), 48vh); width: min(clamp(11em, 55vw, 14.5em), 48dvh); }
+  /* 65% of the screen width on phones; the height cap keeps the motto in view */
+  .badge-shield { width: min(clamp(12em, 65vw, 19.5em), 56vh); width: min(clamp(12em, 65vw, 19.5em), 56dvh); }
   .motto span { font-size: clamp(0.9rem, 4.5vw, 1.4rem); }
 }
 
 @media (max-width: 400px) {
-  .badge-shield { width: min(clamp(12em, 63vw, 15.2em), 48vh); width: min(clamp(12em, 63vw, 15.2em), 48dvh); }
+  .badge-shield { width: min(clamp(12em, 65vw, 17em), 56vh); width: min(clamp(12em, 65vw, 17em), 56dvh); }
   .motto { margin-top: 8px; }
   .motto span { font-size: 1.1rem; }
   .badge-school { font-size: 0.9rem; letter-spacing: 0.18em; text-indent: 0.18em; margin-bottom: 8px; }
