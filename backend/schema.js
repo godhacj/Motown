@@ -626,9 +626,12 @@ const announcementSchema = new mongoose.Schema({
   attachments: [attachmentSchema],
   // When people were told about it (utils/announce.js); unset until it goes live.
   notifiedAt:  { type: Date },
+  // Posted by a teacher or another office: waits for Media approval (absent = posted by Media).
+  submission:  { type: submissionSchema, default: undefined },
 }, { timestamps: true })
 
 announcementSchema.index({ priority: 1, isPublished: 1, publishedAt: -1 })
+announcementSchema.index({ 'submission.state': 1, 'submission.submittedAt': -1 })
 
 const Announcement = mongoose.models.Announcement || mongoose.model('Announcement', announcementSchema)
 

@@ -101,12 +101,12 @@ export default function MessageAlerts() {
       if (hidden && s.backgroundNotifications && 'Notification' in window && Notification.permission === 'granted') {
         try {
           const note = new Notification(`${name}: ${text}`, { body: a?.excerpt || '', tag: `announcement-${a?._id || ''}`, icon: '/vite.svg' })
-          note.onclick = () => { window.focus(); navigate('/announcement'); note.close() }
+          note.onclick = () => { window.focus(); navigate(a?._id ? `/announcement#${a._id}` : '/announcement'); note.close() }
           alerted = true
         } catch { /* see above */ }
       } else if (!hidden) {
         clearTimeout(timer.current)
-        setAlert({ id: Date.now(), name, text, to: '/announcement', kind: 'announcement', priority: a?.priority })
+        setAlert({ id: Date.now(), name, text, to: a?._id ? `/announcement#${a._id}` : '/announcement', kind: 'announcement', priority: a?.priority })
         timer.current = setTimeout(() => setAlert(null), a?.priority === 'high' ? SHOW_MS * 2 : SHOW_MS)
         alerted = true
       }

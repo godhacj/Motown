@@ -18,7 +18,9 @@
  *   DELETE /posts/:id/comments/:cid       — remove one comment
  * Teacher submissions
  *   GET    /submissions?state=pending|approved|rejected
- *   POST   /submissions/:kind/:id/review      — { decision, note }  (kind: posts|gallery)
+ *   POST   /submissions/:kind/:id/review      — { decision, note }  (kind: posts|gallery|announcements)
+ *   Announcements from teachers and other offices wait here too; approving
+ *   one publishes it at once and sends the usual notifications.
  * Map
  *   GET    /map                           — list all locations (incl. hidden)
  *   POST   /map                           — create
@@ -134,23 +136,27 @@ contentRoutes('posts',   PagePost,    { sortField: 'publishedAt', searchFields: 
 
 // ── Teacher submissions ───────────────────────────────────────────────────────
 
-const SUBMISSION_MODELS = { posts: PagePost, gallery: GalleryItem }
+const SUBMISSION_MODELS = { posts: PagePost, gallery: GalleryItem, announcements: Announcement }
 
 router.get('/submissions', async (req, res) => {
   try {
     const state = ['pending', 'approved', 'rejected'].includes(req.query.state) ? req.query.state : 'pending'
     const filter = { 'submission.state': state }
-    const [posts, gallery, pendingPosts, pendingGallery] = await Promise.all([
+    const pendingOnly = { 'submission.state': 'pending' }
+    const [posts, gallery, announcements, pendingPosts, pendingGallery, pendingAnn] = await Promise.all([
       PagePost.find(filter).select('-comments').sort({ 'submission.submittedAt': -1 }).limit(200).lean(),
       GalleryItem.find(filter).select('-comments').sort({ 'submission.submittedAt': -1 }).limit(200).lean(),
-      PagePost.countDocuments({ 'submission.state': 'pending' }),
-      GalleryItem.countDocuments({ 'submission.state': 'pending' }),
+      Announcement.find(filter).sort({ 'submission.submittedAt': -1 }).limit(200).lean(),
+      PagePost.countDocuments(pendingOnly),
+      GalleryItem.countDocuments(pendingOnly),
+      Announcement.countDocuments(pendingOnly),
     ])
     const items = [
       ...posts.map((p) => ({ ...p, kind: 'posts' })),
       ...gallery.map((g) => ({ ...g, kind: 'gallery' })),
+      ...announcements.map((a) => ({ ...a, kind: 'announcements' })),
     ].sort((a, b) => new Date(b.submission?.submittedAt || 0) - new Date(a.submission?.submittedAt || 0))
-    res.json({ state, count: items.length, pending: pendingPosts + pendingGallery, items })
+    res.json({ state, count: items.length, pending: pendingPosts + pendingGallery + pendingAnn, items })
   } catch (err) { sendError(res, err) }
 })
 
@@ -177,9 +183,10 @@ router.post('/submissions/:kind/:id/review', validId, async (req, res) => {
     doc.markModified('submission')
     if (decision === 'approved') {
       doc.isPublished = true
-      if (req.params.kind === 'posts') doc.publishedAt = now
+      if (req.params.kind === 'posts' || req.params.kind === 'announcements') doc.publishedAt = now
     }
     await doc.save()
+    if (decision === 'approved' && req.params.kind === 'announcements') announceLater(doc)
 
     if (approvalId) {
       const approval = await Approval.findById(approvalId)
@@ -299,6 +306,8 @@ const ANN_PRIORITIES = Announcement.schema.path('priority').enumValues
 const ANN_AUDIENCES = Announcement.schema.path('audience').caster.enumValues
 // Clearance reminders carry a "private:<studentId>" attachment; Media never touches them.
 const NOT_PRIVATE = { 'attachments.name': { $not: /^private:/ } }
+// Submissions still under review (or sent back) live in the Submissions tab, not here.
+const REVIEWED = { 'submission.state': { $nin: ['pending', 'rejected'] } }
 
 function announcementFields(body, { partial }) {
   const out = {}
@@ -331,7 +340,7 @@ function announcementFields(body, { partial }) {
 router.get('/announcements', async (req, res) => {
   try {
     const [items, privateCount] = await Promise.all([
-      Announcement.find(NOT_PRIVATE).sort({ isPinned: -1, publishedAt: -1 }).limit(500).lean(),
+      Announcement.find({ ...NOT_PRIVATE, ...REVIEWED }).sort({ isPinned: -1, publishedAt: -1 }).limit(500).lean(),
       Announcement.countDocuments({ 'attachments.name': /^private:/ }),
     ])
     res.json({ count: items.length, privateCount, priorities: ANN_PRIORITIES, audiences: ANN_AUDIENCES, items })
@@ -354,7 +363,7 @@ router.post('/announcements', async (req, res) => {
 
 router.patch('/announcements/:id', validId, async (req, res) => {
   try {
-    const item = await Announcement.findOne({ _id: req.params.id, ...NOT_PRIVATE })
+    const item = await Announcement.findOne({ _id: req.params.id, ...NOT_PRIVATE, ...REVIEWED })
     if (!item) return res.status(404).json({ error: 'Announcement not found' })
     const data = announcementFields(req.body, { partial: true })
     if (req.body.authorName !== undefined) data.authorName = String(req.body.authorName || '').trim().slice(0, 120) || item.authorName
