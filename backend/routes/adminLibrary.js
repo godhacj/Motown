@@ -21,6 +21,7 @@ const express = require('express')
 const mongoose = require('mongoose')
 const { LibraryResource, LibraryBorrowRequest, DigitalResource, ClearanceItem, Student, Announcement } = require('../schema')
 const { requireAdminPortal } = require('../middleware/adminAuth')
+const { announceLater } = require('../utils/announce')
 
 const router = express.Router()
 const guard = requireAdminPortal('library')
@@ -83,6 +84,7 @@ async function issueLoan(resource, student, returnDue) {
   })
   item.announcementId = ann._id
   await item.save()
+  announceLater(ann)
 
   return { loan, clearanceItem: item }
 }

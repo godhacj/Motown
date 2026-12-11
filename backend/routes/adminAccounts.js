@@ -16,6 +16,7 @@ const mongoose = require('mongoose')
 const { Order, ClearanceItem, Student, Announcement } = require('../schema')
 const { requireAdminPortal } = require('../middleware/adminAuth')
 const { updateOrder } = require('../utils/orders')
+const { announceLater } = require('../utils/announce')
 
 const router = express.Router()
 const guard  = requireAdminPortal('accounts')
@@ -105,6 +106,7 @@ router.post('/clearance', guard, async (req, res) => {
     })
     item.announcementId = ann._id
     await item.save()
+    announceLater(ann)
 
     res.status(201).json(item)
   } catch (err) {

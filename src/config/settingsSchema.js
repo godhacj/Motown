@@ -27,6 +27,7 @@ export const SETTINGS_SCHEMA = {
 
   // Notifications
   messageAlerts:           bool(true),
+  announcementAlerts:      bool(true),
   alertSound:              bool(false),
   backgroundNotifications: bool(false),
 

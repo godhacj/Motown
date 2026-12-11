@@ -162,6 +162,8 @@ function attachSignaling(httpServer) {
       const user = await resolveUser(auth.id)
       if (!user) return
       socket.join(`user:${user.id}`)
+      // Audience rooms, for announcements (utils/announce.js)
+      socket.join(auth.kind === 'student' ? 'role:student' : 'role:teacher')
       socket.data.userId = String(user.id)
       socket.data.userName = user.name
       markPendingAsDelivered(user.id).catch(err =>
@@ -248,6 +250,12 @@ function emitToUser(userId, event, payload) {
   _io.to(`user:${userId}`).emit(event, payload)
 }
 
+// Emit to a whole room, e.g. 'role:student' for an announcement to students.
+function emitToRoom(room, event, payload) {
+  if (!_io || !room) return
+  _io.to(room).emit(event, payload)
+}
+
 // Whether a user currently has at least one socket connected — used to decide
 // whether a freshly sent message counts as delivered.
 function isUserOnline(userId) {
@@ -255,4 +263,4 @@ function isUserOnline(userId) {
   return (_io.sockets.adapter.rooms.get(`user:${userId}`)?.size || 0) > 0
 }
 
-module.exports = { attachSignaling, emitToUser, isUserOnline }
+module.exports = { attachSignaling, emitToUser, emitToRoom, isUserOnline }

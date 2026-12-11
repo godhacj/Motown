@@ -120,6 +120,9 @@ setInterval(() => {
     .catch((err) => console.error('[orders] release failed', err.message));
 }, 10 * 60 * 1000).unref();
 
+// Scheduled announcements notify people when their publish time arrives.
+require('./utils/announce').startAnnounceSweep();
+
 // Graceful error: port already in use — print clear message instead of crashing
 server.on('error', (err) => {
   if (err.code === 'EADDRINUSE') {

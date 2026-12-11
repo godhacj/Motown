@@ -8,11 +8,12 @@
  *                           the background (needs the browser's permission)
  *
  * Nothing is shown while you're on the Chat page — you can already see it.
- * Also pops up notices a student's house sends (event 'house-notice').
+ * Also pops up notices a student's house sends (event 'house-notice'), and
+ * new announcements (event 'announcement', Settings → Announcement alerts).
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
-import { FiMessageCircle, FiX, FiHome } from 'react-icons/fi'
+import { FiMessageCircle, FiX, FiHome, FiBell } from 'react-icons/fi'
 import { useSocket } from '../contexts/SocketContext.jsx'
 import { useSettings } from '../contexts/SettingsContext.jsx'
 import { playChime } from '../config/chime'
@@ -88,20 +89,48 @@ export default function MessageAlerts() {
       }
       if (alerted && s.alertSound) playChime()
     }
+    // A new announcement for this person (backend utils/announce.js)
+    const onAnnouncement = (a) => {
+      const { settings: s, path } = stateRef.current
+      if (s.announcementAlerts === false) return
+      const hidden = document.visibilityState === 'hidden'
+      if (!hidden && path.startsWith('/announcement')) return  // the page updates itself
+      const name = a?.private ? 'A notice for you' : a?.priority === 'high' ? 'Important announcement' : 'New announcement'
+      const text = a?.title || 'New announcement'
+      let alerted = false
+      if (hidden && s.backgroundNotifications && 'Notification' in window && Notification.permission === 'granted') {
+        try {
+          const note = new Notification(`${name}: ${text}`, { body: a?.excerpt || '', tag: `announcement-${a?._id || ''}`, icon: '/vite.svg' })
+          note.onclick = () => { window.focus(); navigate('/announcement'); note.close() }
+          alerted = true
+        } catch { /* see above */ }
+      } else if (!hidden) {
+        clearTimeout(timer.current)
+        setAlert({ id: Date.now(), name, text, to: '/announcement', kind: 'announcement', priority: a?.priority })
+        timer.current = setTimeout(() => setAlert(null), a?.priority === 'high' ? SHOW_MS * 2 : SHOW_MS)
+        alerted = true
+      }
+      if (alerted && s.alertSound) playChime()
+    }
     socket.on('new-message', onMessage)
     socket.on('house-notice', onHouseNotice)
-    return () => { socket.off('new-message', onMessage); socket.off('house-notice', onHouseNotice) }
+    socket.on('announcement', onAnnouncement)
+    return () => {
+      socket.off('new-message', onMessage)
+      socket.off('house-notice', onHouseNotice)
+      socket.off('announcement', onAnnouncement)
+    }
   }, [socket, navigate])
 
   // Leaving for the chat page clears any alert still showing.
-  useEffect(() => { if (location.pathname.startsWith('/chat') && !alert?.house) dismiss() }, [location.pathname, dismiss, alert])
+  useEffect(() => { if (location.pathname.startsWith('/chat') && !alert?.house && !alert?.kind) dismiss() }, [location.pathname, dismiss, alert])
   useEffect(() => () => clearTimeout(timer.current), [])
 
   if (!alert) return null
   return (
-    <div className="msg-alert" role="status" aria-live="polite" key={alert.id}>
+    <div className={`msg-alert${alert.kind ? ` is-${alert.kind}` : ''}${alert.priority === 'high' ? ' is-high' : ''}`} role="status" aria-live="polite" key={alert.id}>
       <button type="button" className="msg-alert__body" onClick={openAlert}>
-        <span className="msg-alert__icon">{alert.house ? <FiHome size={18} /> : <FiMessageCircle size={18} />}</span>
+        <span className="msg-alert__icon">{alert.kind === 'announcement' ? <FiBell size={18} /> : alert.house ? <FiHome size={18} /> : <FiMessageCircle size={18} />}</span>
         <span className="msg-alert__text">
           <strong>{alert.name}</strong>
           <span>{alert.text}</span>

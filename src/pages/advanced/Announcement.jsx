@@ -9,6 +9,7 @@ import PostPortal from '../../components/PostPortal'
 import '../../styles/advanced/Announcement.css'
 import API from '../../config/api'
 import { ANNOUNCEMENT_PLACEHOLDERS } from '../../data/announcementPlaceholders'
+import { useSocket } from '../../contexts/SocketContext'
 
 const PRIORITY_META = {
   urgent: { label: 'Urgent', Icon: FiAlertCircle, cls: 'urgent' },
@@ -217,6 +218,9 @@ export default function Announcement() {
     ])
   }, [setSideMenu, setNotchText, setSearchConfig])
 
+  const { socket, markAnnouncementsSeen } = useSocket() || {}
+  const [reloadKey, setReloadKey] = useState(0)
+
   useEffect(() => {
     let cancelled = false
     fetch(`${API}/api/announcements`)
@@ -226,7 +230,16 @@ export default function Announcement() {
       .catch(() => { if (!cancelled) setItems(FALLBACK) })
       .finally(() => { if (!cancelled) setLoading(false) })
     return () => { cancelled = true }
-  }, [])
+  }, [reloadKey])
+
+  // Opening the page reads everything; new ones show up live while it's open.
+  useEffect(() => { markAnnouncementsSeen?.() }, [markAnnouncementsSeen, reloadKey])
+  useEffect(() => {
+    if (!socket) return
+    const onNew = () => setReloadKey(k => k + 1)
+    socket.on('announcement', onNew)
+    return () => socket.off('announcement', onNew)
+  }, [socket])
 
   /* ── Toggle seen ── */
   const handleToggleSeen = useCallback((id) => {

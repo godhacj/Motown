@@ -78,7 +78,7 @@ function Layout() {
   const [isAdminLoggedIn,   setIsAdminLoggedIn]   = useState(readAdminSession);
 
   const { setNotchText, setNotchIcon, setNotchTabs, setNotchActiveTab, applyNotchTabs } = useNotch();
-  const { unreadCount } = useSocket() || {};
+  const { unreadCount, announcementsUnread } = useSocket() || {};
   const location = useLocation();
 
   const activeMenu = location.pathname;
@@ -133,7 +133,11 @@ function Layout() {
       if (!alreadyHasAdvanced) {
         items.push({
           ...ADVANCED_GROUP,
-          children: ADVANCED_GROUP.children.map(c => c.to === '/chat' ? { ...c, badge: unreadCount } : c),
+          children: ADVANCED_GROUP.children.map(c => (
+            c.to === '/chat' ? { ...c, badge: unreadCount }
+              : c.to === '/announcement' ? { ...c, badge: announcementsUnread }
+                : c
+          )),
         })
       }
     }
