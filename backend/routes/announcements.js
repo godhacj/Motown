@@ -4,16 +4,21 @@
  * GET    /          — published announcements. Private notices (clearance
  *                      reminders, tagged "private:<studentObjectId>") are only
  *                      returned to that student, or to admins.
+ * GET    /mine      — the caller's own submissions and their review state
  * GET    /:id       — one announcement (same visibility rule)
  * POST   /          — teachers and admins; JSON or multipart (title, content,
- *                      priority, audience, media[] images)
- * PATCH  /:id       — admins, or the teacher who posted it
- * PATCH  /:id/pin   — admins and teachers: toggle pinned
- * DELETE /:id       — admins, or the teacher who posted it
+ *                      priority, audience, media[] images). Only the Media
+ *                      portal (and management) publish straight away; anyone
+ *                      else's goes to Media for approval first
+ *                      (/api/admin/media/submissions) and is answered 202.
+ * PATCH  /:id       — Media, or the poster while it is still awaiting review
+ *                      or has changes requested (an edit sends it back for review)
+ * PATCH  /:id/pin   — Media: toggle pinned
+ * DELETE /:id       — Media, or the poster while it isn't published
  */
 const express = require('express')
 const mongoose = require('mongoose')
-const { Announcement } = require('../schema')
+const { Announcement, AdminUser, Approval } = require('../schema')
 const upload = require('../middleware/upload')
 const { requireUser } = require('../middleware/auth')
 const { announceLater } = require('../utils/announce')
@@ -46,6 +51,39 @@ router.get('/', async (req, res) => {
   } catch (err) { res.status(500).json({ error: err.message }) }
 })
 
+// Media (or management) publish directly; everyone else is reviewed by Media.
+const PUBLISHER_PORTALS = ['media', 'management']
+async function isPublisher(req) {
+  if (req.auth?.kind !== 'admin') return false
+  const u = await AdminUser.findById(req.auth.id).select('portal').lean()
+  return !!u && PUBLISHER_PORTALS.includes(u.portal)
+}
+const requirePublisher = async (req, res, next) => {
+  try {
+    if (await isPublisher(req)) return next()
+    res.status(403).json({ error: 'Only the Media team can do this' })
+  } catch (err) { res.status(500).json({ error: err.message }) }
+}
+
+function openApproval(item, req) {
+  return Approval.create({
+    kind: 'media_post',
+    approverPortal: 'media',
+    payload: { type: 'announcements', itemId: item._id, title: item.title },
+    requestedBy: { userType: req.auth.kind === 'teacher' ? 'teacher' : 'adminUser', id: req.auth.id, name: req.auth.name },
+    chain: [{ portal: 'media', status: 'pending' }],
+  })
+}
+
+// The caller's own submissions (newest first), so they can follow the review.
+router.get('/mine', requireUser('teacher', 'admin'), async (req, res) => {
+  try {
+    const items = await Announcement.find({ authorId: req.auth.id, submission: { $exists: true } })
+      .sort({ 'submission.submittedAt': -1 }).limit(50).lean()
+    res.json(items)
+  } catch (err) { res.status(500).json({ error: err.message }) }
+})
+
 router.get('/:id', async (req, res) => {
   try {
     if (!mongoose.isValidObjectId(req.params.id)) return res.status(400).json({ error: 'Invalid ID' })
@@ -64,37 +102,60 @@ const media = (req, res, next) => {
 router.post('/', requireUser('teacher', 'admin'), media, async (req, res) => {
   try {
     const b = req.body || {}
-    const title = String(b.title || '').trim()
-    const content = String(b.content || '').trim()
+    const title = String(b.title || '').trim().slice(0, 160)
+    const content = String(b.content || '').trim().slice(0, 20000)
     if (!title || !content) return res.status(400).json({ error: 'Title and content are required' })
     const audience = [].concat(b.audience || 'all').flatMap((x) => String(x).split(',')).map((x) => x.trim().toLowerCase()).filter((x) => AUDIENCES.includes(x))
     const attachments = (req.files || []).map((f) => ({ name: f.originalname, url: f.path, type: 'image' }))
-    const item = await Announcement.create({
+    const direct = await isPublisher(req)
+    const now = new Date()
+    const item = new Announcement({
       title, content,
       priority: PRIORITY_ALIAS[String(b.priority || '').toLowerCase()] || 'medium',
       audience: audience.length ? audience : ['all'],
       authorId: req.auth.id,
       authorName: req.auth.name,
-      isPublished: true,
-      publishedAt: new Date(),
+      isPublished: direct,
+      publishedAt: now,
       attachments,
+      ...(direct ? {} : {
+        submission: {
+          teacherId: req.auth.kind === 'teacher' ? req.auth.id : undefined,
+          teacherName: req.auth.name,
+          state: 'pending',
+          submittedAt: now,
+        },
+      }),
     })
-    announceLater(item)
-    res.status(201).json(item)
+    await item.validate()
+    if (direct) {
+      await item.save()
+      announceLater(item)
+      return res.status(201).json(item)
+    }
+    const approval = await openApproval(item, req)
+    item.submission.approvalId = approval._id
+    await item.save()
+    res.status(202).json({ ...item.toObject(), pending: true })
   } catch (err) { res.status(400).json({ error: err.message }) }
 })
 
-async function ownOrAdmin(req, res) {
+// Media may change anything; a poster only their own item that isn't published yet.
+async function ownOrMedia(req, res) {
   if (!mongoose.isValidObjectId(req.params.id)) { res.status(400).json({ error: 'Invalid ID' }); return null }
   const item = await Announcement.findById(req.params.id)
   if (!item) { res.status(404).json({ error: 'Not found' }); return null }
-  if (req.auth.kind !== 'admin' && String(item.authorId) !== req.auth.id) {
+  if (await isPublisher(req)) return { item, media: true }
+  if (String(item.authorId) !== req.auth.id) {
     res.status(403).json({ error: 'You can only change announcements you posted' }); return null
   }
-  return item
+  if (!item.submission || item.submission.state === 'approved') {
+    res.status(409).json({ error: 'This is already published. Ask the Media team to change it.' }); return null
+  }
+  return { item, media: false }
 }
 
-router.patch('/:id/pin', requireUser('teacher', 'admin'), async (req, res) => {
+router.patch('/:id/pin', requireUser('admin'), requirePublisher, async (req, res) => {
   try {
     if (!mongoose.isValidObjectId(req.params.id)) return res.status(400).json({ error: 'Invalid ID' })
     const item = await Announcement.findById(req.params.id)
@@ -107,21 +168,45 @@ router.patch('/:id/pin', requireUser('teacher', 'admin'), async (req, res) => {
 
 router.patch('/:id', requireUser('teacher', 'admin'), async (req, res) => {
   try {
-    const item = await ownOrAdmin(req, res)
-    if (!item) return
-    for (const k of ['title', 'content', 'priority', 'audience', 'isPublished', 'isPinned', 'expiresAt']) {
+    const own = await ownOrMedia(req, res)
+    if (!own) return
+    const { item, media } = own
+    // Publishing and pinning are Media's call.
+    const keys = media ? ['title', 'content', 'priority', 'audience', 'isPublished', 'isPinned', 'expiresAt'] : ['title', 'content', 'priority', 'audience', 'expiresAt']
+    for (const k of keys) {
       if (req.body[k] !== undefined) item[k] = req.body[k]
     }
+    if (req.body.priority !== undefined) item.priority = PRIORITY_ALIAS[String(req.body.priority).toLowerCase()] || item.priority
+    if (req.body.audience !== undefined) {
+      const aud = [].concat(req.body.audience).map((x) => String(x).toLowerCase()).filter((x) => AUDIENCES.includes(x))
+      item.audience = aud.length ? aud : ['all']
+    }
+    if (!media && (!String(item.title || '').trim() || !String(item.content || '').trim())) {
+      return res.status(400).json({ error: 'Title and content are required' })
+    }
+    if (!media && item.submission.state === 'rejected') {
+      // Edited after changes were requested: back into the review queue.
+      const approval = await openApproval(item, req)
+      Object.assign(item.submission, { state: 'pending', submittedAt: new Date(), approvalId: approval._id })
+      item.markModified('submission')
+    }
     await item.save()
-    announceLater(item)   // a draft just published, if it hasn't been announced
+    if (media) announceLater(item)   // a draft just published, if it hasn't been announced
     res.json(item)
   } catch (err) { res.status(400).json({ error: err.message }) }
 })
 
 router.delete('/:id', requireUser('teacher', 'admin'), async (req, res) => {
   try {
-    const item = await ownOrAdmin(req, res)
-    if (!item) return
+    const own = await ownOrMedia(req, res)
+    if (!own) return
+    const { item } = own
+    if (item.submission?.approvalId) {
+      await Approval.updateOne(
+        { _id: item.submission.approvalId, status: 'pending' },
+        { $set: { status: 'rejected', note: 'Withdrawn by the poster', decidedAt: new Date() } }
+      )
+    }
     await item.deleteOne()
     res.json({ message: 'Deleted' })
   } catch (err) { res.status(500).json({ error: err.message }) }

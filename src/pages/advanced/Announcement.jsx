@@ -2,7 +2,7 @@ import React, { useState, useEffect, useMemo, useCallback } from 'react'
 import { useOutletContext, useLocation, useNavigate } from 'react-router-dom'
 import {
   FiBell, FiPlus, FiX, FiMapPin, FiAlertCircle, FiInfo, FiCheckCircle,
-  FiUsers, FiLink, FiCheck, FiChevronRight, FiRefreshCw,
+  FiUsers, FiLink, FiCheck, FiChevronRight, FiRefreshCw, FiClock, FiEdit2, FiTrash2, FiSend,
 } from 'react-icons/fi'
 import { Icons } from '../../assets/icons'
 import PostPortal from '../../components/PostPortal'
@@ -96,12 +96,19 @@ const STAFF_ROLES = new Set(['teacher', 'hod', 'hod_assistant'])
 // hidden from students and visitors.
 const visibleFor = (isStaff) => (a) => isStaff || a.audience !== 'teachers'
 
+// Announcement body as safe HTML. Plain-text ones (the placeholders, JSON
+// posts) keep their line breaks.
+function contentHtml(content) {
+  const raw = String(content || '')
+  return /<[a-z][\s\S]*>/i.test(raw) ? sanitizeHtml(raw) : sanitizeHtml(raw.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/\n/g, '<br>'))
+}
+
 const initials = (name) => (name || '').split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0]).join('').toUpperCase() || 'A'
 
 /* ─────────────────────────────────────────
    ANNOUNCEMENT CARD
 ───────────────────────────────────────── */
-function AnnouncementCard({ item, unread, canPin, onOpen, onTogglePin }) {
+function AnnouncementCard({ item, unread, onOpen }) {
   const meta = PRIORITY_META[item.priority] || PRIORITY_META.medium
   const { Icon: PIcon } = meta
   // Separate list items so they don't run together in the one-paragraph excerpt.
@@ -132,17 +139,6 @@ function AnnouncementCard({ item, unread, canPin, onOpen, onTogglePin }) {
         <div className="ann-card__foot">
           <span className="ann-card__audience"><FiUsers size={11} />{AUDIENCE_LABELS[item.audience] || item.audience}</span>
           <span className="ann-card__more">Read more <FiChevronRight size={13} /></span>
-          {canPin && (
-            <button
-              type="button"
-              className={`ann-pin-btn${item.pinned ? ' ann-pin-btn--on' : ''}`}
-              onClick={() => onTogglePin(item._id)}
-              title={item.pinned ? 'Unpin' : 'Pin to the top'}
-              aria-pressed={!!item.pinned}
-            >
-              <FiMapPin size={12} />{item.pinned ? 'Unpin' : 'Pin'}
-            </button>
-          )}
         </div>
       </div>
       {item.image && (
@@ -157,14 +153,10 @@ function AnnouncementCard({ item, unread, canPin, onOpen, onTogglePin }) {
 /* ─────────────────────────────────────────
    DETAIL (one announcement, full text)
 ───────────────────────────────────────── */
-function AnnouncementDetail({ item, canPin, onClose, onTogglePin }) {
+function AnnouncementDetail({ item, onClose }) {
   const meta = PRIORITY_META[item.priority] || PRIORITY_META.medium
   const { Icon: PIcon } = meta
-  const html = useMemo(() => {
-    const raw = String(item.content || '')
-    // Plain-text announcements (the placeholders, JSON posts) keep their line breaks.
-    return /<[a-z][\s\S]*>/i.test(raw) ? sanitizeHtml(raw) : sanitizeHtml(raw.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/\n/g, '<br>'))
-  }, [item.content])
+  const html = useMemo(() => contentHtml(item.content), [item.content])
   const [copied, setCopied] = useState(false)
 
   useEffect(() => {
@@ -188,11 +180,6 @@ function AnnouncementDetail({ item, canPin, onClose, onTogglePin }) {
           <button type="button" className="ann-icon-btn" onClick={copyLink} title="Copy link">
             {copied ? <FiCheck size={16} /> : <FiLink size={16} />}
           </button>
-          {canPin && (
-            <button type="button" className={`ann-icon-btn${item.pinned ? ' ann-icon-btn--on' : ''}`} onClick={() => onTogglePin(item._id)} title={item.pinned ? 'Unpin' : 'Pin to the top'}>
-              <FiMapPin size={16} />
-            </button>
-          )}
           <button type="button" className="ann-icon-btn" onClick={onClose} aria-label="Close"><FiX size={18} /></button>
         </div>
         <div className="ann-detail__scroll">
@@ -211,6 +198,44 @@ function AnnouncementDetail({ item, canPin, onClose, onTogglePin }) {
         </div>
       </div>
     </div>
+  )
+}
+
+/* ─────────────────────────────────────────
+   MY SUBMISSIONS (staff: what's waiting for the Media team)
+───────────────────────────────────────── */
+function MySubmissions({ items, onEdit, onWithdraw }) {
+  if (!items.length) return null
+  return (
+    <section className="ann-mine" aria-label="Your submissions">
+      <h2 className="ann-mine__title"><FiSend size={13} /> Your submissions <span className="ann-section__count">{items.length}</span></h2>
+      <p className="ann-mine__hint">Announcements are checked by the Media team before everyone sees them.</p>
+      <ul className="ann-mine__list">
+        {items.map(i => {
+          const st = i.submission?.state
+          return (
+            <li key={i._id} className={`ann-mine__item ann-mine__item--${st}`}>
+              <div className="ann-mine__main">
+                <span className={`ann-state ann-state--${st}`}>
+                  {st === 'rejected' ? <><FiAlertCircle size={11} /> Changes requested</> : <><FiClock size={11} /> Waiting for approval</>}
+                </span>
+                <strong className="ann-mine__name">{i.title}</strong>
+                <span className="ann-mine__meta">Sent {relativeTime(i.submission?.submittedAt).toLowerCase()}</span>
+                {st === 'rejected' && i.submission?.reviewNote && (
+                  <p className="ann-mine__note"><b>{i.submission.reviewedBy || 'Media team'}:</b> {i.submission.reviewNote}</p>
+                )}
+              </div>
+              <div className="ann-mine__actions">
+                {st === 'rejected' && (
+                  <button type="button" className="ann-hero__btn" onClick={() => onEdit(i)}><FiEdit2 size={13} /> Edit &amp; resend</button>
+                )}
+                <button type="button" className="ann-hero__btn ann-hero__btn--quiet" onClick={() => onWithdraw(i)} title="Withdraw"><FiTrash2 size={13} /><span className="ann-mine__label">Withdraw</span></button>
+              </div>
+            </li>
+          )
+        })}
+      </ul>
+    </section>
   )
 }
 
@@ -258,7 +283,8 @@ export default function Announcement() {
   const [audience,   setAudience]   = useState('all')
   const [unreadOnly, setUnreadOnly] = useState(false)
   const [query,      setQuery]      = useState('')
-  const [composing,  setComposing]  = useState(false)
+  const [composing,  setComposing]  = useState(false)   // true (new) or the submission being edited
+  const [mine,       setMine]       = useState([])
   const [annFields,  setAnnFields]  = useState({ priority: 'medium', audience: 'all' })
   const [toast,      setToast]      = useState(null)
   // When this person last opened the page (before this visit marks it read).
@@ -303,6 +329,16 @@ export default function Announcement() {
       .finally(() => { if (!cancelled) setLoading(false) })
     return () => { cancelled = true }
   }, [reloadKey, isStaff])
+
+  // Staff: their own submissions still with the Media team.
+  const loadMine = useCallback(() => {
+    if (!isStaff) return
+    fetch(`${API}/api/announcements/mine`)
+      .then(r => (r.ok ? r.json() : []))
+      .then(list => setMine((Array.isArray(list) ? list : []).filter(i => ['pending', 'rejected'].includes(i.submission?.state))))
+      .catch(() => {})
+  }, [isStaff])
+  useEffect(() => { loadMine() }, [loadMine, reloadKey])
 
   // Opening the page clears the sidebar badge; new ones show up live while it's open.
   useEffect(() => { markAnnouncementsSeen?.() }, [markAnnouncementsSeen, reloadKey])
@@ -349,48 +385,74 @@ export default function Announcement() {
     }
   }, [openItem, readIds, isUnread, saveRead])
 
-  /* ── Toggle pin (staff) ── */
-  const handleTogglePin = useCallback(async (id) => {
-    const flip = (list) => list.map(i => i._id === id ? { ...i, pinned: !i.pinned } : i)
-    setItems(flip)
-    if (demo) return
-    try {
-      const res = await fetch(`${API}/api/announcements/${id}/pin`, { method: 'PATCH' })
-      if (!res.ok) throw new Error()
-    } catch {
-      setItems(flip) // put it back
-      showToast('Couldn’t change the pin. Try again.', 'error')
-    }
-  }, [demo, showToast])
-
-  /* ── Submit new announcement via PostPortal ── */
+  /* ── Submit via PostPortal: new, or a resend after changes were requested ── */
+  const editing = composing && typeof composing === 'object' ? composing : null
   const handleCompose = useCallback(async (payload) => {
-    const body = new FormData()
-    body.append('title',    payload.title)
-    body.append('content',  payload.body)
-    body.append('priority', annFields.priority)
-    body.append('audience', annFields.audience)
-    body.append('visibility', payload.visibility)
-    if (payload.media?.length) {
-      payload.media.forEach(f => body.append('media', f))
+    let req
+    if (editing) {
+      req = fetch(`${API}/api/announcements/${editing._id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ title: payload.title, content: payload.body, priority: annFields.priority, audience: [annFields.audience] }),
+      })
+    } else {
+      const body = new FormData()
+      body.append('title',    payload.title)
+      body.append('content',  payload.body)
+      body.append('priority', annFields.priority)
+      body.append('audience', annFields.audience)
+      body.append('visibility', payload.visibility)
+      if (payload.media?.length) {
+        payload.media.forEach(f => body.append('media', f))
+      }
+      req = fetch(`${API}/api/announcements`, { method: 'POST', body })
     }
 
     try {
-      const res = await fetch(`${API}/api/announcements`, { method: 'POST', body })
+      const res = await req
       if (!res.ok) {
         const err = await res.json().catch(() => ({}))
-        showToast(err.error || err.message || 'Couldn’t post the announcement.', 'error')
+        showToast(err.error || err.message || 'Couldn’t send the announcement.', 'error')
         return
       }
-      const created = normaliseAnnouncement(await res.json())
-      setItems(prev => [created, ...(demo ? [] : prev.filter(i => i._id !== created._id))])
-      setDemo(false)
+      const saved = await res.json()
       setComposing(false)
-      showToast('Announcement posted')
+      if (saved.isPublished) {
+        // Media and management publish straight away.
+        const created = normaliseAnnouncement(saved)
+        setItems(prev => [created, ...(demo ? [] : prev.filter(i => i._id !== created._id))])
+        setDemo(false)
+        showToast('Announcement posted')
+      } else {
+        showToast(editing ? 'Sent back to the Media team for approval' : 'Sent to the Media team for approval')
+        loadMine()
+      }
     } catch {
-      showToast('You appear to be offline. Nothing was posted.', 'error')
+      showToast('You appear to be offline. Nothing was sent.', 'error')
     }
-  }, [annFields, demo, showToast])
+  }, [annFields, demo, editing, showToast, loadMine])
+
+  const startEdit = useCallback((item) => {
+    const aud = Array.isArray(item.audience) ? (item.audience.includes('all') || !item.audience.length ? 'all' : item.audience[0]) : (item.audience || 'all')
+    setAnnFields({ priority: item.priority || 'medium', audience: aud })
+    setComposing(item)
+  }, [])
+  const startNew = useCallback(() => {
+    setAnnFields({ priority: 'medium', audience: 'all' })
+    setComposing(true)
+  }, [])
+
+  const withdraw = useCallback(async (item) => {
+    if (!window.confirm(`Withdraw “${item.title}”? The Media team won't see it any more.`)) return
+    try {
+      const res = await fetch(`${API}/api/announcements/${item._id}`, { method: 'DELETE' })
+      if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error)
+      setMine(prev => prev.filter(i => i._id !== item._id))
+      showToast('Withdrawn')
+    } catch (e) {
+      showToast(e.message || 'Couldn’t withdraw it. Try again.', 'error')
+    }
+  }, [showToast])
 
   const handleAnnFieldChange = (key, val) => setAnnFields(p => ({ ...p, [key]: val }))
 
@@ -427,8 +489,7 @@ export default function Announcement() {
   const markAllRead = () => saveRead(new Set([...readIds, ...items.filter(isUnread).map(i => i._id)]))
 
   const card = (item) => (
-    <AnnouncementCard key={item._id} item={item} unread={isUnread(item)} canPin={isStaff}
-      onOpen={openDetail} onTogglePin={handleTogglePin} />
+    <AnnouncementCard key={item._id} item={item} unread={isUnread(item)} onOpen={openDetail} />
   )
 
   const latest = items.reduce((m, i) => Math.max(m, new Date(i.createdAt).getTime() || 0), 0)
@@ -497,6 +558,7 @@ export default function Announcement() {
 
         {/* ── Content ── */}
         <div className="ann-body">
+          {isStaff && <MySubmissions items={mine} onEdit={startEdit} onWithdraw={withdraw} />}
           {loading ? (
             <div className="ann-list" aria-busy="true">
               {[0, 1, 2].map(k => <div key={k} className="ann-skel"><span /><span /><span /></div>)}
@@ -530,7 +592,7 @@ export default function Announcement() {
 
       {/* ── Compose (staff) ── */}
       {isStaff && (
-        <button className="ann-fab" onClick={() => setComposing(true)} aria-label="New announcement">
+        <button className="ann-fab" onClick={startNew} aria-label="New announcement">
           <FiPlus size={20} />
           <span className="ann-fab__label">New announcement</span>
         </button>
@@ -538,9 +600,18 @@ export default function Announcement() {
 
       {composing && (
         <PostPortal
+          key={editing?._id || 'new'}
           mode="announcement"
-          title="New Announcement"
-          submitLabel="Post Announcement"
+          title={editing ? 'Edit announcement' : 'New Announcement'}
+          submitLabel={editing ? 'Resend for approval' : 'Submit for approval'}
+          initial={editing ? { title: editing.title, body: contentHtml(editing.content) } : undefined}
+          note={
+            editing?.submission?.reviewNote ? (
+              <p className="ann-compose-note ann-compose-note--warn"><b>Changes requested by {editing.submission.reviewedBy || 'the Media team'}:</b> {editing.submission.reviewNote}</p>
+            ) : (
+              <p className="ann-compose-note"><FiClock size={13} /> The Media team checks every announcement before it goes out.</p>
+            )
+          }
           onClose={() => setComposing(false)}
           onSubmit={handleCompose}
           extraFields={
@@ -554,7 +625,7 @@ export default function Announcement() {
       )}
 
       {openItem && (
-        <AnnouncementDetail item={openItem} canPin={isStaff} onClose={closeDetail} onTogglePin={handleTogglePin} />
+        <AnnouncementDetail item={openItem} onClose={closeDetail} />
       )}
 
       {toast && (

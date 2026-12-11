@@ -153,12 +153,14 @@ function VisibilityPicker({ value, onChange }) {
  *                 payload: { title, body, richText, formatting, media, mediaPositions, visibility, ...modeFields }
  *   extraFields – ReactNode rendered after body (for mode-specific fields like priority/audience)
  *   submitLabel – string, default "Post"
+ *   initial     – optional { title, body } to start from (editing something already written)
+ *   note        – optional ReactNode shown at the top of the form (e.g. a reviewer's note)
  */
-export default function PostPortal({ mode = 'page', title = 'New Post', onClose, onSubmit, extraFields, submitLabel = 'Post' }) {
+export default function PostPortal({ mode = 'page', title = 'New Post', onClose, onSubmit, extraFields, submitLabel = 'Post', initial, note }) {
   /* ── Form state ── */
-  const [postTitle,    setPostTitle]    = useState('')
+  const [postTitle,    setPostTitle]    = useState(initial?.title || '')
   const [body]                         = useState('')  // initial text; the editor holds the live content
-  const [html,         setHtml]         = useState('')  // copy of the editor's content, for Preview
+  const [html,         setHtml]         = useState(initial?.body || '')  // copy of the editor's content, for Preview
   const [visibility,   setVisibility]   = useState('public')
   const [mediaFiles,   setMediaFiles]   = useState([])   // [{ file, position }]
   const [busy,         setBusy]         = useState(false)
@@ -172,6 +174,12 @@ export default function PostPortal({ mode = 'page', title = 'New Post', onClose,
 
   const editorRef  = useRef(null)
   const fileInput  = useRef(null)
+
+  // Starting text goes into the editor once; after that the editor owns it.
+  const initialBody = useRef(initial?.body || '')
+  useEffect(() => {
+    if (editorRef.current && initialBody.current) editorRef.current.innerHTML = initialBody.current
+  }, [])
 
   /* ── Exec command helpers ── */
   const syncFmt = useCallback(() => {
@@ -289,6 +297,7 @@ export default function PostPortal({ mode = 'page', title = 'New Post', onClose,
         </div>
 
         <form className="pp-form" onSubmit={handleSubmit}>
+          {note}
 
           {/* ── Post title (not for gallery mode) ── */}
           {mode !== 'gallery' && (

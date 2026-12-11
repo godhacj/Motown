@@ -443,26 +443,6 @@
 .ann-card:hover .ann-card__more svg { transform: translateX(2px); }
 .ann-card__more svg { transition: transform 0.15s; }
 
-.ann-pin-btn {
-  position: relative;
-  z-index: 2;
-  display: inline-flex;
-  align-items: center;
-  gap: 0.3rem;
-  padding: 0.28rem 0.65rem;
-  border-radius: 1rem;
-  border: 1px solid var(--border-color);
-  background: var(--background-surface);
-  color: var(--color-text-muted);
-  font: inherit;
-  font-size: 0.74rem;
-  font-weight: 550;
-  cursor: pointer;
-  transition: border-color 0.15s, color 0.15s;
-}
-.ann-pin-btn:hover,
-.ann-pin-btn--on { border-color: var(--color-accent); color: var(--color-accent); }
-
 .ann-card__thumb {
   width: 132px;
   flex-shrink: 0;
@@ -533,7 +513,6 @@
   transition: background 0.15s, color 0.15s;
 }
 .ann-icon-btn:hover { background: var(--background-hover); color: var(--color-text-primary); }
-.ann-icon-btn--on { color: var(--color-accent); }
 
 .ann-detail__scroll {
   overflow-y: auto;
@@ -584,6 +563,86 @@
 .ann-detail__content table { border-collapse: collapse; max-width: 100%; }
 .ann-detail__content td,
 .ann-detail__content th { border: 1px solid var(--border-color); padding: 0.35rem 0.55rem; }
+
+/* ═══════════════════════════════════════════
+   YOUR SUBMISSIONS (staff)
+═══════════════════════════════════════════ */
+.ann-mine {
+  margin-bottom: 1.75rem;
+  padding: 0.95rem 1.05rem;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-lg);
+  background: color-mix(in srgb, var(--color-accent) 5%, var(--background-surface));
+}
+.ann-mine__title {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin: 0;
+  font-size: 0.75rem;
+  font-weight: 650;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--color-accent);
+}
+.ann-mine__hint { margin: 0.2rem 0 0.75rem; font-size: 0.8rem; color: var(--color-text-muted); }
+.ann-mine__list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.5rem; }
+.ann-mine__item {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.7rem 0.8rem;
+  border-radius: var(--radius-md, 10px);
+  background: var(--background-surface);
+  border: 1px solid var(--border-color);
+}
+.ann-mine__item--rejected { border-color: color-mix(in srgb, var(--color-danger) 45%, var(--border-color)); }
+.ann-mine__main { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 0.3rem 0.6rem; }
+.ann-mine__name { font-size: 0.9rem; color: var(--color-text-primary); min-width: 0; overflow-wrap: anywhere; }
+.ann-mine__meta { font-size: 0.74rem; color: var(--color-text-muted); }
+.ann-mine__note {
+  flex-basis: 100%;
+  margin: 0.15rem 0 0;
+  font-size: 0.82rem;
+  line-height: 1.45;
+  color: var(--color-text-secondary);
+}
+.ann-mine__actions { display: flex; gap: 0.35rem; flex-shrink: 0; }
+.ann-hero__btn--quiet { color: var(--color-text-muted); }
+.ann-hero__btn--quiet:hover { border-color: var(--color-danger); color: var(--color-danger); }
+
+.ann-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.14rem 0.5rem;
+  border-radius: 1rem;
+  font-size: 0.66rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.ann-state--pending  { background: color-mix(in srgb, var(--color-warning) 18%, transparent); color: color-mix(in srgb, var(--color-warning) 70%, var(--color-text-primary)); }
+.ann-state--rejected { background: color-mix(in srgb, var(--color-danger) 14%, transparent); color: var(--color-danger); }
+
+/* note at the top of the composer */
+.ann-compose-note {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin: 0 0 0.75rem;
+  padding: 0.55rem 0.75rem;
+  border-radius: var(--radius-md, 10px);
+  background: color-mix(in srgb, var(--color-accent) 8%, transparent);
+  color: var(--color-text-secondary);
+  font-size: 0.82rem;
+  line-height: 1.45;
+}
+.ann-compose-note--warn {
+  display: block;
+  background: color-mix(in srgb, var(--color-danger) 10%, transparent);
+}
 
 /* ═══════════════════════════════════════════
    COMPOSE FAB
@@ -693,6 +752,9 @@
   }
   .ann-detail__scroll { padding: 1rem 1.1rem 1.5rem; }
   .ann-detail__title { font-size: 1.2rem; }
+
+  .ann-mine__item { flex-direction: column; align-items: stretch; }
+  .ann-mine__actions { justify-content: flex-end; }
 
   .ann-fab { bottom: 1.25rem; right: 1rem; padding: 0.85rem; }
   .ann-fab__label { display: none; }
