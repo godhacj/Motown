@@ -799,3 +799,184 @@
   .map-shell:has(.map-detail) .sn-wrapper.map-tags { display: none; }
   .map-detail { z-index: 950; }
 }
+
+/* ═══════════════════════════════════════════
+   STREET MAP IN DARK THEMES
+   OpenStreetMap only draws a light map: invert it and turn the hues back so
+   water stays blue and parks green, then soften it to sit in the dark UI.
+═══════════════════════════════════════════ */
+:root:not([data-theme="light"]) .map-canvas--street .leaflet-tile-pane {
+  filter: invert(1) hue-rotate(180deg) brightness(0.92) contrast(0.88) saturate(0.7);
+}
+.map-canvas--street { background: #e8e4dc; }
+:root:not([data-theme="light"]) .map-canvas--street { background: #1b1d22; }
+
+/* ═══════════════════════════════════════════
+   MAP STYLE MENU (icon, name and a hint per style)
+═══════════════════════════════════════════ */
+.map-layer-picker { min-width: 220px; padding: 4px; }
+.map-layer-btn {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 10px;
+  border-radius: var(--radius-md);
+}
+.map-layer-btn__icon {
+  flex: none;
+  width: 32px; height: 32px;
+  padding: 7px;
+  border-radius: 8px;
+  background: var(--background-hover);
+  color: var(--color-text-secondary, var(--color-text-muted));
+}
+.map-layer-btn--active .map-layer-btn__icon { background: color-mix(in srgb, var(--color-accent) 14%, transparent); color: var(--color-accent); }
+.map-layer-btn__text { display: flex; flex-direction: column; flex: 1; line-height: 1.25; }
+.map-layer-btn__text strong { font-weight: 600; font-size: 0.86rem; }
+.map-layer-btn__text small { font-size: 0.72rem; color: var(--color-text-muted); font-weight: 400; }
+.map-layer-btn__check { flex: none; color: var(--color-accent); }
+
+/* ═══════════════════════════════════════════
+   PLACE COUNT — a button that opens the list
+═══════════════════════════════════════════ */
+button.map-count-badge {
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 12px;
+  font: 500 0.74rem/1.2 var(--font-name);
+  cursor: pointer;
+  box-shadow: 0 2px 10px rgba(0,0,0,0.12);
+  transition: color 0.15s ease, border-color 0.15s ease, transform 0.15s ease;
+}
+button.map-count-badge:hover,
+button.map-count-badge.is-on { color: var(--color-accent); border-color: color-mix(in srgb, var(--color-accent) 45%, var(--border-color)); }
+button.map-count-badge:active { transform: translateX(-50%) scale(0.97); }
+
+/* ═══════════════════════════════════════════
+   SCALE BAR (bottom-left, metres)
+═══════════════════════════════════════════ */
+.map-shell .leaflet-bottom.leaflet-left { margin-bottom: calc(1.5rem + env(safe-area-inset-bottom)); }
+.map-shell .leaflet-control-scale { margin-left: 16px; }
+.map-shell .leaflet-control-scale-line {
+  border-color: var(--color-text-primary);
+  background: color-mix(in srgb, var(--background-elevated) 80%, transparent);
+  color: var(--color-text-primary);
+  font: 600 0.66rem/1.4 var(--font-name);
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+}
+/* Hidden under a panel or the phone's tag bar */
+.map-shell:has(.map-detail) .leaflet-control-scale { opacity: 0; pointer-events: none; }
+@media (max-width: 600px) {
+  .map-shell .leaflet-bottom.leaflet-left { margin-bottom: calc(1rem + 60px + env(safe-area-inset-bottom)); }
+  .map-shell .leaflet-control-scale { margin-left: 12px; }
+}
+
+/* ═══════════════════════════════════════════
+   SEARCH RESULTS — open / closed
+═══════════════════════════════════════════ */
+.map-results__cat { display: inline-flex; align-items: center; gap: 6px; }
+.map-results__open,
+.map-places__status {
+  font-size: 0.66rem;
+  font-weight: 600;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--color-danger) 12%, transparent);
+  color: var(--color-danger);
+}
+.map-results__open.is-open,
+.map-places__status.is-open {
+  background: color-mix(in srgb, var(--color-success, #16a34a) 14%, transparent);
+  color: var(--color-success, #16a34a);
+}
+
+/* ═══════════════════════════════════════════
+   PLACES PANEL (same frame as the place card)
+═══════════════════════════════════════════ */
+.map-places { padding: 0; gap: 0; overflow: hidden; display: flex; }
+.map-places__head {
+  display: flex; align-items: flex-start; justify-content: space-between; gap: 8px;
+  padding: 14px 14px 8px 16px;
+}
+.map-places__title {
+  display: flex; align-items: center; gap: 8px;
+  margin: 0; font: 700 1rem/1.2 var(--font-name); color: var(--color-text-primary);
+}
+.map-places__title svg { color: var(--color-accent); }
+.map-places__scope { margin: 3px 0 0; font-size: 0.74rem; color: var(--color-text-muted); }
+
+.map-places__tools { display: flex; align-items: center; gap: 8px; padding: 0 16px 10px; flex-wrap: wrap; }
+.map-places__seg {
+  display: inline-flex; padding: 3px; gap: 2px;
+  border-radius: 999px; background: var(--background-hover);
+}
+.map-places__seg button {
+  display: inline-flex; align-items: center; gap: 5px;
+  border: 0; background: none; cursor: pointer;
+  padding: 5px 11px; border-radius: 999px;
+  font: 600 0.74rem/1 var(--font-name); color: var(--color-text-muted);
+  transition: background 0.15s ease, color 0.15s ease;
+}
+.map-places__seg button.is-on { background: var(--background-elevated); color: var(--color-text-primary); box-shadow: 0 1px 4px rgba(0,0,0,0.12); }
+.map-places__seg button:disabled { cursor: progress; }
+.map-places__chip {
+  display: inline-flex; align-items: center; gap: 5px;
+  padding: 6px 11px; border-radius: 999px;
+  border: 1px solid var(--border-color); background: none; cursor: pointer;
+  font: 600 0.74rem/1 var(--font-name); color: var(--color-text-muted);
+}
+.map-places__chip.is-on {
+  border-color: color-mix(in srgb, var(--color-success, #16a34a) 50%, transparent);
+  background: color-mix(in srgb, var(--color-success, #16a34a) 12%, transparent);
+  color: var(--color-success, #16a34a);
+}
+
+.map-places__body {
+  flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain;
+  padding: 0 8px 12px;
+  border-top: 1px solid var(--border-color);
+}
+.map-places__group {
+  position: sticky; top: 0; z-index: 1;
+  display: flex; align-items: center; gap: 7px;
+  margin: 0; padding: 10px 8px 6px;
+  font: 700 0.68rem/1 var(--font-name); letter-spacing: 0.06em; text-transform: uppercase;
+  color: var(--color-text-muted);
+  background: var(--background-elevated);
+}
+.map-places__group em { font-style: normal; font-weight: 600; opacity: 0.7; }
+.map-places__list { list-style: none; margin: 0; padding: 0; }
+.map-places__row {
+  display: flex; align-items: center; gap: 10px; width: 100%;
+  padding: 8px; border: 0; border-radius: var(--radius-md);
+  background: none; cursor: pointer; text-align: left;
+  color: var(--color-text-primary); font-family: var(--font-name);
+  transition: background 0.12s ease;
+}
+.map-places__row:hover, .map-places__row:focus-visible { background: var(--background-hover); }
+.map-places__text { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; }
+.map-places__name { font-size: 0.86rem; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.map-places__sub { display: flex; align-items: center; gap: 6px; font-size: 0.72rem; color: var(--color-text-muted); }
+.map-places__sub:empty { display: none; }
+.map-places__dist { display: flex; flex-direction: column; align-items: flex-end; font-size: 0.78rem; font-weight: 600; color: var(--color-text-primary); white-space: nowrap; }
+.map-places__dist small { font-size: 0.68rem; font-weight: 500; color: var(--color-text-muted); }
+.map-places__recent { display: flex; gap: 6px; overflow-x: auto; padding: 0 8px 4px; scrollbar-width: none; }
+.map-places__recent button {
+  display: inline-flex; align-items: center; gap: 6px; flex: none;
+  padding: 6px 10px; border-radius: 999px;
+  border: 1px solid var(--border-color); background: var(--background-surface);
+  font: 500 0.76rem/1 var(--font-name); color: var(--color-text-primary); cursor: pointer;
+}
+.map-places__recent button:hover { border-color: var(--color-accent); }
+.map-places__empty { margin: 24px 8px; text-align: center; font-size: 0.85rem; color: var(--color-text-muted); }
+
+/* Desktop: a taller card so the list has room */
+@media (min-width: 601px) {
+  .map-places { height: min(560px, calc(100dvh - 4.5em - 18px - 12px - 24px - 24px)); }
+}
+@media (max-width: 600px) {
+  .map-places { height: 62vh; }
+}

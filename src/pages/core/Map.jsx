@@ -1,8 +1,8 @@
 import React, { useEffect, useState, useRef, useCallback, useMemo } from 'react'
-import { MapContainer, TileLayer, Marker, Tooltip, Circle, CircleMarker, Polyline, useMap, useMapEvents } from 'react-leaflet'
+import { MapContainer, TileLayer, Marker, Tooltip, Circle, CircleMarker, Polyline, ScaleControl, useMap, useMapEvents } from 'react-leaflet'
 import L from 'leaflet'
 import { useOutletContext, useSearchParams } from 'react-router-dom'
-import { FiNavigation, FiHome, FiPlus, FiMinus, FiLayers, FiGrid } from 'react-icons/fi'
+import { FiNavigation, FiHome, FiPlus, FiMinus, FiLayers, FiGrid, FiList, FiMap, FiGlobe, FiCheck } from 'react-icons/fi'
 import { Icons } from '../../assets/icons'
 import { LOCATIONS as FALLBACK_LOCATIONS, SCHOOL_CENTER, SCHOOL_BOUNDS, CATEGORY_META } from './files/mapLocations'
 import API from '../../config/api'
@@ -11,7 +11,8 @@ import SectionNav from '../../components/admin/SectionNav'
 import MapToolDock from './files/MapToolDock'
 import LocationDetail from './files/LocationDetail'
 import RoutePanel from './files/RoutePanel'
-import { ME, useLiveLocation, insideBounds, distanceM, formatDistance, walkingRoute } from './files/mapUtils'
+import PlacesPanel from './files/PlacesPanel'
+import { ME, useLiveLocation, insideBounds, distanceM, formatDistance, walkingRoute, openStatus } from './files/mapUtils'
 import { useSettings } from '../../contexts/SettingsContext.jsx'
 
 // DB rows → the shape the map components use. locationId is the stable public key.
@@ -79,22 +80,36 @@ function MapEvents({ onZoom, onUserMove }) {
 }
 
 // ── Tile layers ───────────────────────────────────────────────────────────
+// Street is the default (clearest for finding your way); the choice is
+// remembered on this device. In dark themes the street tiles are darkened
+// with a CSS filter (Map.css, .map-canvas--street).
 const TILE_LAYERS = {
-  satellite: {
-    label: 'Satellite',
-    url: 'https://{s}.google.com/vt/lyrs=s,h&x={x}&y={y}&z={z}',
-    subdomains: ['mt0','mt1','mt2','mt3'],
-    attribution: '© Google Maps',
-    maxZoom: 21,
-  },
   street: {
     label: 'Street',
+    hint: 'Paths, roads and buildings',
+    icon: FiMap,
     url: 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',
     subdomains: ['a','b','c'],
     attribution: '© OpenStreetMap contributors',
     maxZoom: 19,
   },
+  satellite: {
+    label: 'Satellite',
+    hint: 'Aerial photos',
+    icon: FiGlobe,
+    url: 'https://{s}.google.com/vt/lyrs=s,h&x={x}&y={y}&z={z}',
+    subdomains: ['mt0','mt1','mt2','mt3'],
+    attribution: '© Google Maps',
+    maxZoom: 21,
+  },
 }
+const LAYER_KEY = 'mapLayer'
+const readLayer = () => { try { const v = localStorage.getItem(LAYER_KEY); return TILE_LAYERS[v] ? v : 'street' } catch { return 'street' } }
+
+// Recently opened places, newest first (this device only).
+const RECENT_KEY = 'mapRecentPlaces'
+const RECENT_MAX = 6
+const readRecent = () => { try { const v = JSON.parse(localStorage.getItem(RECENT_KEY) || '[]'); return Array.isArray(v) ? v.filter((x) => typeof x === 'string') : [] } catch { return [] } }
 
 // Place names stay on the map from this zoom in.
 const LABEL_ZOOM = 18
@@ -182,7 +197,9 @@ export default function Map() {
 
   const [selectedId,  setSelectedId]  = useState(null)
   const [query,       setQuery]       = useState('')
-  const [activeLayer, setActiveLayer] = useState('satellite')
+  const [activeLayer, setActiveLayer] = useState(readLayer)
+  const [placesOpen,  setPlacesOpen]  = useState(false)  // browse-all list
+  const [recentIds,   setRecentIds]   = useState(readRecent)
   const [layerOpen,   setLayerOpen]   = useState(false)
   const [filterCat,   setFilterCat]   = useState(null)   // null = all
   const [flyTo,       setFlyTo]       = useState(null)
@@ -215,6 +232,12 @@ export default function Map() {
   const toastTimer    = useRef(null)
 
   const onMapReady = useCallback((map) => { mapRef.current = map }, [])
+
+  const chooseLayer = (key) => {
+    setActiveLayer(key)
+    setLayerOpen(false)
+    try { localStorage.setItem(LAYER_KEY, key) } catch { /* private mode */ }
+  }
 
   const byId = useMemo(() => Object.fromEntries(locations.map(l => [l.id, l])), [locations])
   const selected = selectedId ? byId[selectedId] || null : null
@@ -254,6 +277,8 @@ export default function Map() {
     return locations.filter(loc => {
       const matchCat = !filterCat || loc.category === filterCat
       const matchQ   = !q || loc.name.toLowerCase().includes(q)
+        || loc.description?.toLowerCase().includes(q)
+        || CATEGORY_META[loc.category]?.label.toLowerCase().includes(q)
       return matchCat && matchQ
     })
   }, [query, filterCat, locations])
@@ -286,6 +311,12 @@ export default function Map() {
 
   const selectLocation = useCallback((loc) => {
     setSelectedId(loc.id)
+    setPlacesOpen(false)
+    setRecentIds(prev => {
+      const next = [loc.id, ...prev.filter(id => id !== loc.id)].slice(0, RECENT_MAX)
+      try { localStorage.setItem(RECENT_KEY, JSON.stringify(next)) } catch { /* private mode */ }
+      return next
+    })
     setFlyTo({ coords: loc.coords, zoom: 19 })
     setFollow(false)
     setRoute(null)
@@ -386,6 +417,7 @@ export default function Map() {
     if (liveOnCampus) from = ME
     else if (live.status === 'off' || live.status === 'locating') { from = ME; live.start() }
     setFollow(false)
+    setPlacesOpen(false)
     setRoute({ from, to: place.id })
     if (!from) say('Choose where you\'re walking from')
   }, [liveOnCampus, live, say])
@@ -423,18 +455,26 @@ export default function Map() {
   useEffect(() => {
     const onKey = (e) => {
       if (e.key !== 'Escape' || e.defaultPrevented || e.target.closest?.('.sn-wrapper, input, select, textarea')) return
-      if (route) closeRoute()
+      if (placesOpen) setPlacesOpen(false)
+      else if (route) closeRoute()
       else if (selectedId) clearSelection()
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [route, selectedId, closeRoute, clearSelection])
+  }, [route, selectedId, placesOpen, closeRoute, clearSelection])
 
   // ── Map controls ──────────────────────────────────────────────────────
   const zoomIn  = () => mapRef.current?.zoomIn()
   const zoomOut = () => mapRef.current?.zoomOut()
   const goHome  = () => { setFollow(false); setFlyTo({ coords: SCHOOL_CENTER, zoom: 17 }) }
   const stopFollowing = useCallback(() => setFollow(false), [])
+
+  // The list takes the same spot as the place card and the route panel.
+  const togglePlaces = () => {
+    if (!placesOpen) { clearSelection(); if (route) closeRoute() }
+    setPlacesOpen(!placesOpen)
+  }
+  const recentPlaces = useMemo(() => recentIds.map(id => byId[id]).filter(Boolean), [recentIds, byId])
 
   const tileLayer = TILE_LAYERS[activeLayer]
 
@@ -462,7 +502,7 @@ export default function Map() {
         maxBounds={SCHOOL_BOUNDS}
         maxBoundsViscosity={0.85}
         zoomControl={false}
-        className={`map-canvas${zoom >= LABEL_ZOOM ? ' map-canvas--labelled' : ''}`}
+        className={`map-canvas map-canvas--${activeLayer}${zoom >= LABEL_ZOOM ? ' map-canvas--labelled' : ''}`}
         scrollWheelZoom
       >
         <TileLayer
@@ -470,8 +510,10 @@ export default function Map() {
           url={tileLayer.url}
           subdomains={tileLayer.subdomains}
           attribution={tileLayer.attribution}
-          maxZoom={tileLayer.maxZoom}
+          maxZoom={21}
+          maxNativeZoom={tileLayer.maxZoom /* past this the last tiles are scaled up, not blank */}
         />
+        <ScaleControl position="bottomleft" imperial={false} maxWidth={110} />
 
         <MapController flyTo={flyTo} onReady={onMapReady} />
         <MapEvents onZoom={setZoom} onUserMove={stopFollowing} />
@@ -512,7 +554,12 @@ export default function Map() {
                     style={{ background: CATEGORY_META[loc.category]?.color }}
                   />
                   <span className="map-results__name">{loc.name}</span>
-                  <span className="map-results__cat">{CATEGORY_META[loc.category]?.label}</span>
+                  <span className="map-results__cat">
+                    {openStatus(loc.hours) && (
+                      <span className={`map-results__open${openStatus(loc.hours).open ? ' is-open' : ''}`}>{openStatus(loc.hours).open ? 'Open' : 'Closed'}</span>
+                    )}
+                    {CATEGORY_META[loc.category]?.label}
+                  </span>
                 </button>
               ))
             )}
@@ -533,9 +580,11 @@ export default function Map() {
                 role="menuitemradio"
                 aria-checked={activeLayer === key}
                 className={`map-layer-btn${activeLayer === key ? ' map-layer-btn--active' : ''}`}
-                onClick={() => { setActiveLayer(key); setLayerOpen(false) }}
+                onClick={() => chooseLayer(key)}
               >
-                {layer.label}
+                <layer.icon className="map-layer-btn__icon" aria-hidden="true" />
+                <span className="map-layer-btn__text"><strong>{layer.label}</strong><small>{layer.hint}</small></span>
+                {activeLayer === key && <FiCheck className="map-layer-btn__check" aria-hidden="true" />}
               </button>
             ))}
           </div>
@@ -556,17 +605,38 @@ export default function Map() {
         </button>
         <div className="map-ctrl-divider" />
         <button
+          className={`map-ctrl-btn${placesOpen ? ' map-ctrl-btn--active' : ''}`}
+          onClick={togglePlaces}
+          aria-label="Browse places"
+          title="Browse places"
+          aria-expanded={placesOpen}
+        >
+          <FiList />
+        </button>
+        <button
           className={`map-ctrl-btn${layerOpen ? ' map-ctrl-btn--active' : ''}`}
           onClick={() => setLayerOpen(v => !v)}
-          aria-label="Switch tile layer"
+          aria-label="Map style"
+          title={`Map style: ${tileLayer.label}`}
           aria-expanded={layerOpen}
         >
           <FiLayers />
         </button>
       </MapToolDock>
 
-      {/* ── Walking route, or the open place ── */}
-      {route ? (
+      {/* ── Places list, walking route, or the open place ── */}
+      {placesOpen ? (
+        <PlacesPanel
+          places={filtered}
+          recent={query || filterCat ? [] : recentPlaces}
+          myPos={liveOnCampus ? live.pos : null}
+          scopeLabel={[filterCat && CATEGORY_META[filterCat]?.label, query && `“${query}”`].filter(Boolean).join(' · ')}
+          locating={live.status === 'locating'}
+          onLocate={() => { if (!tracking) live.start() }}
+          onSelect={selectLocation}
+          onClose={() => setPlacesOpen(false)}
+        />
+      ) : route ? (
         <RoutePanel
           from={route.from}
           to={route.to}
@@ -593,9 +663,9 @@ export default function Map() {
 
       {/* ── Location count badge ── */}
       {!query && (
-        <div className="map-count-badge">
-          {filtered.length} / {locations.length} locations
-        </div>
+        <button type="button" className={`map-count-badge${placesOpen ? ' is-on' : ''}`} onClick={togglePlaces} aria-expanded={placesOpen}>
+          <FiList aria-hidden="true" /> {filtered.length === locations.length ? `${locations.length} places` : `${filtered.length} of ${locations.length} places`}
+        </button>
       )}
 
       {/* ── Short messages (link copied, off campus…) ── */}
