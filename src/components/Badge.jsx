@@ -1,10 +1,12 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { FiChevronLeft, FiChevronRight, FiImage } from 'react-icons/fi'
+import { FiChevronLeft, FiChevronRight, FiImage, FiVolume2, FiVolumeX } from 'react-icons/fi'
 import { keyData as FALLBACK_KEY_DATA } from './files/badge_keyData.js'
 import { Icons } from '../assets/icons.js'
 import { useNotch } from '../contexts/NotchContext.jsx'
 import BadgeShield from './BadgeShield.jsx'
+import { playKey, preloadSounds } from './badgeSound'
+import { useSettings } from '../contexts/SettingsContext.jsx'
 import API from '../config/api'
 import '../styles/components/Badge.css'
 
@@ -20,11 +22,14 @@ const SWIPE = 50         // px of sideways swipe on the photo that changes highl
 const MAX_TILT = 5       // degrees
 const LIKES_KEY = 'badgeLikes'
 
+const abs = (src) => (src?.startsWith('/media/') ? `${API}${src}` : src)
+
 function normalise(item) {
   return {
     title: item.title,
     description: item.description,
-    image: item.image?.startsWith('/media/') ? `${API}${item.image}` : item.image,
+    image: abs(item.image),
+    sound: abs(item.sound) || '', // empty → the key's built-in note
   }
 }
 
@@ -76,6 +81,9 @@ function HighlightImage({ src, alt }) {
 
 export default function Badge({ className = '', isLoading = false }) {
   const { setNotchText } = useNotch()
+  const { settings, update: updateSetting } = useSettings()
+  // On unless the visitor turned it off (here or in Settings → Badge sounds).
+  const soundOn = !isLoading && settings.badgeSounds !== false
   const [keyData, setKeyData] = useState(FALLBACK_KEY_DATA)
   const [popup, setPopup] = useState(null)      // { index, anchor: DOMRect, dir: -1 | 0 | 1 }
   const [closing, setClosing] = useState(false)
@@ -127,6 +135,15 @@ export default function Badge({ className = '', isLoading = false }) {
   useEffect(() => {
     try { localStorage.setItem(LIKES_KEY, JSON.stringify(liked)) } catch { /* private mode */ }
   }, [liked])
+
+  // Download the uploaded key sounds ahead of the first press.
+  useEffect(() => {
+    if (soundOn) preloadSounds(keyData.map((k) => k.sound).filter(Boolean))
+  }, [soundOn, keyData])
+
+  const sound = useCallback((i) => {
+    if (soundOn) playKey(i, keyData[i]?.sound)
+  }, [soundOn, keyData])
 
   // ── Positioning ────────────────────────────────────────────────────────────
   const applyPosition = useCallback(() => {
@@ -214,8 +231,9 @@ export default function Badge({ className = '', isLoading = false }) {
     const key = keyRefs.current[index]
     setNotchText(keyData[index].title)
     setFocusIdx(index)
+    sound(index)
     setPopup({ index, anchor: key ? key.getBoundingClientRect() : p.anchor, dir: delta > 0 ? 1 : -1 })
-  }, [keyData, setNotchText])
+  }, [keyData, setNotchText, sound])
 
   useEffect(() => () => { clearTimeout(closeTimer.current); clearTimeout(toastTimer.current) }, [])
 
@@ -262,7 +280,7 @@ export default function Badge({ className = '', isLoading = false }) {
       const next = e.key === 'Home' || e.key === 'End' ? moves[e.key] : wrap(moves[e.key])
       setFocusIdx(next)
       keyRefs.current[next]?.focus()
-      if (popup && !closing) open(next, keyRefs.current[next])
+      if (popup && !closing) { sound(next); open(next, keyRefs.current[next]) }
     }
   }
 
@@ -276,6 +294,7 @@ export default function Badge({ className = '', isLoading = false }) {
       y: fromPointer ? e.clientY - r.top : r.height / 2,
       id: Date.now(),
     })
+    sound(i)
     if (popup?.index === i && !closing) { close(); return }
     if (fromPointer) buzz()
     open(i, e.currentTarget, { focusDialog: !fromPointer })
@@ -466,9 +485,21 @@ export default function Badge({ className = '', isLoading = false }) {
       </div>
 
       {!isLoading && (
-        <p className="badge-hint" aria-hidden="true">
-          {isSheet ? 'Tap a key to explore the campus' : 'Click a key — or use ← → — to explore the campus'}
-        </p>
+        <div className="badge-meta">
+          <p className="badge-hint" aria-hidden="true">
+            {isSheet ? 'Tap a key to explore the campus' : 'Click a key — or use ← → — to explore the campus'}
+          </p>
+          <button
+            type="button"
+            className={`badge-sound-toggle${soundOn ? ' is-on' : ''}`}
+            onClick={() => updateSetting('badgeSounds', !soundOn)}
+            aria-pressed={soundOn}
+            aria-label="Badge sounds"
+            title={soundOn ? 'Sounds on — click to mute' : 'Sounds off — click to turn on'}
+          >
+            {soundOn ? <FiVolume2 aria-hidden="true" /> : <FiVolumeX aria-hidden="true" />}
+          </button>
+        </div>
       )}
 
       {item && createPortal(

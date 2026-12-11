@@ -17,6 +17,7 @@ const SETTINGS_SCHEMA = {
   compactTopbar:       bool(true),
   notchLabels:         bool(false),
   handedness:          oneOf(['right', 'left'], 'right'),
+  badgeSounds:         bool(true),   // home page badge: play a note on each key press
 
   // Accessibility
   fontScale:           oneOf(['small', 'medium', 'large', 'xlarge'], 'medium'),

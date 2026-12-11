@@ -33,6 +33,12 @@ router.post('/upload/about-audio', requireAdminPortal('media'), (req, res, next)
   next();
 }, singleFile, sendUploaded);
 
+// Badge key sounds (one short clip per key) — Media admins only, audio allowed.
+router.post('/upload/badge-audio', requireAdminPortal('media'), (req, res, next) => {
+  req.uploadFolder = 'badge-audio';
+  next();
+}, singleFile, sendUploaded);
+
 // Generic upload to any sub-folder: POST /api/media/upload/:folder
 // folder can be: gallery | products | page | avatars | chat-attachments | library-uploads
 // Prospective students apply before they have an account, so "avatars"
