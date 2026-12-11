@@ -52,8 +52,9 @@ const storage = new CloudinaryStorage({
 // container varies by browser (webm on Chrome/Firefox, mp4/m4a on Safari).
 const IMAGE_EXT = /^\.(jpeg|jpg|png|gif|webp|svg)$/;
 const AUDIO_EXT = /^\.(webm|ogg|oga|mp3|m4a|mp4|wav|aac)$/;
-// about-audio (the anthem recording) is only reachable through a Media-admin route.
-const AUDIO_FOLDERS = new Set(['chat-attachments', 'about-audio']);
+// about-audio (the anthem recording) and badge-audio (badge key sounds) are
+// only reachable through Media-admin routes.
+const AUDIO_FOLDERS = new Set(['chat-attachments', 'about-audio', 'badge-audio']);
 
 const fileFilter = (req, file, cb) => {
   const ext  = path.extname(file.originalname).toLowerCase();
@@ -68,7 +69,7 @@ const fileFilter = (req, file, cb) => {
   const folder = resolveFolder(req);
   cb(new Error(
     folder === 'chat-attachments' ? 'Images and voice notes only'
-      : folder === 'about-audio' ? 'Audio files only (mp3, m4a, ogg, wav…)'
+      : folder === 'about-audio' || folder === 'badge-audio' ? 'Audio files only (mp3, m4a, ogg, wav…)'
       : DOCUMENT_FOLDERS.has(folder) ? 'Images or PDF files only'
       : 'Images only'
   ));

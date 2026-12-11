@@ -438,7 +438,7 @@ button.bshield__key.is-active { box-shadow: inset 0 -4px 0 0 var(--color-accent)
 /* ── Entrance: keys drop in one after another, then the motto ── */
 .badge-container.is-entering .bshield__key,
 .badge-container.is-entering .motto,
-.badge-container.is-entering .badge-hint { opacity: 0; }
+.badge-container.is-entering .badge-meta { opacity: 0; }
 
 .badge-container.is-entered button.bshield__key {
   /* backwards, not both: once finished the key must hold no transform or
@@ -448,7 +448,7 @@ button.bshield__key.is-active { box-shadow: inset 0 -4px 0 0 var(--color-accent)
   animation-delay: calc(var(--key-i, 0) * 55ms);
 }
 .badge-container.is-entered .motto { animation: fadeUp 0.5s ease 0.45s both; }
-.badge-container.is-entered .badge-hint { animation: fadeUp 0.5s ease 0.8s both; }
+.badge-container.is-entered .badge-meta { animation: fadeUp 0.5s ease 0.8s both; }
 
 @keyframes keyIn {
   from { opacity: 0; transform: translateY(-12%); }
@@ -459,14 +459,42 @@ button.bshield__key.is-active { box-shadow: inset 0 -4px 0 0 var(--color-accent)
   to   { opacity: 1; transform: none; }
 }
 
-.badge-hint {
-  margin: 0.4rem 0 0;
+.badge-meta {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  margin-top: 0.4rem;
   padding: 0 1rem;
+}
+.badge-hint {
+  margin: 0;
   font-size: 0.78rem;
   color: var(--color-text-muted);
   text-align: center;
 }
 @media (max-height: 560px) { .badge-hint { display: none; } }
+
+/* Mute / unmute the key sounds */
+.badge-sound-toggle {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  flex-shrink: 0;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--color-text-muted);
+  font-size: 0.95rem;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+.badge-sound-toggle:hover { background: var(--background-hover); color: var(--color-text-primary); }
+.badge-sound-toggle.is-on { color: var(--color-accent); }
+.badge-sound-toggle:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
+@media (pointer: coarse) { .badge-sound-toggle { width: 40px; height: 40px; } }
 
 /* ── Popup: counter, slide between highlights, photo loading ── */
 .badge-popup:focus { outline: none; }
@@ -587,7 +615,7 @@ button.bshield__key.is-active { box-shadow: inset 0 -4px 0 0 var(--color-accent)
   .bshield__sheen, .bshield__ripple-wrap { display: none; }
   .badge-container.is-entered button.bshield__key,
   .badge-container.is-entered .motto,
-  .badge-container.is-entered .badge-hint,
+  .badge-container.is-entered .badge-meta,
   .slide-next, .slide-prev, .badge-like.is-on, .badge-popup__media.is-loading { animation: none; }
 }
 [data-reduced-motion="true"] .badge-shield { transform: none !important; }

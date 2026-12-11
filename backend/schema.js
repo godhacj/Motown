@@ -1621,6 +1621,9 @@ const campusHighlightSchema = new mongoose.Schema({
   title:       { type: String, required: true, trim: true },
   description: { type: String },
   image:       { type: String, required: true },  // /media/badge/<file>
+  // Optional sound played when the key is pressed (Cloudinary audio URL).
+  // Empty: the homepage plays a built-in piano note for this key instead.
+  sound:       { type: String },
 }, { timestamps: true })
 
 const CampusHighlight = mongoose.models.CampusHighlight || mongoose.model('CampusHighlight', campusHighlightSchema)

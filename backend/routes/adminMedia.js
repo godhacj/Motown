@@ -36,6 +36,7 @@
  * Badge (campus highlights — 8 fixed key slots, order 0–7)
  *   GET    /highlights                    — list all 8 slots
  *   PUT    /highlights/:order             — create or replace the slot
+ *                                            (body: title, description, image, sound?)
  */
 
 const express  = require('express')
@@ -388,9 +389,19 @@ router.put('/highlights/:order', async (req, res) => {
     const { title, description = '', image } = req.body
     if (!title?.trim()) return res.status(400).json({ error: 'Title is required' })
     if (!image) return res.status(400).json({ error: 'An image is required' })
+    // sound: a URL from POST /api/media/upload/badge-audio; '' or null removes
+    // it (the key goes back to its built-in note); left out, it's unchanged.
+    const update = { $set: { order, title: title.trim(), description, image } }
+    if ('sound' in req.body) {
+      const sound = typeof req.body.sound === 'string' ? req.body.sound.trim() : ''
+      if (sound && (sound.length > 500 || !/^(https:\/\/res\.cloudinary\.com\/|\/media\/)\S+$/.test(sound)))
+        return res.status(400).json({ error: 'Upload the sound first, then save' })
+      if (sound) update.$set.sound = sound
+      else update.$unset = { sound: 1 }
+    }
     const item = await CampusHighlight.findOneAndUpdate(
       { order },
-      { $set: { order, title: title.trim(), description, image } },
+      update,
       { new: true, upsert: true, runValidators: true }
     ).lean()
     res.json(item)

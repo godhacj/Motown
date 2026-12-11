@@ -369,6 +369,9 @@ export default function Settings() {
             <SegmentedControl value={s.handedness} onChange={v => update('handedness', v)}
               options={[{ value: 'right', label: 'Right hand' }, { value: 'left', label: 'Left hand' }]} />
           </Row>
+          <Row label="Badge sounds" hint="Play a note when you press a key on the home page badge" keywords="sound audio piano badge keys music">
+            <Toggle checked={s.badgeSounds} onChange={v => update('badgeSounds', v)} />
+          </Row>
         </Section>
 
         {/* ═══════════════ ACCESSIBILITY ═══════════════ */}

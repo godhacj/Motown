@@ -519,3 +519,24 @@
 
 /* Saved image whose file is gone */
 .ak-upload__missing { display: block; margin-top: 6px; font-size: 0.78rem; color: var(--color-danger, #dc2626); }
+
+/* Admin → Media → Badge: per-key sound */
+.ak-badge-sound {
+  display: flex; align-items: center; gap: 0.6rem; flex-wrap: wrap;
+  padding: 0.6rem 0.75rem;
+  border: 1px solid var(--border-color); border-radius: var(--radius-md);
+  background: var(--background-subtle);
+}
+.ak-badge-sound__icon {
+  display: grid; place-items: center; width: 32px; height: 32px; flex-shrink: 0;
+  border-radius: 50%; background: color-mix(in srgb, var(--color-accent) 14%, transparent); color: var(--color-accent);
+}
+.ak-badge-sound__label { flex: 1 1 140px; font-size: 0.85rem; font-weight: 600; color: var(--color-text-primary); }
+.ak-badge-sound__btns { display: flex; gap: 0.4rem; flex-wrap: wrap; }
+.ak-badge-sound__btns .ak-btn { display: inline-flex; align-items: center; gap: 0.35rem; }
+.ak-badge-sound__chip {
+  position: absolute; top: 0.5rem; right: 0.5rem;
+  display: inline-flex; align-items: center; gap: 0.3rem;
+  padding: 0.15rem 0.5rem; border-radius: 999px;
+  background: rgba(15, 23, 42, 0.72); color: #fff; font-size: 0.72rem; font-weight: 600;
+}

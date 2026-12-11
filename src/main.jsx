@@ -10,6 +10,7 @@ import { NotchProvider } from './contexts/NotchContext.jsx'
 import { AdminAuthProvider } from './contexts/AdminAuthContext.jsx'
 import { SocketProvider } from './contexts/SocketContext.jsx'
 import App from './App.jsx'
+import AppErrorBoundary from './components/AppErrorBoundary.jsx'
 import { installAuthFetch } from './config/session'
 import { applySettingsToRoot, readCachedSettings } from './config/settingsStore'
 import { SettingsProvider } from './contexts/SettingsContext.jsx'
@@ -28,6 +29,7 @@ try {
 
 createRoot(document.getElementById('root')).render(
   <StrictMode>
+    <AppErrorBoundary>
     <BrowserRouter>
       <AdminAuthProvider>
       <SocketProvider>
@@ -46,6 +48,7 @@ createRoot(document.getElementById('root')).render(
       </SocketProvider>
       </AdminAuthProvider>
     </BrowserRouter>
+    </AppErrorBoundary>
   </StrictMode>,
 )
 
