@@ -265,7 +265,7 @@ function SignOutOthers() {
 // ── Options ───────────────────────────────────────────────────────────────
 
 const THEMES = [
-  { value: 'system', label: 'System', icon: FiMonitor },
+  { value: 'system', label: 'Auto', icon: FiMonitor },
   { value: 'light',  label: 'Light',  icon: FiSun },
   { value: 'dark',   label: 'Dark',   icon: FiMoon },
   { value: 'ocean',  label: 'Ocean',  icon: FiDroplet },
@@ -356,7 +356,7 @@ export default function Settings() {
 
         {/* ═══════════════ APPEARANCE & LAYOUT ═══════════════ */}
         <Section title="Appearance & layout" icon={FiSun} defaultOpen>
-          <Row label="Theme" hint="System follows your device's light or dark mode" keywords="dark light colour color mode" wide>
+          <Row label="Theme" hint="Auto follows your device's light or dark mode" keywords="dark light colour color mode" wide>
             <SegmentedControl value={s.theme} onChange={v => update('theme', v)} options={THEMES} />
           </Row>
           <Row label="Compact top bar on phones" hint="Fold the top bar into the notch on small screens to leave more room for the page" keywords="topbar header mobile notch">

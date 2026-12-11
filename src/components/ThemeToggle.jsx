@@ -1,10 +1,13 @@
 import React, { useEffect, useState } from 'react'
 import { useTheme } from 'next-themes'
-import { FiSun, FiMoon, FiDroplet, FiFeather, FiCloud } from 'react-icons/fi'
+import { FiSun, FiMoon, FiDroplet, FiFeather, FiCloud, FiMonitor } from 'react-icons/fi'
 import Tooltip from './Tooltip'
 import '../styles/components/ThemeToggle.css'
 
+// Auto follows the device: light or dark as the phone or computer is set,
+// switching live when the device changes.
 const THEMES = [
+  { id: 'system', label: 'Auto', Icon: FiMonitor },
   { id: 'light',  label: 'Light',  Icon: FiSun },
   { id: 'dark',   label: 'Dark',   Icon: FiMoon },
   { id: 'ocean',  label: 'Ocean',  Icon: FiDroplet },
@@ -16,7 +19,7 @@ const THEMES = [
 // disableHover  — suppress the hover-to-expand behaviour (click handled by parent)
 // onSelect      — called after a theme is chosen (lets parent close takeover)
 export default function ThemeToggle({ forceExpanded = false, disableHover = false, onSelect }) {
-  const { theme, setTheme } = useTheme()
+  const { theme, resolvedTheme, setTheme } = useTheme()
   const [mounted,  setMounted]  = useState(false)
   const [expanded, setExpanded] = useState(forceExpanded)
 
@@ -26,6 +29,9 @@ export default function ThemeToggle({ forceExpanded = false, disableHover = fals
   if (!mounted) return null
 
   const current = THEMES.find(t => t.id === theme) ?? THEMES[0]
+  // On Auto the button shows what the device currently gives (sun or moon).
+  const shown = current.id === 'system' ? (THEMES.find(t => t.id === resolvedTheme) ?? current) : current
+  const currentLabel = current.id === 'system' ? `Auto (${shown.label.toLowerCase()})` : current.label
 
   const handleSelect = (id) => {
     setTheme(id)
@@ -44,10 +50,10 @@ export default function ThemeToggle({ forceExpanded = false, disableHover = fals
       <div className="theme-toggle-container" data-expanded={expanded}>
         <button
           className="theme-toggle-trigger active"
-          aria-label={`Current theme: ${current.label}`}
-          title={`Current theme: ${current.label}`}
+          aria-label={`Current theme: ${currentLabel}`}
+          title={`Current theme: ${currentLabel}`}
         >
-          <current.Icon />
+          <shown.Icon />
         </button>
 
         <div className="theme-options" aria-hidden={!expanded}>
@@ -56,7 +62,7 @@ export default function ThemeToggle({ forceExpanded = false, disableHover = fals
               <button
                 className={`theme-option${theme === t.id ? ' active' : ''}`}
                 onClick={() => handleSelect(t.id)}
-                aria-label={`Switch to ${t.label} theme`}
+                aria-label={t.id === 'system' ? 'Match the device (light or dark)' : `Switch to ${t.label} theme`}
                 tabIndex={expanded ? 0 : -1}
               >
                 <t.Icon />
