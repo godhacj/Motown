@@ -5,6 +5,7 @@ import { FiPlus, FiMinus, FiTrash2, FiShoppingBag, FiChevronLeft, FiChevronRight
 import { products as FALLBACK_PRODUCTS, billboardImages, CATEGORIES as FALLBACK_CATEGORIES } from '../../routes/shopProducts'
 import '../../styles/core/PTA-shop.css'
 import API from '../../config/api'
+import ShopImage from '../../components/ShopImage'
 
 // billboard images stay as-is (Unsplash URLs, no backend needed)
 // Built-in slides, used until the PTA portal adds real banners.
@@ -14,7 +15,7 @@ function normalise(p) {
   return {
     ...p,
     id: p._id || p.id,
-    image: p.image?.startsWith('/media/') ? `${API}${p.image}` : p.image,
+    // ShopImage resolves '/media/…' paths and covers missing / broken photos.
   }
 }
 
@@ -30,7 +31,7 @@ function ProductCard({ product, cartQty, onAdd, onRemove }) {
   return (
     <div className="shop-card">
       <div className="shop-card__img-wrap">
-        <img src={product.image} alt={product.name} className="shop-card__img" loading="lazy" />
+        <ShopImage src={product.image} alt={product.name} label={product.name} className="shop-card__img" />
         <span className="shop-card__category">{product.category}</span>
       </div>
       <div className="shop-card__body">
@@ -62,7 +63,7 @@ function ProductCard({ product, cartQty, onAdd, onRemove }) {
 function CartItem({ item, onAdd, onRemove, onDelete }) {
   return (
     <div className="cart-item">
-      <img src={item.image} alt={item.name} className="cart-item__img" />
+      <ShopImage src={item.image} alt={item.name} variant="thumb" className="cart-item__img" />
       <div className="cart-item__info">
         <span className="cart-item__name">{item.name}</span>
         <span className="cart-item__price">GH₵{(item.price * item.qty).toFixed(2)}</span>
@@ -199,9 +200,11 @@ export default function PTAShop() {
 
         {/* ── Billboard ── */}
         <div className="shop-billboard">
-          <img
+          <ShopImage
             src={banners[currentSlide]?.image}
-            alt={`Promotion ${currentSlide + 1}`}
+            alt={banners[currentSlide]?.title || `Promotion ${currentSlide + 1}`}
+            variant="banner"
+            loading="eager"
             className={`shop-billboard__img${fade ? '' : ' shop-billboard__img--fade'}`}
           />
           <div className="shop-billboard__overlay" />

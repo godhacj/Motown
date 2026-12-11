@@ -337,7 +337,8 @@ div.bshield__key { cursor: default; }
   border-bottom: 0;
   cursor: default;
   padding-bottom: env(safe-area-inset-bottom);
-  transition: transform 0.22s cubic-bezier(0.2, 0.8, 0.2, 1);
+  transition: transform 0.22s cubic-bezier(0.2, 0.8, 0.2, 1),
+              height 0.26s cubic-bezier(0.2, 0.8, 0.2, 1);
   animation: sheetUp 0.3s cubic-bezier(0.2, 0.9, 0.3, 1.1);
 }
 
@@ -347,15 +348,41 @@ div.bshield__key { cursor: default; }
 @keyframes sheetUp   { from { transform: translateY(100%); } to { transform: none; } }
 @keyframes sheetDown { from { opacity: 1; } to { opacity: 0; transform: translateY(100%); } }
 
+.badge-popup.is-sheet.is-expanded {
+  height: 94vh;
+  height: 94dvh;
+  max-height: 94vh;
+  max-height: 94dvh;
+}
+
+/* Grab bar: a wide, invisible touch target around the small pill */
 .badge-popup__handle {
+  display: block;
+  width: 100%;
+  height: 22px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  flex-shrink: 0;
+  cursor: ns-resize;
+  touch-action: none;
+}
+
+.badge-popup__handle::before {
+  content: '';
+  display: block;
   width: 40px;
   height: 5px;
   margin: 10px auto 0;
   border-radius: 3px;
   background: var(--border-color-strong, var(--border-color));
-  flex-shrink: 0;
-  cursor: grab;
+  transition: width 0.2s ease, background 0.2s ease;
 }
+
+.badge-popup.is-dragging .badge-popup__handle::before,
+.badge-popup__handle:focus-visible::before { width: 56px; background: var(--color-text-secondary, var(--border-color)); }
+.badge-popup__handle:focus-visible { outline: none; }
 
 .badge-popup.is-sheet .badge-popup__media {
   aspect-ratio: 16 / 10;
@@ -363,18 +390,23 @@ div.bshield__key { cursor: default; }
   max-height: 38dvh;
 }
 
+/* Taller sheet: bigger photo, and the text takes the rest */
+.badge-popup.is-sheet .badge-popup__body { flex: 1 1 auto; }
+.badge-popup.is-sheet.is-expanded .badge-popup__media { max-height: 50vh; max-height: 50dvh; }
+
 /* ===================== RESPONSIVE SIZING ===================== */
 @media (max-width: 600px) {
   .motto span { font-size: clamp(1rem, 5vw, 1.8rem); }
 }
 
 @media (max-width: 480px) {
-  .badge-shield { width: min(clamp(12em, 60vw, 16em), 52vh); width: min(clamp(12em, 60vw, 16em), 52dvh); }
+  /* 65% of the screen width on phones; the height cap keeps the motto in view */
+  .badge-shield { width: min(clamp(12em, 65vw, 19.5em), 56vh); width: min(clamp(12em, 65vw, 19.5em), 56dvh); }
   .motto span { font-size: clamp(0.9rem, 4.5vw, 1.4rem); }
 }
 
 @media (max-width: 400px) {
-  .badge-shield { width: min(clamp(13.2em, 69.6vw, 16.8em), 52vh); width: min(clamp(13.2em, 69.6vw, 16.8em), 52dvh); }
+  .badge-shield { width: min(clamp(12em, 65vw, 17em), 56vh); width: min(clamp(12em, 65vw, 17em), 56dvh); }
   .motto { margin-top: 8px; }
   .motto span { font-size: 1.1rem; }
   .badge-school { font-size: 0.9rem; letter-spacing: 0.18em; text-indent: 0.18em; margin-bottom: 8px; }

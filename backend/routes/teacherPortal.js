@@ -398,6 +398,7 @@ router.get('/hod/:id/classes', async (req, res) => {
 // HOD TIMETABLE BUILDER
 //   GET  /hod/:id/subjects                      department + core subjects
 //   GET  /hod/:id/teachers?scope=all            department (or all) teachers
+//   GET  /hod/:id/department?term=              Department page: teachers + load, classes
 //   GET  /hod/:id/timetables?term=              status of every class in the department
 //   GET  /hod/:id/busy?term=&exclude=classId    when each teacher is booked elsewhere
 //   GET  /hod/:id/timetable/:classId?term=      one class's timetable
@@ -456,6 +457,83 @@ router.get('/hod/:id/teachers', async (req, res) => {
       .sort({ lastName: 1, firstName: 1 })
       .lean()
     res.json(teachers)
+  } catch (err) { res.status(500).json({ error: err.message }) }
+})
+
+// Department overview for the HOD's Department page: every teacher with their
+// contacts and teaching load for the term (from all timetables, drafts
+// included, so the HOD sees the load they are planning), plus each class's
+// form teacher and timetable status.
+router.get('/hod/:id/department', async (req, res) => {
+  try {
+    const hod = await loadHod(req.params.id)
+    if (!hod) return res.status(403).json({ error: 'Forbidden' })
+    const term = termOf(req.query.term) || 'Term 1'
+    const [teachers, classes] = await Promise.all([
+      Teacher.find({ department: hod.department })
+        .select('firstName lastName staffId department yearGroup role subject subjects status email phone photo gender qualification')
+        .populate('subject', 'name code')
+        .sort({ lastName: 1, firstName: 1 })
+        .lean(),
+      AchiClass.find({ department: hod.department })
+        .select('name yearGroup classTeacher students')
+        .populate('classTeacher', 'firstName lastName')
+        .lean(),
+    ])
+    const ids = teachers.map((t) => t._id)
+    const timetables = await Timetable.find({ term, $or: [{ 'periods.teacher': { $in: ids } }, { class: { $in: classes.map((c) => c._id) } }] })
+      .select('class slots periods published updatedAt')
+      .populate('class', 'name')
+      .populate('periods.subject', 'name')
+      .lean()
+
+    const load = {}
+    for (const tt of timetables) {
+      for (const p of tt.periods) {
+        if (!p.teacher) continue
+        const l = (load[p.teacher] ||= { periods: 0, days: {}, classes: new Set(), subjects: new Set() })
+        l.periods += 1
+        l.days[p.day] = (l.days[p.day] || 0) + 1
+        if (tt.class?.name) l.classes.add(tt.class.name)
+        if (p.subject?.name) l.subjects.add(p.subject.name)
+      }
+    }
+    const byClass = new Map(timetables.map((tt) => [String(tt.class?._id || tt.class), tt]))
+    const formOf = {}
+    for (const c of classes) if (c.classTeacher?._id) (formOf[c.classTeacher._id] ||= []).push(c.name)
+
+    const byName = (a, b) => a.localeCompare(b, undefined, { numeric: true })
+    res.json({
+      department: hod.department,
+      term,
+      teachers: teachers.map((t) => {
+        const l = load[t._id]
+        return {
+          ...t,
+          load: {
+            periods: l?.periods || 0,
+            days: l?.days || {},
+            classes: l ? [...l.classes].sort(byName) : [],
+            subjects: l ? [...l.subjects].sort(byName) : [],
+          },
+          formClasses: (formOf[t._id] || []).sort(byName),
+        }
+      }),
+      classes: classes.sort((a, b) => byName(a.name, b.name)).map((c) => {
+        const tt = byClass.get(String(c._id))
+        const lessons = tt ? TT.slotsFor(tt).filter((s) => s.kind === 'lesson').length * TT.DAYS.length : 0
+        return {
+          _id: c._id,
+          name: c.name,
+          yearGroup: c.yearGroup,
+          students: c.students?.length || 0,
+          classTeacher: c.classTeacher ? teacherName(c.classTeacher) : '',
+          timetable: !tt ? 'none' : tt.published === false ? 'draft' : 'published',
+          filled: tt?.periods.length || 0,
+          total: lessons,
+        }
+      }),
+    })
   } catch (err) { res.status(500).json({ error: err.message }) }
 })
 
