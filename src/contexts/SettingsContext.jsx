@@ -43,6 +43,7 @@ export function SettingsProvider({ children }) {
   const [error, setError] = useState('')
 
   const userRef = useRef(user)
+  const prevUserRef = useRef(user)     // who was signed in before the latest change
   const settingsRef = useRef(settings)
   const pendingRef = useRef({})        // changes not yet confirmed by the server
   const timerRef = useRef(null)
@@ -96,8 +97,17 @@ export function SettingsProvider({ children }) {
 
   // ── Load the account copy whenever the signed-in user changes ───────────
   useEffect(() => {
+    // Signing in from guest mode keeps the theme the guest chose: the page
+    // shouldn't change colour under them, and the account takes the choice.
+    // (A guest left on Auto takes the account's own theme. Reloading while
+    // signed in, or switching accounts, loads the account copy as usual.)
+    const fromGuest = !prevUserRef.current && !!user
+    prevUserRef.current = user
+    const guestTheme = readGuestSettings().theme
+    const keepTheme = fromGuest && guestTheme !== DEFAULT_SETTINGS.theme ? guestTheme : null
+
     userRef.current = user
-    pendingRef.current = {}
+    pendingRef.current = keepTheme ? { theme: keepTheme } : {}
     clearTimeout(timerRef.current)
     setError('')
 
@@ -108,6 +118,7 @@ export function SettingsProvider({ children }) {
     }
 
     const cached = readCachedSettings(user)
+    if (keepTheme) { cached.theme = keepTheme; writeCache(user, cached) }
     setSettings(cached)
     setStatus('loading')
     let cancelled = false
@@ -118,20 +129,25 @@ export function SettingsProvider({ children }) {
         // First sign-in on the new system: carry this device's choices up to
         // the account instead of silently replacing them with defaults.
         if (!data.saved) {
-          const hadAccountCache = localStorage.getItem(cacheKeyFor(user)) !== null
+          const hadAccountCache = !keepTheme && localStorage.getItem(cacheKeyFor(user)) !== null
           const carry = changedFromDefaults(hadAccountCache ? cached : readGuestSettings())
           if (Object.keys(carry).length) {
             try { next = withDefaults((await request('PATCH', { settings: carry })).settings) } catch { next = withDefaults({ ...next, ...carry }) }
           }
         }
         if (cancelled) return
+        // The guest's theme wins over the account copy; save it there too.
+        const themeToSave = keepTheme && next.theme !== keepTheme ? keepTheme : null
+        if (keepTheme) next = { ...next, theme: keepTheme }
+        pendingRef.current = themeToSave ? { theme: themeToSave } : {}
         setSettings(next)
         writeCache(user, next)
-        setStatus('synced')
+        setStatus(themeToSave ? 'saving' : 'synced')
+        if (themeToSave) flush()
       })
-      .catch(() => { if (!cancelled) setStatus('offline') })
+      .catch(() => { if (!cancelled) setStatus('offline') })   // a kept theme stays pending; sent when back online
     return () => { cancelled = true }
-  }, [user])
+  }, [user, flush])
 
   // Retry when the connection comes back.
   useEffect(() => {
