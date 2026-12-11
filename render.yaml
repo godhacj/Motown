@@ -44,6 +44,13 @@ services:
         value: "22"
       - key: VITE_API_URL
         sync: false # e.g. https://motown-api.onrender.com
+    headers:
+      # Browsers must check for a new index.html on every visit: an old one
+      # points at page files that a newer deploy has removed. Page files have
+      # unique names per build, so they still come from cache after a check.
+      - path: /*
+        name: Cache-Control
+        value: no-cache
     routes:
       # SPA fallback so react-router deep links don't 404 on refresh.
       - type: rewrite

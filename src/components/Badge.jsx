@@ -20,6 +20,10 @@ const CLOSE_MS = 200
 const DISMISS_DRAG = 90  // px a bottom sheet must be pulled down to close
 const SWIPE = 50         // px of sideways swipe on the photo that changes highlight
 const MAX_TILT = 5       // degrees
+const SPIN_DRAG = 0.45   // degrees of turn per px dragged beside the badge (touch)
+const SPIN_LIVE = 70     // furthest the badge turns while the finger is down
+const SPIN_FLIP = 70     // px towards the badge (or a quick flick) that spins it a full turn
+const SPIN_MS = 750      // must match .badge-shield.is-spinning in Badge.css
 const LIKES_KEY = 'badgeLikes'
 
 const abs = (src) => (src?.startsWith('/media/') ? `${API}${src}` : src)
@@ -316,11 +320,81 @@ export default function Badge({ className = '', isLoading = false }) {
     el.classList.add('is-tilting')
   }
   const onCoverLeave = () => {
+    if (!tiltOn) return // touch: lifting the finger counts as leaving; don't undo a spin
     const el = coverRef.current?.querySelector('.badge-shield')
     if (!el) return
     el.classList.remove('is-tilting')
     el.style.setProperty('--tilt-x', '0deg')
     el.style.setProperty('--tilt-y', '0deg')
+  }
+
+  // ── Touch: drag beside the badge to turn it, far enough to spin it ─────────
+  // Phones have no hover, so the 3D effect follows a drag instead. Start on the
+  // empty space right of the badge and drag left (or left of it and drag
+  // right): it turns with the finger, and past SPIN_FLIP or after a quick flick
+  // it spins a full turn that way. A shorter drag springs back. Vertical
+  // drags still scroll the page (touch-action: pan-y on .badge-cover).
+  const spinOn = !canTilt && !reduceMotion && !isLoading
+  const spinRef = useRef(null)   // { id, x, t, side, lastX, lastT }
+  const spinTimer = useRef()
+  useEffect(() => () => clearTimeout(spinTimer.current), [])
+  const setTurn = (el, deg, sheen) => {
+    el.style.setProperty('--tilt-x', '0deg')
+    el.style.setProperty('--tilt-y', `${deg.toFixed(2)}deg`)
+    el.style.setProperty('--sheen-x', `${sheen.toFixed(1)}%`)
+    el.style.setProperty('--sheen-y', '30%')
+  }
+  const onSpinDown = (e) => {
+    if (!spinOn || e.pointerType === 'mouse' || spinRef.current) return
+    const el = coverRef.current?.querySelector('.badge-shield')
+    if (!el || el.contains(e.target) || el.classList.contains('is-spinning')) return
+    const r = el.getBoundingClientRect()
+    const side = e.clientX > r.left + r.width / 2 ? 'right' : 'left'
+    spinRef.current = { id: e.pointerId, x: e.clientX, t: e.timeStamp, side, lastX: e.clientX, lastT: e.timeStamp }
+    try { e.currentTarget.setPointerCapture(e.pointerId) } catch { /* older Safari */ }
+    // A touch on one side presses that side in slightly, like the desktop tilt.
+    el.classList.add('is-tilting', 'is-spin-drag')
+    setTurn(el, side === 'right' ? MAX_TILT : -MAX_TILT, side === 'right' ? 80 : 20)
+  }
+  const onSpinMove = (e) => {
+    const d = spinRef.current
+    if (!d || d.id !== e.pointerId) return
+    const el = coverRef.current?.querySelector('.badge-shield')
+    if (!el) return
+    const dx = e.clientX - d.x
+    d.lastX = e.clientX; d.lastT = e.timeStamp
+    // Dragging away from the badge only gives a little before it resists.
+    const towards = d.side === 'right' ? dx < 0 : dx > 0
+    const deg = towards ? dx * SPIN_DRAG : dx * SPIN_DRAG * 0.25
+    setTurn(el, clamp(deg, -SPIN_LIVE, SPIN_LIVE), clamp(50 - deg, 0, 100))
+  }
+  const onSpinEnd = (e) => {
+    const d = spinRef.current
+    if (!d || d.id !== e.pointerId) return
+    spinRef.current = null
+    const el = coverRef.current?.querySelector('.badge-shield')
+    if (!el) return
+    const dx = e.clientX - d.x
+    const towards = d.side === 'right' ? dx < 0 : dx > 0
+    const speed = Math.abs(e.clientX - d.lastX) / Math.max(1, e.timeStamp - d.lastT) // px/ms, last move
+    const flick = Math.abs(dx) > 25 && (Math.abs(dx) / Math.max(1, e.timeStamp - d.t) > 0.6 || speed > 0.8)
+    el.classList.remove('is-spin-drag', 'is-tilting')
+    if (e.type !== 'pointercancel' && towards && (Math.abs(dx) >= SPIN_FLIP || flick)) {
+      // Full turn in the drag direction, then quietly reset to 0 (same look).
+      el.classList.add('is-spinning')
+      setTurn(el, dx < 0 ? -360 : 360, 50)
+      buzz()
+      clearTimeout(spinTimer.current)
+      spinTimer.current = setTimeout(() => {
+        el.classList.remove('is-spinning')
+        el.classList.add('is-spin-drag') // no transition for the 360 → 0 jump
+        setTurn(el, 0, 50)
+        void el.offsetWidth
+        el.classList.remove('is-spin-drag')
+      }, SPIN_MS)
+    } else {
+      setTurn(el, 0, 50) // spring back (the normal .badge-shield transition)
+    }
   }
 
   // ── Drag / swipe ───────────────────────────────────────────────────────────
@@ -437,10 +511,13 @@ export default function Badge({ className = '', isLoading = false }) {
   return (
     <div className={`badge-container ${className}${entered ? ' is-entered' : ' is-entering'}`}>
       <div
-        className="badge-cover"
+        className={`badge-cover${spinOn ? ' can-spin' : ''}`}
         ref={coverRef}
-        onPointerMove={onCoverMove}
+        onPointerMove={(e) => { onCoverMove(e); onSpinMove(e) }}
         onPointerLeave={onCoverLeave}
+        onPointerDown={onSpinDown}
+        onPointerUp={onSpinEnd}
+        onPointerCancel={onSpinEnd}
       >
         <BadgeShield
           className="badge-shield"
@@ -487,7 +564,7 @@ export default function Badge({ className = '', isLoading = false }) {
       {!isLoading && (
         <div className="badge-meta">
           <p className="badge-hint" aria-hidden="true">
-            {isSheet ? 'Tap a key to explore the campus' : 'Click a key — or use ← → — to explore the campus'}
+            {isSheet ? 'Tap a key · drag beside the badge to spin it' : 'Click a key — or use ← → — to explore the campus'}
           </p>
           <button
             type="button"

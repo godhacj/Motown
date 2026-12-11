@@ -389,6 +389,14 @@ div.bshield__key { cursor: default; }
 }
 .badge-shield.is-tilting .bshield__sheen { opacity: 1; }
 
+/* ── Touch: drag beside the badge to turn / spin it (see Badge.jsx) ── */
+/* pan-y: vertical drags still scroll the page; sideways ones reach the badge. */
+.badge-cover.can-spin { touch-action: pan-y; -webkit-user-select: none; user-select: none; }
+.badge-shield.is-spin-drag { transition: none; }
+.badge-shield.is-spinning { transition: transform 0.75s cubic-bezier(0.2, 0.7, 0.2, 1); }
+.badge-shield.is-spin-drag .bshield__sheen,
+.badge-shield.is-spinning .bshield__sheen { opacity: 1; }
+
 /* ── Keys: a piano-key press + ripple ── */
 button.bshield__key { transition: background-color 0.2s ease, box-shadow 0.15s ease; }
 @media (hover: hover) {
