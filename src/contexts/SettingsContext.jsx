@@ -206,7 +206,6 @@ export function SettingsProvider({ children }) {
 
 const FALLBACK = { settings: DEFAULT_SETTINGS, update: () => {}, updateMany: () => {}, reset: () => {}, status: 'device', error: '', isAccount: false, accountKind: null, saveNow: () => {} }
 
-// eslint-disable-next-line react-refresh/only-export-components
 export function useSettings() {
   return useContext(SettingsContext) || FALLBACK
 }

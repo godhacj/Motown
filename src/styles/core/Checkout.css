@@ -517,6 +517,11 @@
   to   { transform: scale(1);   opacity: 1; }
 }
 
+.co-success-ring--warn { background: var(--color-warning, #d97706); }
+.co-spin { animation: co-spin 1s linear infinite; }
+@keyframes co-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .co-spin { animation: none; } }
+
 .co-success-title {
   margin: 0;
   font-size: 1.5rem;

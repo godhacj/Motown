@@ -33,7 +33,7 @@ router.use(requireAdminPortal('data'), (req, res, next) => {
 // Never sent to the browser, never writable.
 const SECRET_FIELDS = ['password', 'fingerprint']
 // Shown but never writable through the editor.
-const SYSTEM_FIELDS = ['_id', '__v', 'createdAt', 'updatedAt']
+const SYSTEM_FIELDS = ['_id', '__v', 'createdAt', 'updatedAt', 'tokenVersion', 'mustChangePassword', 'passwordResetRequestedAt']
 
 /**
  * key → { model, label, group, title (field used as the record's name),
@@ -60,7 +60,10 @@ const COLLECTIONS = {
   borrowRequests:  { model: 'LibraryBorrowRequest', label: 'Borrow requests', group: 'Library', title: (d) => d.studentName, search: ['studentName', 'studentNumber', 'status'], columns: ['studentName', 'studentNumber', 'status', 'dueDate'], create: false, remove: false },
   digital:         { model: 'DigitalResource', label: 'Digital uploads', group: 'Library', title: (d) => d.title, search: ['title', 'uploaderName', 'category'], columns: ['title', 'category', 'uploaderName', 'status'], create: false, remove: true },
   products:        { model: 'Product', label: 'Shop products', group: 'Shop', title: (d) => d.name, search: ['name', 'sku', 'category'], columns: ['name', 'category', 'price', 'stock', 'isAvailable'], create: true, remove: true },
-  orders:          { model: 'Order', label: 'Shop orders', group: 'Shop', title: (d) => d.reference || d.buyerName, search: ['buyerName', 'buyerEmail', 'reference'], columns: ['reference', 'buyerName', 'total', 'paymentStatus', 'orderStatus'], create: false, remove: false },
+  orders:          { model: 'Order', label: 'Shop orders', group: 'Shop', title: (d) => d.reference || d.buyerName, search: ['buyerName', 'buyerEmail', 'reference'], columns: ['reference', 'buyerName', 'total', 'paymentStatus', 'orderStatus'], create: false, remove: false,
+    // Amounts are set at checkout; status changes go through the Accounts
+    // portal so cancelled orders return their stock (utils/orders.js).
+    readOnly: ['items', 'total', 'deliveryFee', 'deliveryMethod', 'orderStatus', 'paymentStatus', 'stockReturned', 'payment', 'reference'] },
   infrastructure:  { model: 'Infrastructure', label: 'Facilities', group: 'Operations', title: (d) => d.facilityName, search: ['facilityName', 'category', 'location'], columns: ['facilityName', 'category', 'condition', 'capacity'], create: true, remove: true },
   clearance:       { model: 'ClearanceItem', label: 'Clearance items', group: 'Operations', title: (d) => d.description, search: ['description', 'source', 'status'], columns: ['description', 'source', 'status'], create: false, remove: false },
   approvals:       { model: 'Approval', label: 'Approval requests', group: 'Operations', title: (d) => `${d.kind} · ${d.requestedBy?.name || ''}`, search: ['kind', 'status', 'approverPortal', 'requestedBy.name'], columns: ['kind', 'approverPortal', 'status', 'createdAt'], create: false, remove: false, readOnly: ['*'] },

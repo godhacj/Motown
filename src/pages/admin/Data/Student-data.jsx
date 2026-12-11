@@ -1,10 +1,11 @@
 import React, { useEffect, useState } from 'react'
-import { FiUsers, FiInbox } from 'react-icons/fi'
+import { FiUsers, FiInbox, FiKey } from 'react-icons/fi'
 import { Pill } from '../../../components/admin/AdminKit'
 import { useAdminAuth } from '../../../contexts/AdminAuthContext'
 import usePortalTabs from '../../../hooks/usePortalTabs'
 import DataDirectory from './DataDirectory'
 import Applications from './Applications'
+import Placements from './Placements'
 import '../../../styles/admin/Data/Student-data.css'
 
 const PROGRAMS = ['General Science', 'General Arts', 'Home Economics', 'Visual Arts', 'Agriculture']
@@ -33,6 +34,7 @@ const config = {
     { key: 'status', label: 'Status', render: (s) => <Pill tone={TONE[s.status]}>{s.status || '—'}</Pill> },
   ],
   recordTitle: (s) => `${s.firstName} ${s.lastName}`,
+  passwordReset: true,
   sections: [
     { title: 'Identity', fields: [
       { name: 'studentId', label: 'Student ID', readOnly: true },
@@ -69,6 +71,7 @@ export default function StudentData() {
   const [tab, , , nav] = usePortalTabs('adminStudentDataTab', [
     { id: 'students', label: 'Students', icon: FiUsers },
     { id: 'applications', label: 'Applications', icon: FiInbox, badge: pending },
+    { id: 'placements', label: 'Placements & tokens', icon: FiKey },
   ], 'students')
 
   // Pending-application count for the section badge (refreshed when switching sections).
@@ -77,11 +80,15 @@ export default function StudentData() {
     apiFetch('/api/admin/data/applications?status=Pending&limit=1').then((d) => setPending(d.counts?.Pending || 0)).catch(() => {})
   }, [session, apiFetch, tab])
 
+  const other = tab === 'applications' ? (notify) => <Applications notify={notify} />
+    : tab === 'placements' ? (notify) => <Placements notify={notify} />
+    : null
+
   return (
     <DataDirectory
       config={config}
       nav={nav}
-      other={tab === 'applications' ? (notify) => <Applications notify={notify} /> : null}
+      other={other}
     />
   )
 }

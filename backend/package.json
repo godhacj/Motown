@@ -10,7 +10,8 @@
     "seed": "node seedAll.js",
     "seed:append": "node seedAll.js --append",
     "seed:student": "node seedStudent.js",
-    "seed:legacy": "node seed.js"
+    "seed:legacy": "node seed.js",
+    "test": "node --test test/*.test.js"
   },
   "dependencies": {
     "@simplewebauthn/server": "^13.3.3",
@@ -24,5 +25,8 @@
     "multer-storage-cloudinary": "^4.0.0",
     "nodemon": "^3.1.4",
     "socket.io": "^4.8.3"
+  },
+  "devDependencies": {
+    "mongodb-memory-server": "^12.0.0"
   }
 }

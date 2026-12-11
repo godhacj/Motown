@@ -18,13 +18,17 @@
  * PATCH /infrastructure/:id — update facility (mode=infrastructure)
  * Lists accept ?q= search and ?page=&limit= (≤100)
  * GET  /records           — approval/record audit log (mode=record)
+ * POST /students/:id/reset-password, /teachers/:id/reset-password
+ *   — temporary password, shown once; the person picks a new one at sign-in.
+ *     Lists take ?resetRequested=1 and report how many requests are waiting.
  */
 
 const express   = require('express')
 const mongoose  = require('mongoose')
-const { Student, Teacher, Infrastructure, Approval } = require('../schema')
+const { Student, Teacher, Infrastructure, Approval, AuditLog } = require('../schema')
 const { requireAdminPortal, requireAdminAny } = require('../middleware/adminAuth')
 const { decide, DecisionError, DECISIONS } = require('../utils/admission')
+const { resetToTemporary } = require('../utils/password')
 
 const router = express.Router()
 
@@ -73,9 +77,11 @@ router.get('/students', requireMode('student'), async (req, res) => {
     if (req.query.program) filter.program   = req.query.program
     if (req.query.campus)  filter.campus    = req.query.campus
     if (req.query.class)   filter.classLevel = req.query.class
+    if (req.query.resetRequested) filter.passwordResetRequestedAt = { $exists: true }
 
     const r = await pagedFind(Student, req, filter, ['firstName', 'lastName', 'studentId', 'email', 'indexNumber'], { lastName: 1, firstName: 1 }, '-password -fingerprint -passkeys -tokenVersion')
-    res.json({ ...r, count: r.items.length, students: r.items })
+    const resetRequests = await Student.countDocuments({ passwordResetRequestedAt: { $exists: true } })
+    res.json({ ...r, count: r.items.length, students: r.items, resetRequests })
   } catch (err) {
     console.error(err)
     res.status(500).json({ error: err.message })
@@ -102,7 +108,7 @@ router.patch('/students/:id', requireMode('student'), async (req, res) => {
       return res.status(400).json({ error: 'Invalid student ID' })
     }
     // Prevent password / auth field overwrite
-    const { password, username, role, fingerprint, passkeys, tokenVersion, admission, studentId, _id, __v, createdAt, updatedAt, ...safe } = req.body
+    const { password, username, role, fingerprint, passkeys, tokenVersion, admission, studentId, mustChangePassword, passwordResetRequestedAt, _id, __v, createdAt, updatedAt, ...safe } = req.body
     const student = await Student.findByIdAndUpdate(
       req.params.id,
       { $set: safe },
@@ -167,6 +173,28 @@ router.patch('/applications/:id', requireMode('student'), async (req, res) => {
     res.status(err.name === 'ValidationError' ? 400 : 500).json({ error: err.message })
   }
 })
+// Shared by the student and teacher reset routes.
+function resetPasswordRoute(Model, collection, label) {
+  return async (req, res) => {
+    try {
+      if (!mongoose.isValidObjectId(req.params.id)) return res.status(400).json({ error: 'Invalid ID' })
+      const r = await resetToTemporary(Model, req.params.id)
+      if (!r) return res.status(404).json({ error: `${label} not found` })
+      const u = req.adminUser
+      await AuditLog.create({
+        actor: { id: u._id, name: u.displayName || u.username, portal: u.portal },
+        action: 'password_reset', collection, docId: String(r.doc._id),
+        label: `${r.doc.firstName || ''} ${r.doc.lastName || ''}`.trim() || r.doc.username,
+      }).catch((e) => console.error('audit log failed', e.message))
+      res.json({ username: r.doc.username, temporaryPassword: r.password, record: r.doc })
+    } catch (err) {
+      console.error(err)
+      res.status(500).json({ error: 'Server error' })
+    }
+  }
+}
+
+router.post('/students/:id/reset-password', requireMode('student'), resetPasswordRoute(Student, 'students', 'Student'))
 
 // ── Teachers ──────────────────────────────────────────────────────────────────
 
@@ -175,9 +203,11 @@ router.get('/teachers', requireMode('teacher'), async (req, res) => {
     const filter = {}
     if (req.query.status)     filter.status     = req.query.status
     if (req.query.department) filter.department = req.query.department
+    if (req.query.resetRequested) filter.passwordResetRequestedAt = { $exists: true }
 
     const r = await pagedFind(Teacher, req, filter, ['firstName', 'lastName', 'staffId', 'email', 'position'], { lastName: 1, firstName: 1 }, '-password')
-    res.json({ ...r, count: r.items.length, teachers: r.items })
+    const resetRequests = await Teacher.countDocuments({ passwordResetRequestedAt: { $exists: true } })
+    res.json({ ...r, count: r.items.length, teachers: r.items, resetRequests })
   } catch (err) {
     console.error(err)
     res.status(500).json({ error: err.message })
@@ -203,7 +233,7 @@ router.patch('/teachers/:id', requireMode('teacher'), async (req, res) => {
     if (!mongoose.isValidObjectId(req.params.id)) {
       return res.status(400).json({ error: 'Invalid teacher ID' })
     }
-    const { password, username, _id, __v, createdAt, updatedAt, role, ...safe } = req.body
+    const { password, username, _id, __v, createdAt, updatedAt, role, tokenVersion, mustChangePassword, passwordResetRequestedAt, ...safe } = req.body
     // Portal role (teacher / HOD / HOD assistant) is set by Management, or by
     // the HOD from the Teacher Portal — not by the Data office.
     if (role !== undefined) {
@@ -222,6 +252,8 @@ router.patch('/teachers/:id', requireMode('teacher'), async (req, res) => {
     res.status(500).json({ error: err.message })
   }
 })
+
+router.post('/teachers/:id/reset-password', requireMode('teacher'), resetPasswordRoute(Teacher, 'teachers', 'Teacher'))
 
 // ── Infrastructure ────────────────────────────────────────────────────────────
 

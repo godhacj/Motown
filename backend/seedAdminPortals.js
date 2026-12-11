@@ -8,7 +8,8 @@
  *      - 135 remainder       → Day House
  * 3. Creates 21 AdminUser logins (one per house + senior_housemaster/mistress).
  * 4. Appends all credentials to seed-credentials.json and
- *    server/seed/credentials.txt (both regenerated deterministically).
+ *    server/seed/credentials.txt. New accounts get random passwords;
+ *    existing ones keep theirs unless run with --reset-passwords.
  *
  * Usage:  node backend/seedAdminPortals.js
  * Idempotent: safe to re-run.
@@ -21,6 +22,7 @@ const fs       = require('fs')
 const path     = require('path')
 
 const { Student, AdminUser, AchiHouse } = require('./schema')
+const { seedPassword, RESET_PASSWORDS, UNCHANGED } = require('./utils/seedPassword')
 
 // ─── House configuration ──────────────────────────────────────────────────────
 
@@ -52,12 +54,6 @@ const HOUSES = [
 // Build username slug from house name (lowercase, spaces/punctuation → hyphens)
 function houseSlug(name) {
   return 'house-' + name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/-+/g, '-').replace(/^-|-$/g, '')
-}
-
-// Deterministic password from house name
-function housePwd(name) {
-  const word = name.replace(/[^a-zA-Z0-9]/g, '').slice(0, 10) || 'House'
-  return `House@${word.charAt(0).toUpperCase()}${word.slice(1)}01`
 }
 
 // ─── Credentials file paths ───────────────────────────────────────────────────
@@ -181,62 +177,46 @@ async function seed() {
 
   const credRows = []   // { portal, scope, username, password, displayName }
 
-  // One login per house (19)
-  for (const h of HOUSES) {
-    const username    = houseSlug(h.name)
-    const plainPwd    = housePwd(h.name)
-    const hashedPwd   = await bcrypt.hash(plainPwd, 10)
-    const displayName = `${h.name} House Admin`
-    const houseId     = houseMap[h.name]
-
+  // New accounts get a random password; existing ones keep theirs unless
+  // the script is run with --reset-passwords.
+  async function upsertLogin({ username, displayName, scope }) {
+    const exists = await AdminUser.exists({ username })
+    const plain = !exists || RESET_PASSWORDS ? seedPassword() : null
     await AdminUser.findOneAndUpdate(
       { username },
       {
         $set: {
           username,
-          password:    hashedPwd,
-          portal:      'house',
+          portal: 'house',
           displayName,
-          scope: { house: houseId, level: 'house' },
-          status:      'active',
+          scope,
+          status: 'active',
+          ...(plain ? { password: await bcrypt.hash(plain, 10) } : {}),
         },
+        ...(plain && exists ? { $inc: { tokenVersion: 1 } } : {}),
       },
       { upsert: true }
     )
-
-    credRows.push({
-      portal:      'HOUSE',
-      scopeLabel:  h.name,
-      username,
-      password:    plainPwd,
-      displayName,
-    })
-    console.log(`  ✓ ${username}`)
+    console.log(`  ✓ ${username}${plain ? (exists ? ' (password reset)' : ' (created)') : ''}`)
+    return plain || UNCHANGED
   }
 
-  // Senior Housemaster
+  // One login per house (19)
+  for (const h of HOUSES) {
+    const username    = houseSlug(h.name)
+    const displayName = `${h.name} House Admin`
+    const password    = await upsertLogin({ username, displayName, scope: { house: houseMap[h.name], level: 'house' } })
+    credRows.push({ portal: 'HOUSE', scopeLabel: h.name, username, password, displayName })
+  }
+
+  // Senior Housemaster / Housemistress
   const seniorHMData = [
-    { username: 'senior-housemaster',  displayName: 'Senior Housemaster',   password: 'Senior@HM2024' },
-    { username: 'senior-housemistress',displayName: 'Senior Housemistress', password: 'Senior@HF2024' },
+    { username: 'senior-housemaster',  displayName: 'Senior Housemaster' },
+    { username: 'senior-housemistress', displayName: 'Senior Housemistress' },
   ]
   for (const u of seniorHMData) {
-    const hashedPwd = await bcrypt.hash(u.password, 10)
-    await AdminUser.findOneAndUpdate(
-      { username: u.username },
-      {
-        $set: {
-          username:    u.username,
-          password:    hashedPwd,
-          portal:      'house',
-          displayName: u.displayName,
-          scope:       { level: 'senior' },
-          status:      'active',
-        },
-      },
-      { upsert: true }
-    )
-    credRows.push({ portal: 'HOUSE', scopeLabel: 'Senior', username: u.username, password: u.password, displayName: u.displayName })
-    console.log(`  ✓ ${u.username}`)
+    const password = await upsertLogin({ ...u, scope: { level: 'senior' } })
+    credRows.push({ portal: 'HOUSE', scopeLabel: 'Senior', username: u.username, password, displayName: u.displayName })
   }
 
   // ── 6. Write seed-credentials.json ───────────────────────────────────────

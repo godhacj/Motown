@@ -24,6 +24,7 @@ function Orders({ notify }) {
   const [status, setStatus] = useState('')
   const [open, setOpen] = useState(null)
   const [busy, setBusy] = useState(false)
+  const [cancelling, setCancelling] = useState(null)
 
   const load = useCallback(() => {
     setLoading(true)
@@ -89,13 +90,34 @@ function Orders({ notify }) {
           <dl className="rk-kv">
             <dt>Email</dt><dd>{open.buyerEmail || '—'}</dd>
             <dt>Phone</dt><dd>{open.buyerPhone || '—'}</dd>
+            <dt>Delivery</dt><dd>{open.deliveryMethod === 'school' || !open.deliveryMethod ? 'School pickup (PTA Office)' : `${open.deliveryMethod === 'express' ? 'Express' : 'Standard'} · ${cedi(open.deliveryFee)} · ${open.deliveryAddress || '—'}`}</dd>
             <dt>Note</dt><dd>{open.deliveryNote || '—'}</dd>
+            <dt>Online payment</dt><dd>{open.payment?.provider === 'paystack'
+              ? `Paystack · ${open.payment.status || '—'}${open.payment.channel ? ` · ${open.payment.channel.replace('_', ' ')}` : ''}${open.payment.paidAt ? ` · ${formatDate(open.payment.paidAt)}` : ''}`
+              : 'None (demo checkout): confirm payment with the buyer'}</dd>
           </dl>
+          {open.payment?.lastError && <p className="ak-muted" role="alert"><FiAlertCircle /> {open.payment.lastError}</p>}
           <div className="ak-form-grid">
             <Field label="Payment status"><select value={open.paymentStatus} disabled={busy} onChange={(e) => update(open, { paymentStatus: e.target.value })}>{PAYMENT.map((s) => <option key={s}>{s}</option>)}</select></Field>
-            <Field label="Order status"><select value={open.orderStatus} disabled={busy} onChange={(e) => update(open, { orderStatus: e.target.value })}>{ORDER.map((s) => <option key={s}>{s}</option>)}</select></Field>
+            <Field label="Order status" hint={open.orderStatus === 'Cancelled' ? 'Cancelled orders stay closed; its items went back on sale' : 'Cancelling puts the items back in stock'}>
+              <select value={open.orderStatus} disabled={busy || open.orderStatus === 'Cancelled'}
+                onChange={(e) => (e.target.value === 'Cancelled' ? setCancelling(open) : update(open, { orderStatus: e.target.value }))}>
+                {ORDER.filter((s) => !(open.orderStatus === 'Fulfilled' && s === 'Cancelled')).map((s) => <option key={s}>{s}</option>)}
+              </select>
+            </Field>
           </div>
         </Modal>
+      )}
+      {cancelling && (
+        <ConfirmDialog
+          title="Cancel this order?"
+          message={`Order ${cancelling.reference || ''} will be closed for good and its ${cancelling.items?.reduce((n, i) => n + i.qty, 0) || 0} item(s) go back on sale.${cancelling.paymentStatus === 'Paid' ? ' It is marked Paid: refund the buyer and set the payment to Refunded.' : ''}`}
+          confirmLabel="Cancel order"
+          danger
+          busy={busy}
+          onCancel={() => setCancelling(null)}
+          onConfirm={async () => { await update(cancelling, { orderStatus: 'Cancelled' }); setCancelling(null) }}
+        />
       )}
     </>
   )

@@ -1365,3 +1365,98 @@ button.ps-fp-zone { font: inherit; padding: 0; }
 @media (max-width: 700px) {
   .ps-bece-row { grid-template-columns: 22px minmax(0, 1fr) 104px 28px; }
 }
+
+/* ═══════════════════════════════════════════
+   ADMISSION TOKEN GATE
+═══════════════════════════════════════════ */
+.ps-gate {
+  max-width: 520px;
+  margin: 0 auto;
+}
+
+.ps-gate__card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.ps-gate__icon {
+  width: 48px;
+  height: 48px;
+  border-radius: 14px;
+  display: grid;
+  place-items: center;
+  background: color-mix(in srgb, var(--color-accent) 14%, transparent);
+  color: var(--color-accent);
+  font-size: 1.35rem;
+  margin-bottom: 4px;
+}
+
+.ps-gate__card .ps-stage-sub { margin-bottom: 8px; }
+
+.ps-gate__token {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 1.15rem;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+}
+
+.ps-gate__submit {
+  margin-top: 6px;
+  justify-content: center;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.ps-gate__help {
+  margin-top: 14px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border-color);
+}
+
+.ps-gate__help h3 {
+  margin: 0 0 8px;
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: var(--color-text-primary);
+}
+
+.ps-gate__help p {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  margin: 0 0 8px;
+  font-size: 0.82rem;
+  line-height: 1.5;
+  color: var(--color-text-muted);
+}
+
+.ps-gate__help svg { flex-shrink: 0; margin-top: 3px; color: var(--color-accent); }
+
+.ps-gate__checking {
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  color: var(--color-text-muted);
+  gap: 10px;
+}
+
+.ps-placement-banner {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 16px;
+  margin-bottom: 16px;
+  border-radius: var(--radius-lg);
+  border: 1px solid color-mix(in srgb, var(--color-success, #16a34a) 35%, transparent);
+  background: color-mix(in srgb, var(--color-success, #16a34a) 8%, var(--background-elevated));
+}
+
+.ps-placement-banner > svg { color: var(--color-success, #16a34a); flex-shrink: 0; font-size: 1.2rem; }
+.ps-placement-banner div { flex: 1; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.ps-placement-banner strong { font-size: 0.9rem; color: var(--color-text-primary); }
+.ps-placement-banner span { font-size: 0.78rem; color: var(--color-text-muted); }
+
+.ps-prog-card:disabled,
+.ps-campus-card:disabled { opacity: 0.4; cursor: not-allowed; }

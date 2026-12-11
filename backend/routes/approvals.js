@@ -61,8 +61,9 @@ router.post('/', requireUser(), submitLimiter, async (req, res) => {
 
     res.status(201).json(approval)
   } catch (err) {
+    if (err.name === 'ValidationError') return res.status(400).json({ error: err.message })
     console.error(err)
-    res.status(500).json({ error: err.message })
+    res.status(500).json({ error: 'Server error' })
   }
 })
 

@@ -14,6 +14,7 @@ const fs       = require('fs')
 const path     = require('path')
 
 const { Student, AchiClass } = require('./schema')
+const { seedPassword } = require('./utils/seedPassword')
 
 // ─── 315 student records ─────────────────────────────────────────────────────
 // Ordered by class: SHS1-GS1(3)…SHS1-GS14(3), SHS1-GA1(3)…SHS1-GA14(3),
@@ -99,7 +100,7 @@ for (const cls of ORDERED_CLASSES) {
     STUDENTS.push({
       studentId,
       username,
-      password:      `Student@${String(idx).padStart(3, '0')}`,
+      password:      seedPassword(10),
       firstName,
       lastName,
       gender,

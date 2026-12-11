@@ -30,6 +30,7 @@ const baseConfig = {
     { key: 'status', label: 'Status', render: (t) => <Pill tone={TONE[t.status]}>{t.status || '—'}</Pill> },
   ],
   recordTitle: (t) => `${t.firstName} ${t.lastName}`,
+  passwordReset: true,
   sections: [
     { title: 'Personal', fields: [
       { name: 'staffId', label: 'Staff ID', readOnly: true },

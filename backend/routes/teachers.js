@@ -2,6 +2,7 @@ const express  = require('express')
 const bcrypt   = require('bcryptjs')
 const { Teacher, AchiClass, Timetable, LessonNote, Subject } = require('../schema')
 const { requireUser, mustBeSelf, loginLimiter, rateLimit, signToken } = require('../middleware/auth')
+const { checkNewPassword, mustChangeResponse } = require('../utils/password')
 const passwordLimiter = rateLimit({ windowMs: 15 * 60 * 1000, max: 8, key: (req) => `${req.ip}|pw` })
 const router   = express.Router()
 
@@ -19,8 +20,8 @@ router.patch('/:username/password', passwordLimiter, async (req, res) => {
 
   if (!currentPassword || !newPassword)
     return res.status(400).json({ error: 'Current and new password are required' })
-  if (newPassword.length < 6)
-    return res.status(400).json({ error: 'New password must be at least 6 characters' })
+  const problem = checkNewPassword(newPassword, currentPassword)
+  if (problem) return res.status(400).json({ error: problem })
 
   try {
     const teacher = await Teacher.findOne({ username: req.params.username })
@@ -30,6 +31,8 @@ router.patch('/:username/password', passwordLimiter, async (req, res) => {
     if (!match) return res.status(401).json({ error: 'Current password is incorrect' })
 
     teacher.password = await bcrypt.hash(newPassword, 10)
+    teacher.mustChangePassword = false
+    teacher.passwordResetRequestedAt = undefined
     // Signs out every other session; this device gets a fresh token.
     teacher.tokenVersion = (teacher.tokenVersion || 0) + 1
     await teacher.save()
@@ -53,6 +56,8 @@ router.post('/login', loginLimiter, async (req, res) => {
     if (!teacher) return res.status(401).json({ error: 'Invalid credentials' })
     const match = await bcrypt.compare(password, teacher.password)
     if (!match) return res.status(401).json({ error: 'Invalid credentials' })
+    if (teacher.mustChangePassword) return res.json(mustChangeResponse('teacher', teacher))
+    if (teacher.passwordResetRequestedAt) await Teacher.updateOne({ _id: teacher._id }, { $unset: { passwordResetRequestedAt: 1 } })
     res.json({
       token:          signToken('teacher', teacher),
       role:           teacher.role,

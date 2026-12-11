@@ -9,6 +9,7 @@ import { useAdminAuth } from '../../contexts/AdminAuthContext'
 import { adminHome } from '../../config/adminRoutes'
 import '../../styles/Login.css'
 import { consumeExpiredNotice } from '../../config/session'
+import { ChooseNewPassword } from '../../components/PasswordRecovery'
 
 
 function Spinner() {
@@ -26,6 +27,8 @@ export default function AdminLogin() {
   const [loading,      setLoading]      = useState(false)
   const [error,        setError]        = useState(() => (consumeExpiredNotice() ? 'Your session has expired. Please sign in again.' : ''))
   const [fieldErrors,  setFieldErrors]  = useState({})
+  const [change,       setChange]       = useState(null) // { ticket, username } after a reset by Management
+  const [forgotHint,   setForgotHint]   = useState(false)
 
   const usernameRef = useRef(null)
 
@@ -65,9 +68,19 @@ export default function AdminLogin() {
     const errs = validate()
     if (Object.keys(errs).length) { setFieldErrors(errs); return }
     setFieldErrors({})
+    await signIn(username.trim(), password)
+  }
+
+  // Also used right after choosing a new password following a reset.
+  const signIn = async (user, pw) => {
     setLoading(true)
     try {
-      const data = await login(username.trim(), password)
+      const data = await login(user, pw)
+      if (data.mustChangePassword) {
+        setChange({ ticket: data.changeTicket, username: data.username })
+        setPassword('')
+        return
+      }
       // Store portal-aware profile for Layout's login-state detection
       localStorage.setItem('signedInProfile', JSON.stringify({
         name:      data.displayName || data.username,
@@ -81,6 +94,19 @@ export default function AdminLogin() {
     } finally {
       setLoading(false)
     }
+  }
+
+  if (change) {
+    return (
+      <ChooseNewPassword
+        ticket={change.ticket}
+        username={change.username}
+        iconClass="sl-icon--admin"
+        buttonClass="sl-btn--admin"
+        onDone={(pw) => { const u = change.username; setChange(null); return signIn(u, pw) }}
+        onCancel={() => setChange(null)}
+      />
+    )
   }
 
   return (
@@ -126,7 +152,15 @@ export default function AdminLogin() {
           </div>
 
           <div className={`sl-field${fieldErrors.password ? ' sl-field--error' : ''}`}>
-            <label htmlFor="adminPassword">Password</label>
+            <div className="sl-label-row">
+              <label htmlFor="adminPassword">Password</label>
+              <button type="button" className="sl-link" onClick={() => setForgotHint((v) => !v)} aria-expanded={forgotHint}>Forgot password?</button>
+            </div>
+            {forgotHint && (
+              <p className="sl-hint" role="note">
+                Ask Management (the Headmaster&apos;s office) to reset it. You&apos;ll get a temporary password and choose a new one when you sign in.
+              </p>
+            )}
             <div className="sl-input-wrap">
               <FiLock className="sl-input-icon" />
               <input

@@ -10,7 +10,7 @@ const app = express();
 connectDB();
 
 // ── Static media ──────────────────────────────────────────────────────────────
-const MEDIA_DIR = process.env.MEDIA_DIR || 'C:\\Users\\HP\\Downloads\\Motown_Media';
+const MEDIA_DIR = process.env.MEDIA_DIR || require('path').join(__dirname, 'media');
 app.use('/media', express.static(MEDIA_DIR));
 
 app.disable('x-powered-by');
@@ -29,7 +29,11 @@ app.use((req, res, next) => {
 });
 
 app.use(cors({ origin: process.env.CLIENT_ORIGIN || 'http://localhost:5173', exposedHeaders: ['X-Auth-Error', 'Retry-After'] }));
-app.use(express.json({ limit: '1mb' }));
+// The payment webhook is signed over the exact bytes sent, so keep them.
+app.use(express.json({
+  limit: '1mb',
+  verify: (req, res, buf) => { if (req.originalUrl.startsWith('/api/orders/payment/webhook')) req.rawBody = buf },
+}));
 
 // Reads the Bearer token (if any) into req.auth for every route below.
 app.use(require('./middleware/auth').authenticate);
@@ -39,6 +43,8 @@ app.use('/api/gallery',        require('./routes/gallery'));
 app.use('/api/products',       require('./routes/products'));
 app.use('/api/media',          require('./routes/media'));
 app.use('/api/students',       require('./routes/students'));
+app.use('/api/admissions',     require('./routes/admissions'));
+app.use('/api/password',       require('./routes/password'));
 app.use('/api/teachers',       require('./routes/teachers'));
 app.use('/api/announcements',  require('./routes/announcements'));
 app.use('/api/map-locations',  require('./routes/mapLocations'));
@@ -80,6 +86,7 @@ app.use('/api/admin/records',     require('./routes/adminRecords'));
 app.use('/api/admin/files',       require('./routes/adminFiles'));
 app.use('/api/admin/management',  require('./routes/adminManagement'));
 app.use('/api/admin/accounts',    require('./routes/adminAccounts'));
+app.use('/api/admin/placements',  require('./routes/adminPlacements'));
 // House LAST — its /:id wildcard must not swallow any of the above
 app.use('/api/admin/house-ops',   require('./routes/houseOps'));
 app.use('/api/admin/house',       require('./routes/adminHouse'));
@@ -93,6 +100,18 @@ attachSignaling(server);
 server.listen(PORT, () =>
   console.log(`Server running on http://localhost:${PORT}`)
 );
+
+// Online payments that were started but never finished give their stock back
+// after an hour (utils/orders.js). Demo/cash orders are left for the PTA Office.
+const { releaseAbandonedOrders } = require('./utils/orders');
+const { paymentConfig } = require('./utils/payments');
+console.log(`[payments] provider: ${paymentConfig().provider}`);
+setInterval(() => {
+  if (require('mongoose').connection.readyState !== 1) return;
+  releaseAbandonedOrders(60)
+    .then((n) => n && console.log(`[orders] released ${n} unpaid online order(s)`))
+    .catch((err) => console.error('[orders] release failed', err.message));
+}, 10 * 60 * 1000).unref();
 
 // Graceful error: port already in use — print clear message instead of crashing
 server.on('error', (err) => {

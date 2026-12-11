@@ -11,6 +11,7 @@ import '../styles/admin/Management.css'
 import '../styles/PageContent.css'
 import SectionNav from '../components/admin/SectionNav'
 import ReportsDesk from '../components/admin/ReportsDesk'
+import PasswordResetPanel from '../components/admin/PasswordResetPanel'
 
 const PORTALS = ['house', 'academics', 'data', 'domestic', 'chapel', 'library', 'club', 'media', 'pta', 'management', 'accounts']
 const DATA_MODES = ['student', 'teacher', 'infrastructure', 'record']
@@ -202,13 +203,29 @@ function Accounts({ notify, me }) {
           <FormGrid>
             {!editing._id && <Field label="Username"><input className="ak-input" value={editing.username} onChange={(e) => setEditing((f) => ({ ...f, username: e.target.value }))} autoComplete="off" /></Field>}
             <Field label="Display name"><input className="ak-input" value={editing.displayName || ''} onChange={(e) => setEditing((f) => ({ ...f, displayName: e.target.value }))} /></Field>
-            <Field label={editing._id ? 'New password' : 'Password'} hint={editing._id ? 'Leave blank to keep the current one' : 'At least 8 characters'}>
+            {!editing._id && (
+            <Field label="Temporary password" hint="At least 8 characters. They choose their own the first time they sign in">
               <input className="ak-input" type="password" value={editing.password} onChange={(e) => setEditing((f) => ({ ...f, password: e.target.value }))} autoComplete="new-password" />
             </Field>
+            )}
             <Field label="Portal"><select value={editing.portal} onChange={(e) => setEditing((f) => ({ ...f, portal: e.target.value, scope: {} }))} disabled={editing.username === me}>{PORTALS.map((p) => <option key={p}>{p}</option>)}</select></Field>
             <ScopeFields form={editing} setScope={(scope) => setEditing((f) => ({ ...f, scope }))} houses={houses} clubs={clubs} />
           </FormGrid>
           {editing._id && <p className="ak-muted">Their home page: <code>{adminHome(editing.portal, editing.scope)}</code></p>}
+          {editing._id && (editing.username === me
+            ? <p className="ak-muted">Change your own password in Settings → Account &amp; security.</p>
+            : (
+              <PasswordResetPanel
+                key={editing._id}
+                endpoint={`/api/admin/management/users/${editing._id}/reset-password`}
+                record={editing}
+                name={editing.displayName || editing.username}
+                onReset={(u) => {
+                  setEditing((f) => ({ ...f, mustChangePassword: true }))
+                  if (u) setUsers((l) => l.map((x) => (x._id === u._id ? u : x)))
+                }}
+              />
+            ))}
         </Modal>
       )}
       {suspending && <ConfirmDialog title="Suspend this account?" message={`${suspending.displayName || suspending.username} won't be able to sign in until reactivated.`} confirmLabel="Suspend" danger busy={busy} onConfirm={suspend} onCancel={() => setSuspending(null)} />}

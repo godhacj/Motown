@@ -1,101 +1,45 @@
-// NOTE: Route definitions have been moved to `src/App.jsx` to keep a single source of truth.
-// This file intentionally keeps only the imports for reference and tooling convenience.
+// Page components for src/App.jsx (routes are defined there).
+// Every page except the shell and the home page is lazy-loaded, so each
+// becomes its own chunk and a visitor downloads only the pages they open.
+// Layout wraps <Outlet> in <Suspense>.
 
+import { lazy } from 'react'
 import Layout from '../layout/Layout'
-
 import Home from '../pages/Home'
-import Library from '../pages/Library'
-import Management from '../pages/Management'
-import Settings from '../pages/Settings'
-import SignOut from '../pages/SignOut'
-import NotFound from '../pages/NotFound'
 
-// Admin
-import Academics from '../pages/admin/Academics'
-import Club from '../pages/admin/Club'
-import Domestic from '../pages/admin/Domestic'
-import House from '../pages/admin/House'
-import AggreyChapel from '../pages/admin/Chapel/Aggrey-chapel'
-import Catholic from '../pages/admin/Chapel/Catholic'
-import Infrastructure from '../pages/admin/Data/Infrastructure'
-import Records from '../pages/admin/Data/Records'
-import StaffData from '../pages/admin/Data/Staff-data'
-import StudentData from '../pages/admin/Data/Student-data'
-import AdminLibrary from '../pages/admin/Library'
-import Media from '../pages/admin/Media'
-import AdminPtaShop from '../pages/admin/PtaShop'
-import Accounts from '../pages/admin/Accounts'
+export const Library = lazy(() => import('../pages/Library'))
+export const Management = lazy(() => import('../pages/Management'))
+export const Settings = lazy(() => import('../pages/Settings'))
+export const SignOut = lazy(() => import('../pages/SignOut'))
+export const NotFound = lazy(() => import('../pages/NotFound'))
+export const Academics = lazy(() => import('../pages/admin/Academics'))
+export const Club = lazy(() => import('../pages/admin/Club'))
+export const Domestic = lazy(() => import('../pages/admin/Domestic'))
+export const House = lazy(() => import('../pages/admin/House'))
+export const AggreyChapel = lazy(() => import('../pages/admin/Chapel/Aggrey-chapel'))
+export const Catholic = lazy(() => import('../pages/admin/Chapel/Catholic'))
+export const Infrastructure = lazy(() => import('../pages/admin/Data/Infrastructure'))
+export const Records = lazy(() => import('../pages/admin/Data/Records'))
+export const StaffData = lazy(() => import('../pages/admin/Data/Staff-data'))
+export const StudentData = lazy(() => import('../pages/admin/Data/Student-data'))
+export const AdminLibrary = lazy(() => import('../pages/admin/Library'))
+export const Media = lazy(() => import('../pages/admin/Media'))
+export const AdminPtaShop = lazy(() => import('../pages/admin/PtaShop'))
+export const Accounts = lazy(() => import('../pages/admin/Accounts'))
+export const Announcement = lazy(() => import('../pages/advanced/Announcement'))
+export const Chat = lazy(() => import('../pages/advanced/Chat'))
+export const Syllabus = lazy(() => import('../pages/advanced/Syllabus'))
+export const About = lazy(() => import('../pages/core/About'))
+export const Gallery = lazy(() => import('../pages/core/Gallery'))
+export const Map = lazy(() => import('../pages/core/Map'))
+export const Page = lazy(() => import('../pages/core/Page'))
+export const PtaShop = lazy(() => import('../pages/core/PTA-shop'))
+export const Checkout = lazy(() => import('../pages/core/Checkout'))
+export const AdminLogin = lazy(() => import('../pages/Log-in-pages/AdminLogin'))
+export const StudentLogin = lazy(() => import('../pages/Log-in-pages/StudentLogin'))
+export const TeacherLogin = lazy(() => import('../pages/Log-in-pages/TeacherLogin'))
+export const Student = lazy(() => import('../pages/Student/Student'))
+export const ProspectStudent = lazy(() => import('../pages/Student/ProspectStudent'))
+export const Teacher = lazy(() => import('../pages/teacher/teacher'))
 
-// Advanced
-import Announcement from '../pages/advanced/Announcement'
-import Chat from '../pages/advanced/Chat'
-import Syllabus from '../pages/advanced/Syllabus'
-
-// Core
-import About from '../pages/core/About'
-import Gallery from '../pages/core/Gallery'
-import Map from '../pages/core/Map'
-import Page from '../pages/core/Page'
-import PtaShop from '../pages/core/PTA-shop'
-import Checkout from '../pages/core/Checkout'
-
-// Logins
-import AdminLogin from '../pages/Log-in-pages/AdminLogin'
-import StudentLogin from '../pages/Log-in-pages/StudentLogin'
-import TeacherLogin from '../pages/Log-in-pages/TeacherLogin'
-
-// Student / Teacher
-import Student from '../pages/Student/Student'
-import ProspectStudent from '../pages/Student/ProspectStudent'
-import Teacher from '../pages/teacher/teacher'
-
-// End of imports — no route configuration here. (See src/App.jsx)
-
-export {
-  Layout,
-  Home,
-  Library,
-  Management,
-  Settings,
-  SignOut,
-  NotFound,
-
-  // Admin
-  Academics,
-  Club,
-  Domestic,
-  House,
-  AggreyChapel,
-  Catholic,
-  Infrastructure,
-  Records,
-  StaffData,
-  StudentData,
-  AdminLibrary,
-  Media,
-  AdminPtaShop,
-  Accounts,
-
-  // Advanced
-  Announcement,
-  Chat,
-  Syllabus,
-
-  // Core
-  About,
-  Gallery,
-  Map,
-  Page,
-  PtaShop,
-  Checkout,
-
-  // Logins
-  AdminLogin,
-  StudentLogin,
-  TeacherLogin,
-
-  // Student / Teacher
-  Student,
-  ProspectStudent,
-  Teacher
-} 
+export { Layout, Home }

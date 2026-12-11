@@ -9,6 +9,8 @@
  * POST /users             — create a new AdminUser
  * PATCH /users/:id        — update AdminUser (change portal, scope, status)
  * DELETE /users/:id       — suspend (soft delete) an AdminUser
+ * POST /users/:id/reset-password — temporary password, shown once; the user
+ *                           chooses a new one at their next sign-in
  * GET  /approvals         — all pending approvals across all portals
  */
 
@@ -20,6 +22,7 @@ const {
   Approval, LibraryResource, ClearanceItem,
 } = require('../schema')
 const { requireAdminPortal } = require('../middleware/adminAuth')
+const { resetToTemporary } = require('../utils/password')
 
 const router = express.Router()
 const guard  = requireAdminPortal('management')
@@ -100,6 +103,7 @@ router.post('/users', guard, async (req, res) => {
       displayName: displayName || username,
       scope:       scope || {},
       status:      'active',
+      mustChangePassword: true,   // they pick their own at first sign-in
     })
 
     const { password: _, ...safe } = user.toObject()
@@ -116,10 +120,14 @@ router.patch('/users/:id', guard, async (req, res) => {
     if (!mongoose.isValidObjectId(req.params.id)) {
       return res.status(400).json({ error: 'Invalid user ID' })
     }
-    const { password, _id, __v, tokenVersion, ...safe } = req.body
+    const { password, _id, __v, tokenVersion, mustChangePassword, ...safe } = req.body
     // Allow password reset via this route — hash if provided. A reset (or a
     // suspension) signs that account out of every session.
-    if (password) safe.password = await bcrypt.hash(password, 10)
+    if (password) {
+      safe.password = await bcrypt.hash(password, 10)
+      // A password set by Management is temporary unless it's their own.
+      safe.mustChangePassword = String(req.adminUser._id) !== String(req.params.id)
+    }
     const revoke = !!password || safe.status === 'suspended'
 
     const user = await AdminUser.findByIdAndUpdate(
@@ -133,6 +141,22 @@ router.patch('/users/:id', guard, async (req, res) => {
   } catch (err) {
     console.error(err)
     res.status(500).json({ error: err.message })
+  }
+})
+
+// POST /api/admin/management/users/:id/reset-password
+router.post('/users/:id/reset-password', guard, async (req, res) => {
+  try {
+    if (!mongoose.isValidObjectId(req.params.id)) return res.status(400).json({ error: 'Invalid user ID' })
+    if (String(req.adminUser._id) === req.params.id) {
+      return res.status(400).json({ error: 'Change your own password in Settings → Account & security' })
+    }
+    const r = await resetToTemporary(AdminUser, req.params.id)
+    if (!r) return res.status(404).json({ error: 'AdminUser not found' })
+    res.json({ username: r.doc.username, temporaryPassword: r.password, user: r.doc })
+  } catch (err) {
+    console.error(err)
+    res.status(500).json({ error: 'Server error' })
   }
 })
 

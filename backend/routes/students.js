@@ -2,34 +2,23 @@ const express    = require('express')
 const crypto     = require('crypto')
 const bcrypt     = require('bcryptjs')
 const Student    = require('../models/Student')
-const { Assessment, Attendance, Achievement, Clearance, Counter } = require('../schema')
+const { Assessment, Attendance, Achievement, Clearance } = require('../schema')
 const { cleanApplication } = require('../utils/application')
 const {
   PasskeyError, registrationOptions, verifyRegistration, sealPasskey, openPasskey,
   authenticationOptions, verifyAuthentication, publicPasskeys,
 } = require('../utils/passkeys')
+const { nextProspectStudentId, syncApplicantCounter } = require('../utils/applicantId')
+const PlacedStudent = require('../models/PlacedStudent')
+const { resolveTicket } = require('./admissions')
 const { requireUser, mustBeSelf, loginLimiter, rateLimit, signToken } = require('../middleware/auth')
+const { checkNewPassword, mustChangeResponse } = require('../utils/password')
 const passwordLimiter = rateLimit({ windowMs: 15 * 60 * 1000, max: 8, key: (req) => `${req.ip}|pw` })
 // Generous enough for a school computer lab sharing one IP address.
 const applyLimiter = rateLimit({ windowMs: 60 * 60 * 1000, max: 30, message: 'Too many applications from this connection. Please try again later.' })
 const router     = express.Router()
 
 // ─── Applicant credential + house-assignment helpers ───────────────────────
-
-// Atomic counter. The first time it runs (or if the counter was lost) it is
-// seeded from the highest *numeric* ACH-P id already in use, so ids keep going
-// past ACH-P-999 instead of colliding (a text sort puts 999 after 1000).
-const PROSPECT_PREFIX = 'ACH-P-'
-async function nextProspectStudentId() {
-  const exists = await Counter.findOne({ _id: 'prospectStudentId' }).lean()
-  if (!exists) {
-    const rows = await Student.find({ studentId: /^ACH-P-\d+$/ }).select('studentId').lean()
-    const max = rows.reduce((m, r) => Math.max(m, parseInt(r.studentId.slice(PROSPECT_PREFIX.length), 10) || 0), 0)
-    await Counter.findOneAndUpdate({ _id: 'prospectStudentId' }, { $max: { seq: max } }, { upsert: true })
-  }
-  const c = await Counter.findOneAndUpdate({ _id: 'prospectStudentId' }, { $inc: { seq: 1 } }, { new: true, upsert: true }).lean()
-  return `${PROSPECT_PREFIX}${String(c.seq).padStart(3, '0')}`
-}
 
 function randomPassword() {
   // 8-char alphanumeric, no ambiguous look-alike characters (0/O, 1/I/l)
@@ -40,18 +29,35 @@ function randomPassword() {
 }
 
 // POST /api/students/apply — online admission application.
+// Needs the application ticket from POST /api/admissions/verify (the placed
+// student's admission token). The placement list decides index number,
+// programme, residence and gender; the form can't change those.
 // Creates the applicant's account (they sign in to follow their application)
 // with admission.status 'Pending'; the admissions office decides in
 // Admin → Data → Student data → Applications.
 router.post('/apply', applyLimiter, async (req, res) => {
-  const body = req.body || {}
+  const body = { ...(req.body || {}) }
+
+  let gate
+  try { gate = await resolveTicket(body.applicationTicket) } catch (err) {
+    console.error(err)
+    return res.status(500).json({ error: 'Server error' })
+  }
+  if (gate.error) return res.status(gate.status).json({ error: gate.error, needsToken: true })
+  const placement = gate.placement
+
+  body.jhsIndex = placement.jhsIndex
+  if (placement.programme) body.program = placement.programme
+  if (placement.residence) body.campus = placement.residence
+  if (placement.gender) body.gender = placement.gender
+
   const { data, errors } = cleanApplication(body)
   if (Object.keys(errors).length) {
     return res.status(400).json({ error: 'Please complete all required fields', errors })
   }
 
+  // One application per BECE index number.
   try {
-    // One application per BECE index number.
     const dup = await Student.findOne({ jhsIndex: data.jhsIndex, admission: { $exists: true } }).select('studentId').lean()
     if (dup) {
       return res.status(409).json({
@@ -59,7 +65,21 @@ router.post('/apply', applyLimiter, async (req, res) => {
         errors: { jhsIndex: 'Already used for an application' },
       })
     }
+  } catch (err) {
+    console.error(err)
+    return res.status(500).json({ error: 'Server error' })
+  }
 
+  // Claim the token before creating anything, so two submissions with the
+  // same token can't both succeed.
+  const claimed = await PlacedStudent.findOneAndUpdate(
+    { _id: placement._id, status: 'token-issued', 'token.version': gate.ticketVersion },
+    { $set: { status: 'used', 'application.submittedAt': new Date() } },
+  ).catch(() => null)
+  if (!claimed) return res.status(409).json({ error: 'This admission token has already been used or replaced.', needsToken: true })
+
+  let student = null
+  try {
     let passkey = null
     if (body.passkey) {
       passkey = openPasskey(body.passkey)
@@ -72,35 +92,56 @@ router.post('/apply', applyLimiter, async (req, res) => {
     const hashedPassword = await bcrypt.hash(plainPassword, 10)
     const { housingGenderOverride, ...fields } = data
 
-    // IDs are sequential; retry if two applications grab the same one.
-    let student
+    const studentId = await nextProspectStudentId()
+    student = new Student({
+      ...fields,
+      username: studentId,
+      password: hashedPassword,
+      studentId,
+      indexNumber: placement.jhsIndex,
+      fingerprint: passkey ? 'passkey' : null,
+      passkeys: passkey ? [passkey] : undefined,
+      isProspect: true,
+      status: 'Inactive',
+      admission: { status: 'Pending', submittedAt: new Date(), housingPool: housingGenderOverride },
+    })
+
+    // The counter is atomic, but an ACH-P id inserted some other way (seed
+    // script, manual import) can still clash: resync the counter and retry.
     for (let attempt = 0; ; attempt++) {
-      const studentId = await nextProspectStudentId()
-      student = new Student({
-        ...fields,
-        username: studentId,
-        password: hashedPassword,
-        studentId,
-        fingerprint: passkey ? 'passkey' : null,
-        passkeys: passkey ? [passkey] : undefined,
-        isProspect: true,
-        status: 'Inactive',
-        admission: { status: 'Pending', submittedAt: new Date(), housingPool: housingGenderOverride },
-      })
-      try { await student.save(); break } catch (e) {
-        if (e?.code === 11000 && attempt < 4) continue
-        throw e
+      try {
+        await student.save()
+        break
+      } catch (err) {
+        const idClash = err.code === 11000 && /studentId|username/.test(err.message)
+        if (!idClash || attempt >= 4) throw err
+        await syncApplicantCounter()
+        const nextId = await nextProspectStudentId()
+        student.studentId = nextId
+        student.username  = nextId
       }
     }
 
+    await PlacedStudent.updateOne(
+      { _id: placement._id },
+      { $set: { 'application.studentRef': student._id, 'application.studentId': student.studentId } },
+    )
+
     res.status(201).json({
       studentId: student.studentId,
-      username: student.studentId,
+      username: student.username,
       password: plainPassword,
       admission: { status: 'Pending' },
       passkey: !!passkey,
     })
   } catch (err) {
+    // Nothing was saved: give the token back so the student can try again.
+    if (!student || student.isNew) {
+      await PlacedStudent.updateOne(
+        { _id: placement._id, status: 'used' },
+        { $set: { status: 'token-issued' }, $unset: { application: 1 } },
+      ).catch((e) => console.error('could not release placement token', e.message))
+    }
     if (err instanceof PasskeyError) return res.status(400).json({ error: err.message, errors: { passkey: err.message } })
     console.error(err)
     res.status(500).json({ error: 'Server error' })
@@ -201,8 +242,8 @@ router.patch('/:studentId/password', passwordLimiter, async (req, res) => {
 
   if (!currentPassword || !newPassword)
     return res.status(400).json({ error: 'Current and new password are required' })
-  if (newPassword.length < 6)
-    return res.status(400).json({ error: 'New password must be at least 6 characters' })
+  const problem = checkNewPassword(newPassword, currentPassword)
+  if (problem) return res.status(400).json({ error: problem })
 
   try {
     const student = await Student.findOne({ studentId: req.params.studentId })
@@ -212,6 +253,8 @@ router.patch('/:studentId/password', passwordLimiter, async (req, res) => {
     if (!match) return res.status(401).json({ error: 'Current password is incorrect' })
 
     student.password = await bcrypt.hash(newPassword, 10)
+    student.mustChangePassword = false
+    student.passwordResetRequestedAt = undefined
     // Signs out every other session; this device gets a fresh token.
     student.tokenVersion = (student.tokenVersion || 0) + 1
     await student.save()
@@ -251,6 +294,10 @@ router.post('/login', loginLimiter, async (req, res) => {
     const match = await bcrypt.compare(password, student.password)
     if (!match)
       return res.status(401).json({ error: 'Invalid username or password' })
+
+    if (student.mustChangePassword) return res.json(mustChangeResponse('student', student))
+    // They remembered it after all: drop a waiting "forgot password" request.
+    if (student.passwordResetRequestedAt) await Student.updateOne({ _id: student._id }, { $unset: { passwordResetRequestedAt: 1 } })
 
     res.json(loginPayload(student))
   } catch (err) {

@@ -180,7 +180,7 @@ function ChangePasswordForm({ session }) {
     e.preventDefault()
     setError('')
     if (!currentPassword) { setError('Enter your current password'); return }
-    if (newPassword.length < 6) { setError('New password must be at least 6 characters'); return }
+    if (newPassword.length < 8) { setError('New password must be at least 8 characters'); return }
     if (newPassword !== confirm) { setError('New passwords do not match'); return }
 
     setSaving(true)
@@ -210,7 +210,7 @@ function ChangePasswordForm({ session }) {
       <div className="sett-pw-field">
         <label htmlFor="sett-pw-new">New password</label>
         <input id="sett-pw-new" type="password" className="sett-input" value={newPassword}
-          onChange={e => setNewPassword(e.target.value)} placeholder="At least 6 characters" autoComplete="new-password" />
+          onChange={e => setNewPassword(e.target.value)} placeholder="At least 8 characters" autoComplete="new-password" />
       </div>
       <div className="sett-pw-field">
         <label htmlFor="sett-pw-confirm">Confirm new password</label>

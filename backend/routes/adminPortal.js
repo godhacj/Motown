@@ -12,6 +12,7 @@ const bcrypt   = require('bcryptjs')
 const { AdminUser, Student } = require('../schema')
 const { requireAdminAny } = require('../middleware/adminAuth')
 const { loginLimiter, rateLimit, signToken } = require('../middleware/auth')
+const { checkNewPassword, mustChangeResponse } = require('../utils/password')
 const passwordLimiter = rateLimit({ windowMs: 15 * 60 * 1000, max: 8, key: (req) => `${req.ip}|pw` })
 const router   = express.Router()
 
@@ -30,6 +31,8 @@ router.post('/login', loginLimiter, async (req, res) => {
 
     const match = await bcrypt.compare(password, user.password)
     if (!match) return res.status(401).json({ error: 'Invalid credentials' })
+
+    if (user.mustChangePassword) return res.json(mustChangeResponse('admin', user))
 
     // Signed, expiring session token (middleware/auth.js)
     const token = signToken('admin', user)
@@ -59,8 +62,8 @@ router.patch('/password', passwordLimiter, requireAdminAny, async (req, res) => 
 
   if (!currentPassword || !newPassword)
     return res.status(400).json({ error: 'Current and new password are required' })
-  if (newPassword.length < 6)
-    return res.status(400).json({ error: 'New password must be at least 6 characters' })
+  const problem = checkNewPassword(newPassword, currentPassword)
+  if (problem) return res.status(400).json({ error: problem })
 
   try {
     const user = await AdminUser.findById(req.adminUser._id)
@@ -70,6 +73,7 @@ router.patch('/password', passwordLimiter, requireAdminAny, async (req, res) => 
     if (!match) return res.status(401).json({ error: 'Current password is incorrect' })
 
     user.password = await bcrypt.hash(newPassword, 10)
+    user.mustChangePassword = false
     // Signs out every other session; this device gets a fresh token.
     user.tokenVersion = (user.tokenVersion || 0) + 1
     await user.save()

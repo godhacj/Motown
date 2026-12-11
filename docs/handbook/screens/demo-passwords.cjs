@@ -1,0 +1,13 @@
+const path = require('path')
+const B = path.resolve(__dirname, '../../../backend')
+const mongoose = require(path.join(B, 'node_modules/mongoose')); const bcrypt = require(path.join(B, 'node_modules/bcryptjs'))
+;(async () => {
+  await mongoose.connect('mongodb://127.0.0.1:27999/motown')
+  const { AdminUser, Student, Teacher } = require(path.join(B, 'schema'))
+  const h = await bcrypt.hash('Demo@12345', 10)
+  for (const M of [AdminUser, Student, Teacher]) await M.updateMany({}, { $set: { password: h, mustChangePassword: false } })
+  console.log((await AdminUser.find({}, 'username portal scope').lean()).map(a => `${a.username}:${a.portal}:${JSON.stringify(a.scope||{})}`).join('\n'))
+  console.log((await Student.find({}, 'studentId username').limit(3).lean()))
+  console.log((await Teacher.find({}, 'teacherId username').limit(3).lean()))
+  await mongoose.disconnect()
+})()

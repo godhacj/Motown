@@ -18,6 +18,8 @@ import {
 import { Icons } from '../../assets/icons'
 import '../../styles/Student/ProspectStudent.css'
 import { storeRenewedToken } from '../../config/session'
+import PlacementGate from './PlacementGate'
+import { readTicket, saveTicket } from './admissionTicket'
 
 /* ─────────────────────────────────────────────
    STAGE CONFIG — drives the notch nav
@@ -296,7 +298,7 @@ function StageBiometric({ form, setForm, errors }) {
 /* ─────────────────────────────────────────────
    STAGE 2 — PERSONAL INFO
 ───────────────────────────────────────────── */
-function StagePersonal({ form, setForm, errors }) {
+function StagePersonal({ form, setForm, errors, locked = {} }) {
   const set = (key) => (e) => setForm(p => ({ ...p, [key]: e.target.value }))
   const setBool = (key) => (v) => setForm(p => ({ ...p, [key]: v }))
 
@@ -321,8 +323,8 @@ function StagePersonal({ form, setForm, errors }) {
         <Field label="Date of Birth *" error={errors.dob}>
           <Input type="date" value={form.dob} onChange={set('dob')} min={dobBounds().min} max={dobBounds().max} />
         </Field>
-        <Field label="Gender *" error={errors.gender}>
-          <Select value={form.gender} onChange={set('gender')} options={GENDERS} placeholder="Select gender" />
+        <Field label="Gender *" error={errors.gender} hint={locked.gender ? 'From your school placement' : undefined}>
+          <Select value={form.gender} onChange={set('gender')} options={GENDERS} placeholder="Select gender" disabled={locked.gender} />
         </Field>
       </div>
 
@@ -466,7 +468,7 @@ function StageGuardian({ form, setForm, errors }) {
 /* ─────────────────────────────────────────────
    STAGE 4 — EXAMINATION RECORD
 ───────────────────────────────────────────── */
-function StageExamination({ form, setForm, errors }) {
+function StageExamination({ form, setForm, errors, locked = {} }) {
   const set = (key) => (e) => setForm(p => ({ ...p, [key]: e.target.value }))
 
   const setResult = (idx, key) => (e) => {
@@ -489,8 +491,8 @@ function StageExamination({ form, setForm, errors }) {
       <p className="ps-stage-sub">Provide your BECE details and results from your Junior High School.</p>
 
       <div className="ps-grid ps-grid--2">
-        <Field label="BECE Index Number *" error={errors.jhsIndex} hint="As printed on your BECE results slip">
-          <Input value={form.jhsIndex} onChange={set('jhsIndex')} placeholder="e.g. 0123456789" inputMode="numeric" />
+        <Field label="BECE Index Number *" error={errors.jhsIndex} hint={locked.jhsIndex ? 'Verified with your admission token' : 'As printed on your BECE results slip'}>
+          <Input value={form.jhsIndex} onChange={set('jhsIndex')} placeholder="e.g. 0123456789" inputMode="numeric" disabled={locked.jhsIndex} />
         </Field>
         <Field label="Previous School *" error={errors.previousSchool}>
           <Input value={form.previousSchool} onChange={set('previousSchool')} placeholder="School name" />
@@ -545,7 +547,7 @@ function StageExamination({ form, setForm, errors }) {
 /* ─────────────────────────────────────────────
    STAGE 5 — PROGRAMME
 ───────────────────────────────────────────── */
-function StageProgram({ form, setForm, errors }) {
+function StageProgram({ form, setForm, errors, locked = {} }) {
   const PROG_DETAILS = {
     'General Science':  { icon: '🔬', desc: 'Core Sciences · Elective Maths · Physics · Chemistry · Biology' },
     'General Arts':     { icon: '📜', desc: 'Literature · History · Government · Economics · Social Studies' },
@@ -557,7 +559,9 @@ function StageProgram({ form, setForm, errors }) {
   return (
     <div className="ps-stage">
       <h2 className="ps-stage-title">Programme of Choice</h2>
-      <p className="ps-stage-sub">Select the department of study you wish to pursue at Achimota School.</p>
+      <p className="ps-stage-sub">{locked.program
+        ? 'You were placed in this programme by the school placement system. To change it, contact the admissions office.'
+        : 'Select the department of study you wish to pursue at Achimota School.'}</p>
       {errors.program && <div className="ps-stage-err"><FiAlertCircle size={14} /> {errors.program}</div>}
 
       <div className="ps-prog-grid">
@@ -569,6 +573,7 @@ function StageProgram({ form, setForm, errors }) {
               key={prog}
               className={`ps-prog-card${active ? ' ps-prog-card--active' : ''}`}
               onClick={() => setForm(p => ({ ...p, program: prog }))}
+              disabled={locked.program && !active}
               aria-pressed={active}
             >
               <span className="ps-prog-icon">{det.icon}</span>
@@ -586,7 +591,7 @@ function StageProgram({ form, setForm, errors }) {
 /* ─────────────────────────────────────────────
    STAGE 6 — CAMPUS
 ───────────────────────────────────────────── */
-function StageCampus({ form, setForm, errors }) {
+function StageCampus({ form, setForm, errors, locked = {} }) {
   const OPTIONS = [
     { value: 'Day',      icon: '☀️', title: 'Day Student', desc: 'Commute from home daily. You are responsible for your own meals and accommodation outside school.' },
     { value: 'Boarding', icon: '🏠', title: 'Boarding Student', desc: 'Live on campus in school dormitories. Meals and supervised study are provided.' },
@@ -595,7 +600,9 @@ function StageCampus({ form, setForm, errors }) {
   return (
     <div className="ps-stage">
       <h2 className="ps-stage-title">Campus Type</h2>
-      <p className="ps-stage-sub">Choose whether you will be a day student or a boarding student.</p>
+      <p className="ps-stage-sub">{locked.campus
+        ? 'Your residential status was set by the school placement system. To change it, contact the admissions office.'
+        : 'Choose whether you will be a day student or a boarding student.'}</p>
       {errors.campus && <div className="ps-stage-err"><FiAlertCircle size={14} /> {errors.campus}</div>}
 
       <div className="ps-campus-grid">
@@ -606,6 +613,7 @@ function StageCampus({ form, setForm, errors }) {
               key={o.value}
               className={`ps-campus-card${active ? ' ps-campus-card--active' : ''}`}
               onClick={() => setForm(p => ({ ...p, campus: o.value }))}
+              disabled={locked.campus && !active}
               aria-pressed={active}
             >
               <span className="ps-campus-icon">{o.icon}</span>
@@ -874,7 +882,7 @@ function ChangePasswordPanel({ studentId, currentPassword, onChanged }) {
 
   const submit = async () => {
     setError('')
-    if (newPassword.length < 6) { setError('New password must be at least 6 characters'); return }
+    if (newPassword.length < 8) { setError('New password must be at least 8 characters'); return }
     if (newPassword !== confirm) { setError('Passwords do not match'); return }
 
     setSaving(true)
@@ -898,7 +906,7 @@ function ChangePasswordPanel({ studentId, currentPassword, onChanged }) {
   return (
     <div className="ps-pw-panel">
       <Field label="New Password" error={error && error.toLowerCase().includes('new') ? error : undefined}>
-        <Input type="password" value={newPassword} onChange={e => setNewPassword(e.target.value)} placeholder="At least 6 characters" />
+        <Input type="password" value={newPassword} onChange={e => setNewPassword(e.target.value)} placeholder="At least 8 characters" />
       </Field>
       <Field label="Confirm New Password">
         <Input type="password" value={confirm} onChange={e => setConfirm(e.target.value)} placeholder="Re-enter new password" />
@@ -1098,6 +1106,59 @@ const isEmptyForm = (f) => !f.passportPhotoUrl && !f.firstName && !f.lastName &&
 /* ─────────────────────────────────────────────
    MAIN PAGE
 ───────────────────────────────────────────── */
+/* ─────────────────────────────────────────────
+   PLACEMENT — prefill from the verified token
+───────────────────────────────────────────── */
+const titleCase = (w) => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase()
+
+// Placement lists usually write "SURNAME Firstname Other"; all-capital lists
+// put the surname first; otherwise assume "Firstname Other Surname".
+function splitPlacementName(fullName) {
+  const parts = String(fullName || '').trim().split(/\s+/).filter(Boolean)
+  if (parts.length < 2) return { firstName: '', middleName: '', lastName: titleCase(parts[0] || '') }
+  const isCaps = (w) => w.length > 1 && w === w.toUpperCase()
+  const caps = parts.filter(isCaps)
+  let last, rest
+  if (caps.length && caps.length < parts.length) { last = caps; rest = parts.filter((w) => !isCaps(w)) }
+  else if (caps.length === parts.length) { last = [parts[0]]; rest = parts.slice(1) }
+  else { last = [parts[parts.length - 1]]; rest = parts.slice(0, -1) }
+  return { firstName: titleCase(rest[0] || ''), middleName: rest.slice(1).map(titleCase).join(' '), lastName: last.map(titleCase).join(' ') }
+}
+
+function applyPlacement(form, p) {
+  const names = splitPlacementName(p.fullName)
+  return {
+    ...form,
+    firstName: form.firstName || names.firstName,
+    middleName: form.middleName || names.middleName,
+    lastName: form.lastName || names.lastName,
+    jhsIndex: p.jhsIndex,
+    gender: p.gender || form.gender,
+    program: p.programme || form.program,
+    campus: p.residence || form.campus,
+    previousSchool: form.previousSchool || p.jhsSchool || '',
+  }
+}
+
+function PlacementBanner({ placement, onSwitch }) {
+  const facts = [
+    `Index ${placement.jhsIndex}`,
+    placement.programme,
+    placement.residence,
+    placement.placementYear && `Placement ${placement.placementYear}`,
+  ].filter(Boolean)
+  return (
+    <div className="ps-placement-banner">
+      <FiCheckCircle aria-hidden="true" />
+      <div>
+        <strong>Placement verified: {placement.fullName}</strong>
+        <span>{facts.join(' · ')}</span>
+      </div>
+      <button type="button" className="ps-btn ps-btn--ghost ps-btn--sm" onClick={onSwitch}>Not you?</button>
+    </div>
+  )
+}
+
 export default function ProspectStudent() {
   const { setSideMenu, setSearchConfig, setNotchText, applyNotchTabs, setNotchActiveTab } = useOutletContext()
 
@@ -1111,7 +1172,57 @@ export default function ProspectStudent() {
   const [submitResult, setSubmitResult] = useState(null)
   const scrollRef = useRef(null)
 
-  /* Wire up the notch tab-nav on mount */
+  // Admission-token gate: 'checking' a saved ticket, showing the 'gate', or 'ready'.
+  const [gate, setGate]           = useState(() => (readTicket() ? 'checking' : 'gate'))
+  const [gateError, setGateError] = useState('')
+  const [placement, setPlacement] = useState(null)
+  const [ticket, setTicket]       = useState(() => readTicket())
+  const locked = placement
+    ? { jhsIndex: true, gender: !!placement.gender, program: !!placement.programme, campus: !!placement.residence }
+    : {}
+
+  const onVerified = useCallback(({ ticket: t, placement: p }) => {
+    setTicket(t)
+    setPlacement(p)
+    setForm((f) => applyPlacement(f, p))
+    setGateError('')
+    setGate('ready')
+  }, [])
+
+  // An expired or replaced token keeps the answers (they're also saved as a
+  // draft); "Not you?" (forget) clears them for the next person.
+  const backToGate = useCallback((message = '', forget = false) => {
+    saveTicket(null)
+    setTicket(null)
+    setPlacement(null)
+    if (forget) {
+      clearDraft()
+      setForm(INIT)
+      setRestored(false)
+      setActiveStage('biometric')
+    }
+    setGateError(message)
+    setGate('gate')
+  }, [])
+
+  // A ticket saved earlier in this browser tab: check it still holds.
+  useEffect(() => {
+    if (gate !== 'checking') return
+    let live = true
+    fetch(`${API}/api/admissions/ticket`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ticket }),
+    })
+      .then(async (res) => ({ ok: res.ok, data: await res.json().catch(() => ({})) }))
+      .then(({ ok, data }) => {
+        if (!live) return
+        if (ok) onVerified({ ticket, placement: data.placement })
+        else backToGate(data.error || '')
+      })
+      .catch(() => live && backToGate('Could not connect to the server. Please try again.'))
+    return () => { live = false }
+  }, [gate, ticket, onVerified, backToGate])
+
+  /* Wire up the notch tab-nav once the token is verified */
   useEffect(() => {
     setNotchText('Application')
     setSearchConfig({ visible: false })
@@ -1128,6 +1239,8 @@ export default function ProspectStudent() {
       { title: 'Student sign-in', to: '/login/student', icon: Icons.profile },
       { title: 'Settings', to: '/settings',      icon: Icons.settings },
     ])
+    if (gate !== 'ready') return
+
     const t = setTimeout(() => {
       applyNotchTabs(STAGES.map(s => ({ label: s.label, value: s.value, icon: s.icon })))
     }, 0)
@@ -1135,7 +1248,7 @@ export default function ProspectStudent() {
       clearTimeout(t)
       applyNotchTabs([])
     }
-  }, [setNotchText, setSearchConfig, setSideMenu, applyNotchTabs])
+  }, [gate, setNotchText, setSearchConfig, setSideMenu, applyNotchTabs])
 
   /* Keep notch active tab in sync with our local stage state */
   useEffect(() => {
@@ -1219,6 +1332,7 @@ export default function ProspectStudent() {
         body: JSON.stringify({
           ...fields,
           jhsIndex: form.jhsIndex.replace(/\s+/g, ''),
+          applicationTicket: ticket,
           passportPhoto: form.passportPhotoUrl,
           beceResults: form.beceResults.filter((r) => r.subject.trim() || r.grade),
           documents: files.filter(f => f.status === 'done').map(f => ({ name: f.name, url: f.url, type: f.type })),
@@ -1228,6 +1342,7 @@ export default function ProspectStudent() {
 
       if (!res.ok) {
         setSubmitting(false)
+        if (data.needsToken) { backToGate(data.error); return }
         const fieldErrs = data.errors || {}
         const first = Object.keys(fieldErrs)[0]
         if (first) {
@@ -1240,6 +1355,7 @@ export default function ProspectStudent() {
       }
 
       clearDraft()
+      saveTicket(null) // the token is spent
       setSubmitResult(data)
       setSubmitting(false)
       scrollRef.current?.scrollTo({ top: 0, behavior: 'smooth' })
@@ -1247,6 +1363,20 @@ export default function ProspectStudent() {
       setSubmitError('Could not connect to the server. Your answers are saved on this device — try again in a moment.')
       setSubmitting(false)
     }
+  }
+
+  if (gate !== 'ready') {
+    return (
+      <div className="ps-shell">
+        <div className="ps-page">
+          <div className="ps-content">
+            {gate === 'checking'
+              ? <div className="ps-gate"><div className="ps-stage ps-gate__card ps-gate__checking"><FiLoader className="ps-spin" /> Checking your admission token…</div></div>
+              : <PlacementGate onVerified={onVerified} initialError={gateError} />}
+          </div>
+        </div>
+      </div>
+    )
   }
 
   const completedStages = STAGES.filter(s => s.value !== 'review' && Object.keys(validateStage(s.value, form)).length === 0).map(s => s.value)
@@ -1277,14 +1407,15 @@ export default function ProspectStudent() {
 
         {/* Stage content */}
         <div className="ps-content">
+          {placement && !submitResult && <PlacementBanner placement={placement} onSwitch={() => backToGate('', true)} />}
           {stageError && <div className="ps-stage-err ps-stage-err--top"><FiAlertCircle size={14} /> {stageError}</div>}
           {submitResult ? <Submitted result={submitResult} onRestart={startOver} /> : <>
             {activeStage === 'biometric'   && <StageBiometric   form={form} setForm={setForm} errors={errors} />}
-            {activeStage === 'personal'    && <StagePersonal    form={form} setForm={setForm} errors={errors} />}
+            {activeStage === 'personal'    && <StagePersonal    form={form} setForm={setForm} errors={errors} locked={locked} />}
             {activeStage === 'guardian'    && <StageGuardian    form={form} setForm={setForm} errors={errors} />}
-            {activeStage === 'examination' && <StageExamination form={form} setForm={setForm} errors={errors} />}
-            {activeStage === 'program'     && <StageProgram     form={form} setForm={setForm} errors={errors} />}
-            {activeStage === 'campus'      && <StageCampus      form={form} setForm={setForm} errors={errors} />}
+            {activeStage === 'examination' && <StageExamination form={form} setForm={setForm} errors={errors} locked={locked} />}
+            {activeStage === 'program'     && <StageProgram     form={form} setForm={setForm} errors={errors} locked={locked} />}
+            {activeStage === 'campus'      && <StageCampus      form={form} setForm={setForm} errors={errors} locked={locked} />}
             {activeStage === 'additional'  && <StageAdditional  form={form} setForm={setForm} errors={errors} />}
             {activeStage === 'essay'       && <StageEssay       form={form} setForm={setForm} errors={errors} />}
             {activeStage === 'review'      && (

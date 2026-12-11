@@ -7,6 +7,7 @@ import API from '../../config/api'
 import { consumeExpiredNotice } from '../../config/session'
 import { MdFingerprint } from 'react-icons/md'
 import { passkeySupport, signInWithPasskey, passkeyMessage } from '../../components/passkey'
+import { ForgotPassword, ChooseNewPassword } from '../../components/PasswordRecovery'
 
 const ID_REGEX = /^[A-Za-z0-9][A-Za-z0-9_-]{2,29}$/
 
@@ -28,9 +29,8 @@ export default function StudentLogin() {
   const [loading,      setLoading]      = useState(false)
   const [error,        setError]        = useState(() => (consumeExpiredNotice() ? 'Your session has expired. Please sign in again.' : ''))
   const [fieldErrors,  setFieldErrors]  = useState({})
-  const [forgotSent,   setForgotSent]   = useState(false)
   const [view,         setView]         = useState('login') // 'login' | 'forgot'
-  const [forgotId,     setForgotId]     = useState('')
+  const [change,       setChange]       = useState(null)    // { ticket, username } after an office reset
 
   const [canPasskey,   setCanPasskey]   = useState(false)
   const idRef = useRef(null)
@@ -102,13 +102,18 @@ export default function StudentLogin() {
     const errs = validate()
     if (Object.keys(errs).length) { setFieldErrors(errs); return }
     setFieldErrors({})
+    await signIn(studentId.trim(), password)
+  }
+
+  // Also used right after choosing a new password following an office reset.
+  const signIn = async (username, pw) => {
     setLoading(true)
 
     try {
       const res = await fetch(`${API}/api/students/login`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ username: studentId.trim(), password }),
+        body: JSON.stringify({ username, password: pw }),
       })
       const data = await res.json()
       if (!res.ok) {
@@ -116,6 +121,13 @@ export default function StudentLogin() {
         setLoading(false)
         return
       }
+      if (data.mustChangePassword) {
+        setChange({ ticket: data.changeTicket, username: data.username })
+        setPassword('')
+        setLoading(false)
+        return
+      }
+      setChange(null)
       saveAndGo(data)
     } catch {
       setError('Could not connect to server. Please try again.')
@@ -123,59 +135,22 @@ export default function StudentLogin() {
     }
   }
 
-  const handleForgot = (e) => {
-    e.preventDefault()
-    if (!forgotId.trim()) return
-    setLoading(true)
-    setTimeout(() => {
-      setLoading(false)
-      setForgotSent(true)
-    }, 1200)
+  if (change) {
+    return (
+      <ChooseNewPassword
+        ticket={change.ticket}
+        username={change.username}
+        iconClass="sl-icon--student"
+        onDone={(pw) => { const u = change.username; setChange(null); return signIn(u, pw) }}
+        onCancel={() => setChange(null)}
+      />
+    )
   }
 
   if (view === 'forgot') {
     return (
-      <div className="sl-shell">
-        <div className="sl-card">
-          <button className="sl-back" onClick={() => { setView('login'); setForgotSent(false); setForgotId('') }}>
-            <FiArrowLeft size={16} /> Back to login
-          </button>
-
-          <div className="sl-icon-wrap sl-icon--student">
-            <FiLock size={28} />
-          </div>
-          <h1 className="sl-title">Reset Password</h1>
-          <p className="sl-subtitle">Enter your Student ID and we'll send reset instructions to your registered email.</p>
-
-          {forgotSent ? (
-            <div className="sl-success">
-              <FiBookOpen size={18} />
-              Reset instructions sent! Check your email.
-            </div>
-          ) : (
-            <form onSubmit={handleForgot} className="sl-form" noValidate>
-              <div className="sl-field">
-                <label htmlFor="forgotId">Student ID</label>
-                <div className="sl-input-wrap">
-                  <FiUser className="sl-input-icon" />
-                  <input
-                    id="forgotId"
-                    type="text"
-                    placeholder="e.g. ACH-S-001"
-                    value={forgotId}
-                    onChange={e => setForgotId(e.target.value)}
-                    disabled={loading}
-                    autoFocus
-                  />
-                </div>
-              </div>
-              <button type="submit" className="sl-btn sl-btn--primary" disabled={loading || !forgotId.trim()}>
-                {loading ? <><Spinner /> Sending…</> : 'Send Reset Link'}
-              </button>
-            </form>
-          )}
-        </div>
-      </div>
+      <ForgotPassword role="student" idLabel="Student ID" placeholder="e.g. ACH-S-001"
+        iconClass="sl-icon--student" onBack={() => setView('login')} />
     )
   }
 

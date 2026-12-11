@@ -3,7 +3,7 @@ import Sidebar from "../components/Sidebar";
 import LoadScreen from "../components/LoadScreen";
 import MessageAlerts from "../components/MessageAlerts.jsx";
 import { Outlet, useLocation } from "react-router-dom";
-import { useState, useEffect, useLayoutEffect, useCallback } from "react";
+import { useState, useEffect, useLayoutEffect, useCallback, Suspense } from "react";
 import { useNotch } from '../contexts/NotchContext.jsx'
 import { useSocket } from '../contexts/SocketContext.jsx'
 import { Icons } from '../assets/icons.js'
@@ -222,6 +222,8 @@ function Layout() {
         activeMenu={activeMenu}
       />
       <MessageAlerts />
+      {/* Pages are lazy-loaded (src/routes/routes.js); the load screen covers the brief wait. */}
+      <Suspense fallback={null}>
       <Outlet context={{
         setIsOpen,
         setSideMenu,
@@ -236,6 +238,7 @@ function Layout() {
         // Topbar visibility
         setHideTopbar,
       }} />
+      </Suspense>
     </div>
     </LoadScreen>
   );

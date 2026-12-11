@@ -1029,8 +1029,10 @@ export default function Student() {
   }, [navigate])
 
   // Initialise sub-tab when part changes
+  // Only when the part changes: `tabs` is rebuilt every render.
   useEffect(() => {
     setActiveTab(tabs ? tabs[0] : null)
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [partIdx])
 
   // Sync notch / side menu

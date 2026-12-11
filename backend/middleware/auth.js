@@ -17,8 +17,9 @@
  *   authenticate                  → global middleware: sets req.auth if a valid token is sent
  *   requireUser(...kinds)         → 401 unless req.auth is one of kinds
  *   mustBeSelf({ params, body, query }) → 403 if a listed identity field names someone else
- *   rateLimit({ windowMs, max, key }) → simple in-memory limiter
+ *   rateLimit({ windowMs, max, key, name }) → limiter backed by MongoDB (in-memory fallback)
  *   authSocket(io)                → socket.io middleware: socket.data.auth from handshake token
+ *   signTicket / verifyTicket     → short-lived signed payloads bound to one purpose
  */
 
 const crypto = require('crypto')
@@ -154,23 +155,89 @@ function mustBeSelf(spec) {
   }
 }
 
-// ── Rate limiting (in-memory, per process) ────────────────────────────────────
-function rateLimit({ windowMs = 15 * 60 * 1000, max = 10, key = (req) => req.ip, message = 'Too many attempts. Please wait a few minutes and try again.' } = {}) {
+// ── Purpose-bound tickets ────────────────────────────────────────────────────
+// Short-lived signed payloads that are not sign-in sessions, e.g. the
+// application ticket issued once a placed student's token is verified.
+// The purpose is part of the signed data, so a ticket for one purpose can
+// never be accepted as another, nor as a session token (those start "v1.").
+function signTicket(purpose, data, ttlSeconds) {
+  const now = Math.floor(Date.now() / 1000)
+  const body = b64url(JSON.stringify({ ...data, pur: purpose, iat: now, exp: now + ttlSeconds }))
+  return `t1.${body}.${hmac(`t1.${purpose}.${body}`)}`
+}
+
+function verifyTicket(purpose, ticket) {
+  if (typeof ticket !== 'string') return null
+  const parts = ticket.split('.')
+  if (parts.length !== 3 || parts[0] !== 't1') return null
+  const expected = hmac(`t1.${purpose}.${parts[1]}`)
+  if (expected.length !== parts[2].length || !crypto.timingSafeEqual(Buffer.from(expected), Buffer.from(parts[2]))) return null
+  let payload
+  try { payload = JSON.parse(Buffer.from(parts[1], 'base64url').toString('utf8')) } catch { return null }
+  if (payload?.pur !== purpose || !(payload.exp > Date.now() / 1000)) return null
+  return payload
+}
+
+// ── Rate limiting ─────────────────────────────────────────────────────────────
+// Counts live in MongoDB (models/RateLimitHit), so they survive restarts and
+// are shared by every server process. If the database can't be reached the
+// limiter falls back to counting in this process rather than letting
+// everything through or blocking everyone.
+function memoryCounter(windowMs) {
   const hits = new Map() // key -> { count, reset }
   const sweep = setInterval(() => {
     const now = Date.now()
     for (const [k, v] of hits) if (v.reset <= now) hits.delete(k)
   }, windowMs)
   sweep.unref?.()
-
-  return (req, res, next) => {
-    const k = key(req)
-    const now = Date.now()
+  return (k, now) => {
     let entry = hits.get(k)
     if (!entry || entry.reset <= now) { entry = { count: 0, reset: now + windowMs }; hits.set(k, entry) }
     entry.count += 1
+    return entry
+  }
+}
+
+// One atomic update: start a new window if the old one has passed, else count.
+async function storeCount(k, now, windowMs) {
+  const mongoose = require('mongoose')
+  if (mongoose.connection.readyState !== 1) throw new Error('database not connected')
+  const RateLimitHit = require('../models/RateLimitHit')
+  const nowDate = new Date(now)
+  const live = { $gt: ['$reset', nowDate] }
+  const doc = await RateLimitHit.collection.findOneAndUpdate(
+    { _id: k },
+    [{ $set: {
+      count: { $cond: [live, { $add: ['$count', 1] }, 1] },
+      reset: { $cond: [live, '$reset', new Date(now + windowMs)] },
+    } }],
+    { upsert: true, returnDocument: 'after' },
+  )
+  return { count: doc.count, reset: doc.reset.getTime() }
+}
+
+// name: keeps each limiter's counts apart in the shared store. Defaults to a
+// fingerprint of the limiter's settings; give one when two limiters with the
+// same settings must not share counts.
+function rateLimit({ windowMs = 15 * 60 * 1000, max = 10, key = (req) => req.ip, message = 'Too many attempts. Please wait a few minutes and try again.', name } = {}) {
+  const prefix = name || crypto.createHash('sha1').update(`${windowMs}|${max}|${message}|${key}`).digest('hex').slice(0, 10)
+  const fallback = memoryCounter(windowMs)
+
+  return async (req, res, next) => {
+    const k = `${prefix}:${key(req)}`
+    const now = Date.now()
+    let entry
+    try {
+      entry = await storeCount(k, now, windowMs).catch((err) => {
+        // Two first hits on the same key can race on the upsert; the second retries.
+        if (err.code === 11000) return storeCount(k, now, windowMs)
+        throw err
+      })
+    } catch {
+      entry = fallback(k, now)
+    }
     if (entry.count > max) {
-      res.set('Retry-After', String(Math.ceil((entry.reset - now) / 1000)))
+      res.set('Retry-After', String(Math.max(1, Math.ceil((entry.reset - now) / 1000))))
       return res.status(429).json({ error: message })
     }
     next()
@@ -219,4 +286,4 @@ function openState(sealed, purpose) {
   } catch { return null }
 }
 
-module.exports = { signToken, verifyToken, verifySession, authenticate, requireUser, mustBeSelf, rateLimit, loginLimiter, authSocket, sealState, openState }
+module.exports = { signToken, verifyToken, signTicket, verifyTicket, verifySession, authenticate, requireUser, mustBeSelf, rateLimit, loginLimiter, authSocket, sealState, openState }

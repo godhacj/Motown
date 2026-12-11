@@ -3,7 +3,7 @@ import { useOutletContext, useLocation, useNavigate } from 'react-router-dom'
 import { Icons } from '../../assets/icons'
 import {
   FiChevronLeft, FiShoppingBag, FiTrash2, FiUser,
-  FiMapPin, FiPhone, FiMail, FiChevronDown, FiCreditCard, FiAlertCircle
+  FiMapPin, FiPhone, FiMail, FiChevronDown, FiCreditCard, FiAlertCircle, FiLoader, FiCheck
 } from 'react-icons/fi'
 import API from '../../config/api'
 import '../../styles/core/Checkout.css'
@@ -20,9 +20,9 @@ const DELIVERY_OPTIONS = [
   { id: 'express', label: 'Express Delivery', description: 'Next business day', price: 35 },
 ]
 
-// Online card/MoMo collection needs a payment provider, which isn't connected
-// yet. Orders are placed as "payment pending" and the PTA accounts office
-// marks them paid once the money arrives.
+// Used when online payment (Paystack) isn't switched on: orders are placed as
+// "payment pending" and the PTA accounts office marks them paid once the
+// money arrives.
 const PAYMENT_OPTIONS = [
   { id: 'Mobile Money',  label: 'Mobile Money',      description: 'The PTA accounts office will contact you on your phone to collect payment' },
   { id: 'Cash',          label: 'Cash on pickup',    description: 'Pay at the PTA Office when you collect' },
@@ -49,6 +49,75 @@ function OrderLine({ item, onRemove }) {
   )
 }
 
+// Shown when Paystack sends the buyer back to /pta-shop/checkout?reference=…
+// The server checks with Paystack; a webhook may land a moment later, so
+// a still-pending payment is asked about again a few times.
+function PaymentReturn({ reference, onBack }) {
+  const [state, setState] = useState({ loading: true })
+
+  useEffect(() => {
+    let cancelled = false
+    let tries = 0
+    const check = async () => {
+      tries += 1
+      try {
+        const res = await fetch(`${API}/api/orders/payment/${encodeURIComponent(reference)}`)
+        const data = await res.json().catch(() => ({}))
+        if (cancelled) return
+        if (!res.ok) { setState({ error: data.error || 'We could not find this order.' }); return }
+        const waiting = data.paymentStatus === 'Pending' && data.payment?.status === 'awaiting'
+        if (waiting && tries < 6) { setTimeout(check, 2500); setState({ loading: true, order: data }); return }
+        setState({ order: data })
+      } catch {
+        if (!cancelled) setState({ error: 'Could not connect to the server. Your payment is safe; check again in a moment.' })
+      }
+    }
+    check()
+    return () => { cancelled = true }
+  }, [reference])
+
+  const o = state.order
+  const paid = o?.paymentStatus === 'Paid'
+  const failed = o && !paid && (o.payment?.status === 'failed' || o.payment?.status === 'abandoned' || o.orderStatus === 'Cancelled')
+
+  return (
+    <div className="co-main">
+      <div className="co-scroll">
+        <div className="co-success-page" aria-live="polite">
+          <div className={`co-success-ring${failed || state.error ? ' co-success-ring--warn' : ''}`}>
+            {state.loading ? <FiLoader className="co-spin" /> : paid ? <FiCheck /> : <FiAlertCircle />}
+          </div>
+          {state.loading && <h2 className="co-success-title">Confirming your payment…</h2>}
+          {!state.loading && state.error && <><h2 className="co-success-title">Something went wrong</h2><p className="co-success-detail">{state.error}</p></>}
+          {!state.loading && paid && (
+            <>
+              <h2 className="co-success-title">Payment received</h2>
+              <p className="co-success-detail">
+                Thank you, {o.buyerFirstName}. We received GH₵{o.total.toFixed(2)}{o.payment?.channel === 'mobile_money' ? ' by Mobile Money' : o.payment?.channel === 'card' ? ' by card' : ''}.
+                {o.deliveryMethod === 'school' ? ' Collect your order from the PTA Office during school hours.' : ' Your order will be delivered within the selected timeframe.'}
+              </p>
+            </>
+          )}
+          {!state.loading && failed && (
+            <>
+              <h2 className="co-success-title">Payment not completed</h2>
+              <p className="co-success-detail">No money was taken for this order{o.orderStatus === 'Cancelled' ? ', and it has been cancelled' : ''}. You can go back to the shop and try again.</p>
+            </>
+          )}
+          {!state.loading && o && !paid && !failed && (
+            <>
+              <h2 className="co-success-title">Payment still processing</h2>
+              <p className="co-success-detail">Paystack hasn&apos;t confirmed your payment yet. If money left your account, it will show here shortly; keep your order reference.</p>
+            </>
+          )}
+          {o && <div className="co-success-ref">Order ref: {o.reference}</div>}
+          <button className="co-primary-btn" onClick={onBack}>Back to Shop</button>
+        </div>
+      </div>
+    </div>
+  )
+}
+
 function Field({ label, id, error, children }) {
   return (
     <div className={`co-field${error ? ' co-field--error' : ''}`}>
@@ -70,6 +139,15 @@ export default function Checkout() {
   const [placing, setPlacing] = useState(false)
   const [placeError, setPlaceError] = useState('')
   const [placedOrder, setPlacedOrder] = useState(null)
+  // 'paystack' takes the money online; otherwise the buyer picks how they'll
+  // pay and the PTA accounts office collects it.
+  const [payCfg, setPayCfg] = useState({ provider: 'demo' })
+  const online = payCfg.provider === 'paystack'
+  const returnRef = new URLSearchParams(location.search).get('reference')
+
+  useEffect(() => {
+    fetch(`${API}/api/orders/payment-config`).then((r) => r.json()).then(setPayCfg).catch(() => {})
+  }, [])
 
   const [form, setForm] = useState({
     firstName: '', lastName: '', email: '', phone: '',
@@ -126,7 +204,8 @@ export default function Checkout() {
     setPlacing(true)
     setPlaceError('')
     try {
-      // Only ids and quantities go up; the server prices everything itself.
+      // Only ids and quantities go up; the server prices everything itself
+      // and reserves the stock.
       const res = await fetch(`${API}/api/orders`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -135,21 +214,29 @@ export default function Checkout() {
           buyerEmail: form.email.trim(),
           buyerPhone: form.phone.replace(/\s/g, ''),
           deliveryNote: form.notes.trim() || undefined,
-          delivery: delivery === 'school'
-            ? { option: 'school' }
-            : { option: delivery, address: form.address, city: form.city, region: form.region },
+          deliveryMethod: delivery,
+          deliveryAddress: delivery === 'school' ? undefined : [form.address, form.city, form.region].map(s => s.trim()).filter(Boolean).join(', '),
           items: cart.map(i => ({ productId: i.id, qty: i.qty })),
-          paymentMethod: payment,
+          paymentMethod: online ? undefined : payment,
         }),
       })
       const data = await res.json().catch(() => ({}))
       if (!res.ok) throw new Error(data.error || 'Could not place your order. Please try again.')
+      // Paystack: pay on their page; they send the buyer back here with ?reference=…
+      if (data.payment?.authorizationUrl) { window.location.assign(data.payment.authorizationUrl); return }
+      if (online) throw new Error('Online payment is not available right now. Please try again shortly.')
       setPlacedOrder(data)
+      setPlacing(false)
     } catch (err) {
-      setPlaceError(err.message || 'Could not place your order. Please try again.')
-    } finally {
+      setPlaceError(err.message === 'Failed to fetch'
+        ? 'Could not connect to the server. Your order was not placed. Please try again.'
+        : (err.message || 'Could not place your order. Please try again.'))
       setPlacing(false)
     }
+  }
+
+  if (returnRef) {
+    return <PaymentReturn reference={returnRef} onBack={() => navigate('/pta-shop')} />
   }
 
   if (placedOrder) {
@@ -170,7 +257,7 @@ export default function Checkout() {
                     ? 'the PTA accounts office will contact you with the bank details.'
                     : 'the PTA accounts office will contact you on your phone to collect Mobile Money.'
               }
-              {placedOrder.delivery?.option === 'school'
+              {placedOrder.deliveryMethod === 'school'
                 ? ' You can collect it from the PTA Office during school hours once it is paid.'
                 : ' It will be dispatched once payment is confirmed.'}
             </p>
@@ -262,8 +349,8 @@ export default function Checkout() {
                 </div>
               </section>
 
-              {/* Payment method */}
-              <section className="co-card">
+              {/* Payment method (Paystack offers its own choice of methods) */}
+              {!online && <section className="co-card">
                 <h2 className="co-card__title">
                   <FiCreditCard className="co-card__title-icon" />
                   Payment Method
@@ -284,7 +371,7 @@ export default function Checkout() {
                     </button>
                   ))}
                 </div>
-              </section>
+              </section>}
 
               {/* Delivery address — only when not school pickup */}
               {delivery !== 'school' && (
@@ -364,11 +451,14 @@ export default function Checkout() {
                   onClick={handlePlaceOrder}
                   disabled={cart.length === 0 || placing}
                 >
-                  {placing ? 'Placing order…' : `Place order · GH₵${total.toFixed(2)}`}
+                  {placing ? 'Placing order…' : online ? `Pay GH₵${total.toFixed(2)} with Paystack` : `Place order · GH₵${total.toFixed(2)}`}
                 </button>
 
                 <p className="co-secure-note">
-                  <FiShoppingBag /> You pay after ordering. Prices are confirmed by the PTA office.
+                  <FiShoppingBag />
+                  {online
+                    ? ' Pay securely with Mobile Money or card on Paystack.'
+                    : ' You pay after ordering. Prices are confirmed by the PTA office.'}
                 </p>
               </div>
             </aside>
