@@ -82,3 +82,17 @@ test('other admins and the public cannot change keys or upload key sounds', asyn
   const other = await fetch(`${base}/api/media/upload/badge-audio`, { method: 'POST', headers: { Authorization: `Bearer ${otherToken}` } })
   assert.equal(other.status, 403)
 })
+
+test('the file library sees a key sound as in use, so it is not deleted by accident', async () => {
+  await call('PUT', '/api/admin/media/highlights/2', { ...slot, sound: CLIP }, mediaToken)
+  const files = express()
+  files.use(express.json()); files.use(authenticate)
+  files.use('/api/admin/files', require('../routes/adminFiles'))
+  const srv = await new Promise((r) => { const s = files.listen(0, () => r(s)) })
+  try {
+    const res = await fetch(`http://127.0.0.1:${srv.address().port}/api/admin/files/usage?publicId=motown/badge-audio/key1`, { headers: { Authorization: `Bearer ${mediaToken}` } })
+    const body = await res.json()
+    assert.equal(res.status, 200)
+    assert.ok(body.usedBy.some((u) => u.model === 'CampusHighlight' && u.field === 'sound'), JSON.stringify(body))
+  } finally { srv.close() }
+})
