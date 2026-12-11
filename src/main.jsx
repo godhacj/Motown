@@ -11,12 +11,16 @@ import { AdminAuthProvider } from './contexts/AdminAuthContext.jsx'
 import { SocketProvider } from './contexts/SocketContext.jsx'
 import App from './App.jsx'
 import AppErrorBoundary from './components/AppErrorBoundary.jsx'
+import { installNewVersionReload } from './config/newVersion'
 import { installAuthFetch } from './config/session'
 import { applySettingsToRoot, readCachedSettings } from './config/settingsStore'
 import { SettingsProvider } from './contexts/SettingsContext.jsx'
 
 // Attach the session token to every API request (see config/session.js).
 installAuthFetch()
+
+// After a new deploy, an open tab reloads itself instead of crashing.
+installNewVersionReload()
 
 // Apply the saved settings (theme is handled by next-themes) before the first
 // paint so the page doesn't flash with the wrong text size or contrast.
