@@ -65,6 +65,31 @@ export function GalleryModal({ image, images, onClose, onNavigate, liked = false
     setImgLoaded(false)
   }, [image.id])
 
+  // Load the next and previous photos ahead, so stepping through is instant.
+  useEffect(() => {
+    for (const d of [1, -1]) {
+      const n = images[currentIndex + d]
+      if (n?.src) { const im = new Image(); im.src = n.src }
+    }
+  }, [images, currentIndex])
+
+  // Swipe left / right on the photo to step through (touch screens).
+  const swipeStart = useRef(null)
+  const onImgTouchStart = (e) => {
+    if (zoomed || e.touches.length !== 1) { swipeStart.current = null; return }
+    swipeStart.current = { x: e.touches[0].clientX, y: e.touches[0].clientY }
+  }
+  const onImgTouchEnd = (e) => {
+    const s0 = swipeStart.current
+    swipeStart.current = null
+    if (!s0) return
+    const dx = e.changedTouches[0].clientX - s0.x
+    const dy = e.changedTouches[0].clientY - s0.y
+    if (Math.abs(dx) < 50 || Math.abs(dx) < Math.abs(dy) * 1.5) return
+    if (dx < 0 && hasNext) onNavigate(1)
+    if (dx > 0 && hasPrev) onNavigate(-1)
+  }
+
   // Keyboard navigation
   useEffect(() => {
     const onKey = (e) => {
@@ -210,6 +235,8 @@ export function GalleryModal({ image, images, onClose, onNavigate, liked = false
         <div
           className="modal-image-panel"
           style={imagePanelStyle}
+          onTouchStart={onImgTouchStart}
+          onTouchEnd={onImgTouchEnd}
         >
           {/* Skeleton shimmer while loading */}
           {!imgLoaded && <div className="modal-img-skeleton" />}
@@ -223,9 +250,11 @@ export function GalleryModal({ image, images, onClose, onNavigate, liked = false
           />
 
           {/* Image counter */}
-          <div className="modal-img-counter">
-            {currentIndex + 1} / {images.length}
-          </div>
+          {currentIndex >= 0 && images.length > 1 && (
+            <div className="modal-img-counter">
+              {currentIndex + 1} / {images.length}
+            </div>
+          )}
 
           {/* Zoom toggle */}
           <button
@@ -262,7 +291,7 @@ export function GalleryModal({ image, images, onClose, onNavigate, liked = false
 
           {/* Header: avatar + publisher + close */}
           <div className="modal-info-header">
-            <Avatar src={image.avatar} name={image.publisher} size={40} />
+            <Avatar src={image.publisherAvatar || image.avatar} name={image.publisher} size={40} />
             <div className="modal-publisher-meta">
               <span className="modal-publisher-name">{image.publisher}</span>
               <span className="modal-publish-date">

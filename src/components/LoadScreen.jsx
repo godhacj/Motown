@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
 import { useLocation } from 'react-router-dom';
+import { pagePath } from '../config/pagePath';
 import BADGE from '../assets/badge.png';
 import '../styles/components/LoadScreen.css';
 
@@ -8,7 +9,8 @@ function LoadScreen({ children }) {
   // Start visible so the screen covers the initial page render immediately.
   const [visible, setVisible] = useState(true);
   const [phase, setPhase] = useState('enter');
-  const prevPath = useRef(location.pathname);
+  const page = pagePath(location.pathname);
+  const prevPath = useRef(page);
   const timerRefs = useRef([]);
 
   const clearTimers = () => {
@@ -48,13 +50,13 @@ function LoadScreen({ children }) {
   }, []);
 
   useEffect(() => {
-    if (location.pathname === prevPath.current) return;
-    prevPath.current = location.pathname;
+    if (page === prevPath.current) return;
+    prevPath.current = page;
     startSequence();
     return clearTimers;
   // Only on navigation: startSequence/clearTimers are recreated every render.
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [location.pathname]);
+  }, [page]);
 
   return (
     <>

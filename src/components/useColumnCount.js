@@ -8,7 +8,8 @@ function useColumnCount(preferred = 'auto') {
 
   useEffect(() => {
     const getColumnCount = (width) => {
-      if (width < 580) return 1;
+      if (width < 340) return 1;
+      if (width < 580) return 2;   // phones: two narrow columns, like a camera roll
       if (width < 900) return 2;
       if (width < 1280) return 3;
       return 4;

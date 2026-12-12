@@ -54,13 +54,124 @@ body.modal-open .sn-wrapper.gallery-tags { display: none; }
 }
 
 /* ─────────────────────────────────────────────
-   MASONRY GRID
+   HEADER: title, count, order, active filters
+───────────────────────────────────────────── */
+.gallery-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.75rem 1rem;
+  /* top clears the floating top bar */
+  padding: calc(4rem + 28px) 16px 14px;
+}
+.gallery-head__text { flex: 1; min-width: 0; }
+.gallery-head__title {
+  margin: 0;
+  font-size: 1.35rem;
+  font-weight: 700;
+  line-height: 1.2;
+  color: var(--color-text-primary);
+}
+.gallery-head__sub {
+  margin: 0.2rem 0 0;
+  font-size: 0.82rem;
+  color: var(--color-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.gallery-sort {
+  display: inline-flex;
+  padding: 3px;
+  border-radius: 999px;
+  background: var(--background-subtle, var(--background-hover));
+  border: 1px solid var(--border-color);
+}
+.gallery-sort__btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.38rem 0.8rem;
+  border: none;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--color-text-secondary);
+  font: inherit;
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s, box-shadow 0.15s;
+}
+.gallery-sort__btn:hover { color: var(--color-text-primary); }
+.gallery-sort__btn.is-active {
+  background: var(--background-surface);
+  color: var(--color-text-primary);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12);
+}
+
+.gallery-filters { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: 0.4rem; }
+.gallery-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.32rem 0.7rem;
+  border-radius: 999px;
+  border: 1px solid var(--border-color);
+  background: var(--background-surface);
+  color: var(--color-text-secondary);
+  font: inherit;
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.gallery-chip:hover { border-color: var(--color-accent); color: var(--color-text-primary); }
+.gallery-chip svg { opacity: 0.7; }
+.gallery-chip--static { cursor: default; }
+.gallery-chip--static:hover { border-color: var(--border-color); }
+
+.gallery-notice {
+  margin: 0 16px 14px;
+  padding: 0.6rem 0.9rem;
+  border-radius: var(--radius-md, 10px);
+  background: color-mix(in srgb, var(--color-warning) 14%, var(--background-surface));
+  color: var(--color-text-primary);
+  font-size: 0.85rem;
+}
+.gallery-notice button {
+  margin-left: 0.4rem;
+  border: none;
+  background: none;
+  color: var(--color-accent);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  padding: 0;
+}
+
+/* ─────────────────────────────────────────────
+   MASONRY GRID — columns filled in reading order (Gallery.jsx toColumns)
 ───────────────────────────────────────────── */
 .gallery-grid {
-  column-gap: 12px;
-  /* top clears the floating top bar */
-  padding: calc(4rem + 20px) 16px 20px;
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 0 16px 20px;
 }
+.gallery-col {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.gallery-skel {
+  width: 100%;
+  border-radius: var(--radius-lg);
+  background: linear-gradient(90deg, var(--background-hover) 25%, color-mix(in srgb, var(--background-hover) 40%, var(--background-page)) 50%, var(--background-hover) 75%);
+  background-size: 200% 100%;
+  animation: gallery-shimmer 1.4s infinite linear;
+}
+@keyframes gallery-shimmer { to { background-position: -200% 0; } }
 
 .gallery-count {
   text-align: center;
@@ -77,9 +188,11 @@ body.modal-open .sn-wrapper.gallery-tags { display: none; }
   align-items: center;
   justify-content: center;
   gap: 12px;
-  padding: calc(4rem + 80px) 20px 80px;
+  padding: 60px 20px 80px;
   color: var(--color-text-muted);
+  text-align: center;
 }
+.gallery-empty span { font-size: 0.82rem; }
 
 .gallery-empty svg {
   font-size: 2.5rem;
@@ -102,9 +215,7 @@ body.modal-open .sn-wrapper.gallery-tags { display: none; }
   overflow: hidden;
   box-shadow: var(--card-shadow);
   cursor: pointer;
-  break-inside: avoid;
-  margin-bottom: 12px;
-  background: var(--background-subtle);
+  background: var(--background-subtle, var(--background-hover));
   transition: transform 0.22s ease, box-shadow 0.22s ease;
   will-change: transform;
 }
@@ -121,13 +232,46 @@ body.modal-open .sn-wrapper.gallery-tags { display: none; }
   display: block;
   border-radius: var(--radius-lg);
   pointer-events: none;
-  transition: transform 0.35s ease;
+  opacity: 0;
+  transition: transform 0.35s ease, opacity 0.3s ease;
   will-change: transform;
 }
 
 .masonry-item:hover .masonry-image {
   transform: scale(1.05);
 }
+
+.masonry-item.is-loaded .masonry-image { opacity: 1; }
+/* reserved space shimmers until the photo arrives */
+.masonry-item:not(.is-loaded) {
+  background: linear-gradient(90deg, var(--background-hover) 25%, color-mix(in srgb, var(--background-hover) 40%, var(--background-page)) 50%, var(--background-hover) 75%);
+  background-size: 200% 100%;
+  animation: gallery-shimmer 1.4s infinite linear;
+}
+.masonry-item.is-reserved .masonry-image { position: absolute; inset: 0; height: 100%; }
+
+/* Likes — always visible, top-right */
+.masonry-likes {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.5);
+  -webkit-backdrop-filter: blur(4px);
+  backdrop-filter: blur(4px);
+  color: #fff;
+  font-size: 0.72rem;
+  font-weight: 700;
+  pointer-events: none;
+  font-variant-numeric: tabular-nums;
+}
+.masonry-likes svg { font-size: 0.8rem; }
+.masonry-likes.is-liked svg { color: #f87171; }
 
 /* Image error fallback */
 .masonry-img-fallback {
@@ -954,17 +1098,29 @@ body.modal-open .sn-wrapper.gallery-tags { display: none; }
 }
 
 /* ─────────────────────────────────────────────
+   COMPACT CARD (two columns on phones)
+───────────────────────────────────────────── */
+.masonry-item--compact .image-overlay {
+  flex-direction: row;
+  align-items: flex-end;
+  gap: 6px;
+  padding: 8px;
+}
+.masonry-item--compact .image-overlay__title { font-size: 0.78rem; }
+.masonry-item--compact .image-overlay__actions { margin-top: 0; }
+.masonry-item--compact .img-action-btn { width: 30px; height: 30px; font-size: 0.9rem; }
+.masonry-item--compact .masonry-likes { top: 6px; right: 6px; padding: 2px 7px; }
+
+/* ─────────────────────────────────────────────
    RESPONSIVE GRID
 ───────────────────────────────────────────── */
 @media (max-width: 580px) {
-  .gallery-grid {
-    padding: calc(3.5rem + 12px) 10px 16px;
-    column-gap: 8px;
-  }
-
-  .masonry-item {
-    margin-bottom: 8px;
-  }
+  .gallery-head { padding: calc(3.5rem + 22px) 10px 10px; }
+  .gallery-head__title { font-size: 1.15rem; }
+  .gallery-sort__btn { padding: 0.34rem 0.65rem; }
+  .gallery-notice { margin: 0 10px 10px; }
+  .gallery-grid { gap: 8px; padding: 0 10px 16px; }
+  .gallery-col { gap: 8px; }
 
   .sn-wrapper.gallery-tags {
     left: 1rem;
@@ -977,14 +1133,7 @@ body.modal-open .sn-wrapper.gallery-tags { display: none; }
 }
 
 @media (max-width: 400px) {
-  /* Card height is image-driven (height: auto on the image, no fixed height or
-     aspect-ratio on the card). At this width the grid is 1 column (~320px wide).
-     A typical 4:3 photo renders at ~240px tall; 20% more = 288px.
-     object-fit: cover is already set globally — the image fills the taller slot. */
-  .masonry-image {
-    height: 288px;
-    object-fit: cover;
-  }
+  .gallery-sort__btn span { display: none; }   /* icons only on the smallest screens */
 }
 
 /* ─────────────────────────────────────────────
@@ -993,8 +1142,11 @@ body.modal-open .sn-wrapper.gallery-tags { display: none; }
 @media (hover: none) {
   .image-overlay {
     opacity: 1;
+    pointer-events: auto;
     background: linear-gradient(to top, rgba(0,0,0,0.7) 0%, transparent 55%);
   }
+  .masonry-item:hover { transform: none; }
+  .masonry-item:hover .masonry-image { transform: none; }
 
   .masonry-category {
     opacity: 1;
@@ -1035,3 +1187,8 @@ body.modal-open .sn-wrapper.gallery-tags { display: none; }
   cursor: pointer;
 }
 .comment-delete:hover { color: var(--color-danger); text-decoration: underline; }
+
+@media (prefers-reduced-motion: reduce) {
+  .gallery-skel, .masonry-item:not(.is-loaded) { animation: none; }
+  .masonry-item, .masonry-image { transition: none; }
+}

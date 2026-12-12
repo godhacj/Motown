@@ -3,6 +3,7 @@ import Sidebar from "../components/Sidebar";
 import LoadScreen from "../components/LoadScreen";
 import MessageAlerts from "../components/MessageAlerts.jsx";
 import { Outlet, useLocation } from "react-router-dom";
+import { pagePath } from '../config/pagePath';
 import { useState, useEffect, useLayoutEffect, useCallback, Suspense } from "react";
 import { useNotch } from '../contexts/NotchContext.jsx'
 import { useSocket } from '../contexts/SocketContext.jsx'
@@ -172,6 +173,7 @@ function Layout() {
   // A layout effect so this reset runs BEFORE the page's own effects: as a
   // plain effect it ran after them (parents run effects after children) and
   // overwrote every page's notch name with "Home".
+  const notchPath = pagePath(location.pathname);
   useLayoutEffect(() => {
     const pathToName = {
       '/': 'Home',
@@ -192,15 +194,15 @@ function Layout() {
       '/settings': Icons.settings,
     };
 
-    const pageName = pathToName[location.pathname] || 'Home';
-    const IconComponent = pathToIcon[location.pathname] || Icons.home;
+    const pageName = pathToName[notchPath] || 'Home';
+    const IconComponent = pathToIcon[notchPath] || Icons.home;
 
     setNotchText(pageName);
     setNotchIcon(<IconComponent />);
     // Clear any tab navigation from the previous page
     setNotchTabs([]);
     setNotchActiveTab(null);
-  }, [location.pathname, setNotchText, setNotchIcon, setNotchTabs, setNotchActiveTab]);
+  }, [notchPath, setNotchText, setNotchIcon, setNotchTabs, setNotchActiveTab]);
 
   const isStudentPortal = location.pathname.startsWith('/student')
   const isTeacherPortal = location.pathname.startsWith('/teacher')
