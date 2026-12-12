@@ -7,6 +7,18 @@ HB = Path(__file__).parent
 R = HB.parents[1]
 inv = json.loads((HB / 'inventory.json').read_text())
 files = {o['f']: o for o in json.loads((HB / 'files.json').read_text())}
+
+# Routes registered in a loop (adminData.js addRoutes) show as /${path}: list
+# them once per collection with the Data mode each needs.
+for _f, _e in inv['endpoints'].items():
+    _out = []
+    for ep in _e['eps']:
+        if '${path}' in ep['path'] and _f == 'adminData.js':
+            for col, mode in (('students', 'student'), ('teachers', 'teacher')):
+                _out.append({**ep, 'path': ep['path'].replace('${path}', col), 'guards': ep['guards'].replace('requireMode(kind)', f"requireMode('{mode}')")})
+        else:
+            _out.append(ep)
+    _e['eps'] = _out
 E = html.escape
 
 # ── tiny HTML helpers ────────────────────────────────────────────────────────
@@ -71,7 +83,8 @@ def access(guards):
     if 'requireHouseOwn' in g: out.append('Housemaster (own house)')
     if 'requireHouseSenior' in g: out.append('Senior housemaster')
     if 'requireMode(' in g:
-        m = re.search(r"requireMode\('(\w+)'\)", g); out.append(f'Data mode: {m.group(1)}')
+        m = re.search(r"requireMode\('(\w+)'\)", g)
+        out.append(f'Data mode: {m.group(1)}' if m else 'Data mode: student for /students…, teacher for /teachers…')
     if 'mustBeSelf' in g: out.append('own account')
     if re.search(r'Limiter\b|limiter\b', g): out.append('rate-limited')
     if 'upload.' in g: out.append('file upload')
@@ -157,7 +170,7 @@ OVR = {
  'README.md': 'Setup, seeds, checks, admission tokens, passwords, payments, known gaps.',
  'TODO.md': 'Old task checklist from the Gallery refactor. Safe to delete or keep as history.',
  'eslint.config.js': 'ESLint rules for the frontend (React hooks, react-refresh).',
- 'index.html': 'HTML shell Vite serves; loads Open Sans and src/main.jsx.',
+ 'index.html': 'HTML shell Vite serves; loads Nunito Sans and src/main.jsx.',
  'package.json': 'Frontend scripts/deps (Vite, React 19). Also has shortcuts to start/seed the backend.',
  'vite.config.js': 'Vite config (React plugin only).',
  'scripts/rename-boardwalk-images.cjs': 'One-off: renamed the campus photo files. Not needed again.',
@@ -212,13 +225,13 @@ OVR = {
  'src/components/Badge.jsx': 'Interactive Achimota shield; keys open campus-highlight popups (data from /api/campus-highlights).',
  'src/components/BadgeIcon.jsx': 'Small static shield. Not imported (unused).',
  'src/components/Chatbox.jsx': 'Old placeholder chat box. Not imported (unused).',
- 'src/components/GalleryModal.jsx': 'Full-screen gallery viewer: navigation, likes, saves, share, comments.',
- 'src/components/ImageCard.jsx': 'Masonry card for a gallery/page item.',
- 'src/components/LoadScreen.jsx': 'Splash screen with the shield on first load.',
+ 'src/components/GalleryModal.jsx': 'Full-screen gallery viewer: arrows, swipe on phones, preloading, zoom, likes, share, comments.',
+ 'src/components/ImageCard.jsx': 'Gallery card: reserves space by aspect ratio, fades in, like count; compact on narrow phones.',
+ 'src/components/LoadScreen.jsx': 'Badge splash on first load and when moving to another page (not when opening a photo; see config/pagePath.js).',
  'src/components/LoadingBadge.jsx': 'Animated shield used as a loader.',
  'src/components/LoadingFallback.jsx': 'Old Suspense fallback. Not imported (unused).',
  'src/components/Payment-portal.jsx': 'Practice payment dialog (MoMo/card → OTP → success) used in demo checkout. Takes no money.',
- 'src/components/PostPortal.jsx': 'Rich-text post composer (formatting toolbar, images) for Page posts.',
+ 'src/components/PostPortal.jsx': 'Rich-text composer (Write / Preview, formatting, images) for Page posts and announcements.',
  'src/components/ShareDialog.jsx': 'Share sheet: native share, copy link, social links; counts shares.',
  'src/components/Sidebar.jsx': 'Left navigation with collapsible groups.',
  'src/components/SignInButton.jsx': 'Top-right account button and menu.',
@@ -272,7 +285,7 @@ OVR = {
  'src/pages/advanced/Syllabus.jsx': 'Public syllabus: topics per subject/form, lesson notes, track completion.',
  'src/pages/core/About.jsx': 'About the school (content from /api/school-profile, fallback built in).',
  'src/pages/core/Checkout.jsx': 'Checkout: details, delivery, demo payment or Paystack redirect; Paystack return page.',
- 'src/pages/core/Gallery.jsx': 'Public gallery: masonry, filters, modal, reactions.',
+ 'src/pages/core/Gallery.jsx': 'Public gallery: albums, search, Latest / Most liked, reading-order grid; /gallery/<id> opens a photo.',
  'src/pages/core/Map.jsx': 'Campus map (Leaflet): places, search, live location, walking routes.',
  'src/pages/core/PTA-shop.jsx': 'PTA shop: billboard, categories, cart → checkout.',
  'src/pages/core/Page.jsx': 'School news feed (Page posts) with reactions and comments.',
@@ -292,6 +305,7 @@ S = []   # body sections (HTML strings)
 add = S.append
 
 n_eps = sum(len(r) for *_, r in endpoint_rows())
+n_tests = sum(len(re.findall(r'^test\(', f.read_text(), re.M)) for f in (R / 'backend' / 'test').glob('*.test.js'))
 models = model_sections()
 
 # 1 ─ Overview
@@ -304,7 +318,7 @@ add(T(['Part', 'What it is'], [
     ['Files', 'Images, audio and PDFs on Cloudinary (folder ' + c('motown/…') + '). Old local files under ' + c('backend/media') + '.'],
     ['Payments', 'PTA Shop: demo (default) or Paystack (Mobile Money / card, GH₵).'],
     ['Messages', 'Admission-token SMS/email: demo Outbox until the school picks providers.'],
-    ['Tests / CI', 'node:test + mongodb-memory-server (26 tests). GitHub Actions on every push to main / claude/** and PRs.'],
+    ['Tests / CI', f'node:test + mongodb-memory-server ({n_tests} tests). GitHub Actions on every push to main / claude/** and PRs.'],
 ], widths=['18%', '82%']))
 add(H(2, 'Size of the codebase'))
 add(T(['Item', 'Count'], [
@@ -354,6 +368,7 @@ cd .. && npm run dev             # site on :5173
 '''))
 add(UL([
     'Frontend talks to ' + c('VITE_API_URL') + ' (default ' + c('http://localhost:5000') + '). Put it in a root ' + c('.env') + ' if the API is elsewhere.',
+    'Empty database with real accounts only: ' + c('cd backend && npm run create-admin') + ' (one headmaster login; see §2.4).',
     'Demo data: ' + c('cd backend && npm run seed') + '. Passwords for new accounts are random, printed once and saved to ' + c('backend/seed-credentials.json') + ' (git-ignored).',
     'nodemon does not watch ' + c('schema.js') + ': restart the API after editing models.',
 ]))
@@ -366,7 +381,17 @@ add(T(['Command', 'Where', 'Does'], [
     [c('npm start'), 'backend', 'API without auto-restart (production)'],
     [c('npm test'), 'backend', 'All backend tests (downloads a MongoDB binary the first time)'],
     [c('npm run seed'), 'backend', 'seedAll.js: full demo data set'],
+    [c('npm run create-admin'), 'backend', 'createAdmin.js: first Management login on a fresh database (temporary password shown once); ' + c('--reset') + ' for a forgotten one'],
 ], widths=['26%', '14%', '60%']))
+add(H(2, 'Starting with real accounts (no demo data)'))
+add(OL([
+    c('npm run create-admin -- --username headmaster --name "Headmaster"') + ' in ' + c('backend/') + '. Prints a temporary password once.',
+    'Sign in at ' + c('/login/admin') + '; the first sign-in asks for a new password.',
+    '<b>Admins</b> for every portal: Management → <i>New account</i> (portal + scope).',
+    '<b>Teachers</b>: Data → Staff Data → <i>Add teacher</i>, or <i>Import</i> a CSV.',
+    '<b>Students already at the school</b>: Data → Student Data → <i>Add student</i>, or <i>Import</i> a CSV. New intakes still come through Placements and Applications.',
+    'Each new teacher/student signs in with their staff/student ID and a temporary password shown once to the office, then chooses their own.',
+]))
 add(H(2, 'Environment variables'))
 ENV_DOC = {
  'MONGO_URI': ('yes', 'MongoDB connection string'),
@@ -439,7 +464,7 @@ add(UL(['Home pages: ' + c('src/config/adminRoutes.js') + '. Page access in the 
 add(H(2, 'Realtime events (socket.io)'))
 add(UL([
     'Client connects with its token (' + c('SocketContext.jsx') + '), emits ' + c('identify') + ' → joins room ' + c('user:<id>') + '.',
-    'Server pushes with ' + c('emitToUser(id, event, data)') + ': ' + ', '.join(c(x) for x in ['new-message', 'message-edited', 'messages-delivered', 'messages-read', 'peer-typing', 'group-added', 'group-updated', 'invite-updated', 'report-received', 'report-updated', 'exeat-updated', 'merit-awarded', 'house-notice']) + '.',
+    'Server pushes with ' + c('emitToUser(id, event, data)') + ': ' + ', '.join(c(x) for x in ['new-message', 'message-edited', 'messages-delivered', 'messages-read', 'peer-typing', 'group-added', 'group-updated', 'invite-updated', 'report-received', 'report-updated', 'exeat-updated', 'merit-awarded', 'house-notice', 'announcement']) + '. Rooms ' + c('role:student') + ' / ' + c('role:teacher') + ' receive announcements as they go live (' + c('utils/announce.js') + ').',
     'Live Conference: ' + ', '.join(c(x) for x in ['join-room', 'room-joined', 'user-joined', 'signal', 'mic-state', 'peer-mic-state', 'chat-message', 'leave-room', 'user-left', 'signal-error']) + ' (WebRTC signalling; audio/video goes peer-to-peer).',
     'Behind a proxy, WebSockets must be allowed (Upgrade headers). One API instance only unless a socket.io adapter (e.g. Redis) is added.',
 ]))
@@ -449,10 +474,11 @@ add(UL([
     'Admins browse files at ' + c('/api/admin/files') + ' (Records, Media, Management).',
     'Old ' + c('/media/…') + ' paths are served from MEDIA_DIR. ' + c('node backend/scripts/migrate-media.js') + ' moves them to Cloudinary and rewrites the URLs.',
     'Data saver setting asks Cloudinary for smaller images (' + c('src/config/imageQuality.js') + ').',
+    'Badge key sounds are Cloudinary clips per key, with built-in notes as a fallback; Media → Files shows every folder, sounds included.',
 ]))
 add(H(2, 'Settings'))
 add(UL([
-    'Preferences (theme, text size, notifications, library, gallery…) live in ' + c('SettingsContext') + '.',
+    'Preferences (theme, text size, notifications, library, gallery…) live in ' + c('SettingsContext') + '. Themes: Auto (follows the device), light, dark, ocean, forest, sunset; a guest\'s theme is kept on sign-in.',
     'Signed in: saved to the account (' + c('/api/settings') + ', model ' + c('UserSettings') + '). Guests: this device only.',
     'Allowed keys/defaults exist twice: ' + c('src/config/settingsSchema.js') + ' and ' + c('backend/utils/settingsSchema.js') + '. <b>Change both together.</b>',
 ]))
@@ -474,6 +500,7 @@ for title, fl in BACK_GROUPS:
 add(H(2, 'Seed and data scripts'))
 add(NOTE('Seeds are for demo/test databases. On the live server run only what the deployment checklist says. Some seeds <b>replace</b> data.', 'warn'))
 SEED_NOTES = {
+ 'createAdmin.js': ('First Management login on an empty database; --reset gives it a new temporary password. Nothing else is created.', 'Safe (live use)'),
  'seedAll.js': ('Full demo data set (every collection). --append keeps existing data.', 'Replaces demo collections'),
  'seed.js': ('Legacy gallery/product seed (/media paths).', 'Legacy, avoid'),
  'seedAbout.js': ('About page content (SchoolProfile).', 'Safe (upsert)'),
@@ -519,7 +546,7 @@ add(OL([
 ]))
 add(H(2, 'Route map'))
 ROUTES = [
- ['/', 'Home', 'Public; signed-in users redirected to their home'], ['/gallery', 'core/Gallery', 'Public'], ['/page', 'core/Page', 'Public'],
+ ['/', 'Home', 'Public; signed-in users redirected to their home'], ['/gallery, /gallery/:photoId', 'core/Gallery', 'Public; the photo id opens it (share links)'], ['/page', 'core/Page', 'Public'],
  ['/about', 'core/About', 'Public'], ['/map', 'core/Map', 'Public'], ['/pta-shop', 'core/PTA-shop', 'Public'],
  ['/pta-shop/checkout', 'core/Checkout', 'Public (also Paystack return ?reference=)'], ['/library', 'Library', 'Public; actions need sign-in'],
  ['/announcement', 'advanced/Announcement', 'Public'], ['/syllabus', 'advanced/Syllabus', 'Public; tracking needs sign-in'],
@@ -657,7 +684,10 @@ add(COMP('PlaceholderSection', 'AdminKit.jsx', 'On Media/PTA pages: shows the fa
 add(H(2, 'Admin portal components'))
 add(FIG('s-admin-data', 'Admin page: Toolbar filters + DataTable (Student Data office).'))
 add(FIG('s-record', 'Record editor: Modal + FormGrid, opened by clicking a row.'))
-add(COMP('DataDirectory', 'pages/admin/Data/DataDirectory.jsx', 'Generic list + record editor driven by a config (columns, filters, fields, passwordReset). Student-data and Staff-data are configs for it.', 'Student-data, Staff-data'))
+add(COMP('DataDirectory', 'pages/admin/Data/DataDirectory.jsx', 'Generic list + record editor driven by a config (columns, filters, fields, required, passwordReset, importFields). Student-data and Staff-data are configs for it. Adding a sign-in account shows its ID and temporary password once.', 'Student-data, Staff-data'))
+add(ROW(FIG('s-account-created', 'Add teacher: sign-in ID and temporary password, shown once', 50), FIG('s-account-import-preview', 'Import: columns matched by header name, preview', 50)))
+add(FIG('s-account-import', 'Import result: rows not added (with row numbers) and the sign-in list to download, print as slips or copy', 80))
+add(COMP('ImportAccounts / SignInList', 'pages/admin/Data/accounts/*', 'CSV (or pasted Excel rows) → column mapping → preview → sent in batches of 50 to ' + c('…/import') + '. Good rows are added; bad rows come back with their row number and reason. SignInList offers Download (CSV), Print slips and Copy.', 'DataDirectory', c('kind, endpoint, fields [{key,label,required,aliases,example}]')))
 add(ROW(FIG('e-password-reset', 'PasswordResetPanel after a reset', 60), '<div style="width:40%">' + COMP('PasswordResetPanel', 'components/admin/PasswordResetPanel.jsx', 'Inside a record: reset → temporary password shown once with Copy; marks forced change. Audit-logged.', 'DataDirectory, Management (admin users)', c('endpoint, record, name, onReset')) + COMP('StudentPicker', 'components/admin/StudentPicker.jsx', 'Search-as-you-type student chooser (name or ID).', 'Accounts, Chapel, Club, Domestic', c('value, onChange, placeholder')) + '</div>'))
 add(ROW(FIG('s-portalguard', 'PortalGuard: Library account opening the Media page', 50), FIG('s-filelibrary', 'FileLibrary (warning shows Cloudinary not configured)', 50)))
 add(COMP('PortalGuard', 'components/admin/PortalGuard.jsx', 'Wraps admin routes in App.jsx. Wrong portal/mode → StatusScreen with "Go to your portal" and "Sign in with another account". Management passes.', 'App.jsx', c('portal, mode')))
@@ -667,16 +697,17 @@ add(ROW(FIG('c-status', 'StatusScreen kind="network"', 50), FIG('c-status-forbid
 add(COMP('StatusScreen', 'components/StatusScreen.jsx', 'Full-panel message for loading, auth, forbidden, notfound, network, server.', 'PortalGuard, Student, NotFound', c('kind, title, message, actions [{label,onClick}], detail')))
 
 add(H(2, 'Public site components'))
-add(FIG('s-gallery', 'Gallery: ImageCard masonry grid with SectionNav.'))
+add(FIG('s-gallery', 'Gallery: header with counts and Latest / Most liked, grid filled in reading order, SectionNav for albums.'))
 add(FIG('s-gallerymodal', 'GalleryModal: viewer, likes, share, comments.'))
-add(COMP('ImageCard / GalleryModal', 'components/ImageCard.jsx, GalleryModal.jsx', 'Card with like/share/open; modal with arrows, zoom and comments (guests are asked to sign in).', 'Gallery', c('image, liked, onLike, onShare, onOpen')))
+add(COMP('ImageCard / GalleryModal', 'components/ImageCard.jsx, GalleryModal.jsx', 'Card with like count, share and open; modal with arrows, swipe on phones, zoom and comments (guests are asked to sign in). Each open photo has its own address ' + c('/gallery/<id>') + ': Back closes it, shared links open it, a missing photo shows a notice.', 'Gallery', c('image, liked, likes, compact, onLike, onShare, onOpen')))
 add(ROW(FIG('m-share', 'ShareDialog', 50), FIG('m-gate', 'SignInGateModal', 50)))
 add(COMP('ShareDialog / SignInGateModal', 'components/ShareDialog.jsx, SignInGateModal.jsx', 'Copy link / share to apps; prompt guests to sign in before like, save, comment or tracking.', 'Gallery, Page, Library, Syllabus', c('action ("like", "save", "comment", "track"), onClose')))
 add(FIG('s-library', 'Library: BookCover (uploaded cover, or a generated cloth cover with the title).'))
 add(COMP('BookCover / LibraryDialog', 'components/BookCover.jsx, LibraryDialog.jsx', 'Cover with fallback colour from the title; dialog for borrow/reserve results.', 'Library, admin Library', c('book, children (overlays)')))
 add(ROW(FIG('e-payment', 'Payment portal (demo mode) in checkout', 50), FIG('e-admission-gate', 'Admission token gate', 50)))
 add(COMP('Payment-portal', 'components/Payment-portal.jsx', 'Checkout payment steps: method → details → verify. Demo mode shows a warning; Paystack mode redirects to Paystack.', 'Checkout'))
-add(COMP('PostPortal', 'components/PostPortal.jsx', 'Rich post editor with media, used to write announcements.', 'Announcement'))
+add(FIG('s-announcements', 'Announcements: priority filters, pinned and dated groups, read state; staff see their submissions.', 80))
+add(COMP('PostPortal', 'components/PostPortal.jsx', 'Rich post editor (Write / Preview keep the same text), used for Page posts and announcements. ' + c('initial') + ' and ' + c('note') + ' props reopen a submission for editing.', 'Announcement, Page'))
 
 add(H(2, 'Sign-in and account'))
 add(ROW(FIG('s-login', 'Login page', 50), FIG('s-forgot', 'ForgotPassword', 50)))
@@ -725,6 +756,21 @@ add(OL([
     'Office: Student/Staff Data (or Management for admins) sees "Password reset requests", resets → temporary ' + c('xxxxx-xxxxx') + ' password shown once.',
     'User signs in with it → server returns ' + c('mustChangePassword') + ' + a 15-min change ticket, no session.',
     'User picks a new password → ' + c('POST /api/password/set') + ' → normal session.',
+]))
+add(H(2, 'Adding teachers and students'))
+add(OL([
+    'Office opens Staff Data or Student Data → <i>Add</i> (one) or <i>Import</i> (CSV, ≤500 rows per request; the page sends 50 at a time).',
+    c('POST /api/admin/data/teachers') + ' / ' + c('…/students') + ' (or ' + c('…/import') + '), guarded by ' + c('requireMode') + '. Cleaning and checks: ' + c('utils/accounts.js') + ' (options matched case-insensitively, e.g. "shs 2" → "SHS 2").',
+    'Sign-in ID = staff/student ID typed in, or the next from a counter (' + c('ACH-T-001') + ', ' + c('ACH-S-0001') + '; the counter starts past IDs already used). Duplicate IDs and emails are refused.',
+    'A temporary password is set with ' + c('mustChangePassword') + '; it is returned once and the first sign-in forces a new one (see Passwords).',
+    'Only Management can create an HOD / HOD assistant. Each addition is audit-logged (' + c('create') + ', or ' + c('account_import') + ' for a batch).',
+]))
+add(H(2, 'Announcements: submission → Media approval → live'))
+add(OL([
+    'Media (and Management) publish directly. Anyone else\'s ' + c('POST /api/announcements') + ' answers 202: the notice is saved with ' + c('submission.state = pending') + ' and an Approval for Media.',
+    'The author sees it under "My submissions" (' + c('GET /api/announcements/mine') + '): edit to resubmit, or withdraw.',
+    'Media → Submissions: approve (publishes now), request changes (note back to the author) or reject (' + c('/api/admin/media/submissions/announcements/:id/review') + ').',
+    'When it goes live (now or at its scheduled time), ' + c('utils/announce.js') + ' sends one socket ' + c('announcement') + ' event to the audience; the bell shows an unread count. Pinning is Media-only.',
 ]))
 add(H(2, 'Admission: placement → token → application'))
 add(OL([
@@ -790,7 +836,9 @@ DBG = [
  ['Data saved but not visible to others', 'Wrong API (VITE_API_URL points elsewhere)', 'Check Network tab request host; rebuild with correct VITE_API_URL.'],
  ['Settings page misbehaves', 'Two settingsSchema copies out of sync', 'Compare backend settings schema with frontend settings config.'],
  ['SMS/email not arriving', 'Provider is demo', 'Expected. See Outbox; set SMS_PROVIDER/EMAIL_PROVIDER when the school picks one.'],
- ['Admin locked out', 'Forgot password', 'Management resets it. For Management itself: ' + c('node seedPhase3.js --reset-passwords') + ' (resets ALL Phase 3 admin passwords; new ones in seed-credentials.json).'],
+ ['Admin locked out', 'Forgot password', 'Management resets it. For a Management login: ' + c('npm run create-admin -- --username <name> --reset') + ' in backend/ (new temporary password for that login only).'],
+ ['Import: rows "not added"', 'Missing first/last name (or Form for students), an option not in the list, a used ID or email', 'Fix those rows in the spreadsheet and import only them again; the message names the row.'],
+ ['Announcement posted but not visible', 'Author is not Media: it is waiting for approval', 'Media → Submissions. The author sees its state under My submissions.'],
 ]
 add(T(['Symptom', 'Likely cause', 'Fix'], DBG, widths=['27%', '33%', '40%'], cls='small'))
 add(H(2, 'Changing code safely'))
@@ -814,7 +862,7 @@ add(T(['Item', 'Who', 'Status'], [
     ['Paystack business account + keys + webhook', 'School bursar', 'Needs school'],
     ['SMS provider (Arkesel/Hubtel) and email (SMTP)', 'School', 'Demo until chosen'],
     ['Real data: placement list, staff, students, classes', 'School offices', 'Needs school'],
-    ['Admin accounts handed to each office; passwords changed', 'Management', 'At launch'],
+    ['First headmaster login (create-admin), then office logins, teachers and students added in the portals', 'Management + Data offices', 'At launch'],
     ['Privacy notice / data-protection sign-off (Ghana DPA)', 'School', 'Needs school'],
 ], widths=['56%', '24%', '20%'], cls='small'))
 
@@ -838,7 +886,7 @@ mongorestore --uri="mongodb+srv://USER:PASS@cluster.xxx.mongodb.net" \\
 # check counts match
 mongosh "<NEW_URI>" --eval "db.getCollectionNames().forEach(c=>print(c, db[c].countDocuments()))"'''))
 add(UL([
-    'Starting fresh instead? Do NOT copy demo data. Run only ' + c('seedPhase3.js') + ', ' + c('seedAdminPortals.js') + ' (houses + housemaster logins), ' + c('seedAbout.js') + ', ' + c('seedCampusHighlights.js') + ', then load real data through the admin portals.',
+    'Starting fresh instead? Do NOT copy demo data. Run ' + c('npm run create-admin') + ' (one headmaster login), optionally ' + c('seedAbout.js') + ' and ' + c('seedCampusHighlights.js') + ', then add admins (Management), teachers and current students (Data portal) as in §2.4.',
     'Never run ' + c('seedAll') + ', ' + c('seedStudents') + ', ' + c('seedTeacher') + ', ' + c('seedMessages') + ' against live data.',
     'Files: set CLOUDINARY_* then ' + c('node scripts/migrate-media.js') + ' (moves /media files and rewrites URLs). Back up first.',
 ]))
@@ -846,8 +894,9 @@ add(H(2, 'Step 3 – Backend (API)'))
 add(H(3, 'Option A: Render (simplest)'))
 add(OL([
     'Render → New Web Service → connect the GitHub repo.',
+    'Or use the Blueprint ' + c('render.yaml') + ' at the repo root: it defines the API (' + c('motown-api') + ') and the static site (' + c('motown-web') + ', SPA rewrite and no-cache headers included).',
     'Root directory ' + c('backend') + '; Build ' + c('npm ci') + '; Start ' + c('node index.js') + '; Node 22; plan with no sleep (paid) so chat stays live.',
-    'Add environment variables (table below). Health check path ' + c('/') + '.',
+    'Add environment variables (table below). Health check path ' + c('/healthz') + '.',
     'Deploy → open ' + c('https://<service>.onrender.com/') + ' → "Motown API running".',
     'Custom domain: ' + c('api.<school-domain>') + ' → CNAME to Render; HTTPS is automatic.',
 ]))
@@ -904,7 +953,7 @@ add(H(2, 'Step 5 – Payments, messages, accounts'))
 add(OL([
     'Paystack dashboard → Settings → API Keys & Webhooks → webhook URL ' + c('https://api.<domain>/api/orders/payment/webhook') + '. Set keys, PAYMENT_PROVIDER=paystack, restart. Test with a small real payment.',
     'SMS/email: when chosen, set SMS_PROVIDER + its keys (see ' + c('utils/notify.js') + ' — Arkesel/Hubtel adapters must be finished there) and EMAIL_PROVIDER=smtp + SMTP_*.',
-    'Admin accounts: run ' + c('node seedPhase3.js') + ' and ' + c('node seedAdminPortals.js') + ' on the server. Logins are written to ' + c('backend/seed-credentials.json') + ' (git-ignored). Hand them over privately, then delete that file; each office changes its password after first sign-in.',
+    'Accounts: run ' + c('npm run create-admin') + ' once on the server. The headmaster adds every office\'s login from Management → New account; the Data offices add teachers and current students (Add or Import). Every temporary password is shown once and must be changed at first sign-in.',
 ]))
 add(H(2, 'Step 6 – Launch smoke test'))
 add(UL([
@@ -954,9 +1003,10 @@ add(H(1, 'Known gaps and clean-up'))
 add(T(['Item', 'Detail', 'Action'], [
     ['SMS / email', 'Demo only; Arkesel/Hubtel/SMTP adapters are stubs', 'Finish when school picks a provider'],
     ['Paystack', 'Code done and tested with a mock; needs live keys', 'School account'],
-    ['Tests', '~50% coverage: auth, orders, payments, passwords, placements, rate limits', 'Add tests for admin portals and chat'],
+    ['Tests', 'Auth, orders, payments, passwords, placements, rate limits, timetables, announcements and approval, account creation', 'Add tests for other admin portals and chat'],
     ['Scaling', 'socket.io in one process', 'Redis adapter if >1 instance'],
-    ['vercel.json', 'Not in repo yet', 'Add at deployment'],
+    ['vercel.json', 'Not in repo (render.yaml covers Render)', 'Add if the frontend goes on Vercel'],
+    ['HOD timetable / classes', 'New teachers start with no class or subject until the HOD or Management assigns one', 'Assign after adding staff'],
     ['Legacy models', c('Admin') + ', ' + c('House') + ', ' + c('models/GalleryImage.js') + ', ' + c('models/Product.js') + ' (seed.js only)', 'Remove after checking'],
     ['Unused frontend files', ', '.join(c(x.replace('src/', '')) for x in sorted(UNUSED)) or '—', 'Delete'],
     ['Junk files in repo root', 'Empty files named like code fragments: ' + c("a.localeCompare(b))") + ', ' + c('d.isFile())') + ', ' + c('d.name)') + ', ' + c("n.toLowerCase().endsWith('.jpeg')"), 'Delete'],
@@ -973,6 +1023,8 @@ add(T(['Term', 'Meaning'], [
     ['tokenVersion', 'Number on each account; raising it cancels all its sessions.'],
     ['Placement / token', 'A student posted to the school; the code that lets them start the application.'],
     ['Outbox', 'Log of SMS/email sent or simulated.'],
+    ['Temporary password', 'One-time password shown to an office when an account is added or reset; the first sign-in must replace it.'],
+    ['Submission', 'Content from someone outside Media (announcement, gallery item, page post) waiting for Media to approve.'],
     ['AuditLog', 'Log of sensitive admin actions.'],
     ['Approval', 'A request routed to an office to approve, reject or forward.'],
     ['Webhook', 'Paystack calling the API to confirm a payment.'],
@@ -1130,8 +1182,14 @@ if __name__ == '__main__':
     pages = heading_pages(tmp)
     print('headings found', len(pages), 'of', len(TOC))
     final = R / 'docs' / 'Motown-Handbook.pdf'
-    render(pages, final)
-    p2 = heading_pages(final)
-    bad = [k for k in pages if p2.get(k) != pages[k]]
+    # The contents page itself can change length once it has numbers, so
+    # render again until every heading lands where the contents says.
+    for _ in range(4):
+        render(pages, final)
+        p2 = heading_pages(final)
+        bad = [k for k in pages if p2.get(k) != pages[k]]
+        if not bad:
+            break
+        pages = p2
     print('page drift:', bad[:5])
     print('wrote', final)
