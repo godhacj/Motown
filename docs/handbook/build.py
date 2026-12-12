@@ -178,7 +178,7 @@ OVR = {
  'src/data json/core/shopping-product.json': 'Old static product list. Not imported anywhere.',
  # backend root
  'backend/index.js': 'API entry: env, DB connect, security headers, CORS, JSON body (raw body for webhook), auth, all route mounts, socket.io, abandoned-order sweeper.',
- 'backend/socket.js': 'socket.io server: per-user rooms (user:<id>) for live events; WebRTC signalling + chat for Live Conference rooms. Exports emitToUser / isOnline.',
+ 'backend/socket.js': 'socket.io server: per-user rooms (user:<id>) for live events; Live Conference rooms (access check on join, presence, raise hand, room chat). Exports emitToUser / emitToRoom / isOnline / closeConference.',
  'backend/schema.js': 'All main Mongoose models (≈48) in one file, numbered sections. Money fields round to the pesewa.',
  'backend/package.json': 'Backend scripts: start, dev (nodemon), seed, test. Deps: express, mongoose, socket.io, cloudinary, multer, bcryptjs.',
  'backend/nodemon.json': 'Dev auto-restart: watches routes/models/config/middleware; ignores seeds and schema.js (restart by hand after schema edits).',
@@ -198,6 +198,7 @@ OVR = {
  'backend/data/aboutContent.js': 'Default About-page content (used by seedAbout / fallback).',
  'backend/utils/aboutProfile.js': 'About page (SchoolProfile) shape and cleaner: drops unknown fields, caps lengths.',
  'backend/utils/applicantId.js': 'Next ACH-P-NNN applicant ID from an atomic counter (numeric max seed).',
+ 'backend/utils/conferences.js': 'Live conferences: who may create, audience rules, who may see / join / manage, join codes, time limits.',
  'backend/utils/curriculum.js': 'Programmes and subjects: 4 core + 4 electives per class; aliases match Subject names.',
  'backend/utils/notify.js': 'Sends admission tokens by SMS/email. demo = store in Outbox only; arkesel/hubtel/smtp are stubs.',
  'backend/utils/orders.js': 'Order status rules: cancel → restock once, no reopen, no cancel after Fulfilled; releaseAbandonedOrders().',
@@ -280,7 +281,7 @@ OVR = {
  'src/pages/admin/media/SubmissionsTab.jsx': 'Teacher submissions waiting for Media review.',
  'src/pages/admin/pta/BannersTab.jsx': 'Shop billboard slides.',
  'src/pages/admin/pta/ProductsTab.jsx': 'Shop products, stock, supplier details and documents.',
- 'src/pages/advanced/Chat.jsx': 'Chat: Inbox, Groups, Live Conference (WebRTC), Write Report.',
+ 'src/pages/advanced/Chat.jsx': 'Chat: Inbox, Groups, Live Conference, Write Report. Voice/video call in the ⋮ menu are marked coming soon.',
  'src/pages/advanced/Library-Users.jsx': 'Old library page; route now redirects to /library. Unused.',
  'src/pages/advanced/Syllabus.jsx': 'Public syllabus: topics per subject/form, lesson notes, track completion.',
  'src/pages/core/About.jsx': 'About the school (content from /api/school-profile, fallback built in).',
@@ -464,8 +465,8 @@ add(UL(['Home pages: ' + c('src/config/adminRoutes.js') + '. Page access in the 
 add(H(2, 'Realtime events (socket.io)'))
 add(UL([
     'Client connects with its token (' + c('SocketContext.jsx') + '), emits ' + c('identify') + ' → joins room ' + c('user:<id>') + '.',
-    'Server pushes with ' + c('emitToUser(id, event, data)') + ': ' + ', '.join(c(x) for x in ['new-message', 'message-edited', 'messages-delivered', 'messages-read', 'peer-typing', 'group-added', 'group-updated', 'invite-updated', 'report-received', 'report-updated', 'exeat-updated', 'merit-awarded', 'house-notice', 'announcement']) + '. Rooms ' + c('role:student') + ' / ' + c('role:teacher') + ' receive announcements as they go live (' + c('utils/announce.js') + ').',
-    'Live Conference: ' + ', '.join(c(x) for x in ['join-room', 'room-joined', 'user-joined', 'signal', 'mic-state', 'peer-mic-state', 'chat-message', 'leave-room', 'user-left', 'signal-error']) + ' (WebRTC signalling; audio/video goes peer-to-peer).',
+    'Server pushes with ' + c('emitToUser(id, event, data)') + ': ' + ', '.join(c(x) for x in ['new-message', 'message-edited', 'messages-delivered', 'messages-read', 'peer-typing', 'group-added', 'group-updated', 'invite-updated', 'report-received', 'report-updated', 'exeat-updated', 'merit-awarded', 'house-notice', 'announcement', 'announcement-review', 'conferences-changed']) + '. Rooms ' + c('role:student') + ' / ' + c('role:teacher') + ' receive announcements as they go live (' + c('utils/announce.js') + ').',
+    'Live Conference: ' + ', '.join(c(x) for x in ['join-room', 'room-joined', 'user-joined', 'hand-state', 'peer-hand-state', 'mic-state', 'peer-mic-state', 'chat-message', 'leave-room', 'user-left', 'signal-error', 'conference-ended']) + ' (presence, hands and chat; no audio/video yet).',
     'Behind a proxy, WebSockets must be allowed (Upgrade headers). One API instance only unless a socket.io adapter (e.g. Redis) is added.',
 ]))
 add(H(2, 'Files and uploads'))
@@ -638,7 +639,7 @@ add(FIG('s-topbar', 'Top bar'))
 add(COMP('Topbar', 'components/Topbar.jsx', 'Menu button, theme button, page title "notch", search (pages that pass searchConfig) and the account button. On phones it collapses into the notch.', 'Layout', c('setIsOpen, searchConfig, conversationActions')))
 add(ROW(FIG('s-sidebar-open', 'Sidebar open (guest menu)', 56), '<div style="width:44%">' + COMP('Sidebar', 'components/Sidebar.jsx', 'Slide-in navigation. Menu items come from ' + c('src/config') + ' per role (guest, student, teacher, each admin portal). Groups expand; badges show counts.', 'Layout', c('isOpen, setIsOpen, sideMenu, activeMenu')) + COMP('ThemeToggle / Tooltip', 'components/ThemeToggle.jsx, Tooltip.jsx', 'Theme picker (system, light, dark, ocean, forest, sunset). Tooltip draws its label in a portal so it is never clipped.', 'Topbar') + '</div>'))
 add(ROW(FIG('c-themetoggle', 'ThemeToggle expanded', 60), FIG('c-tooltip', 'Tooltip on hover', 40)))
-add(COMP('LoadScreen, MessageAlerts', 'components/LoadScreen.jsx, MessageAlerts.jsx', 'Badge splash while the first page loads; pop-up alerts for new chat messages (from socket.io) on any page.', 'Layout'))
+add(COMP('LoadScreen, MessageAlerts', 'components/LoadScreen.jsx, MessageAlerts.jsx', 'Badge splash while the first page loads; pop-up alerts on any page for new chat messages and for a decision on your announcement request (from socket.io).', 'Layout'))
 add(ROW(FIG('s-sectionnav-open', 'SectionNav with its menu open (Student Data)', 100)))
 add(COMP('SectionNav', 'components/admin/SectionNav.jsx', 'Floating "‹ Section ›" switcher at the bottom of portal pages. Arrows step through sections; the middle button opens a menu. Badges show items waiting.', '15 pages: every admin portal, Gallery, About, Map, Syllabus', c('tabs [{id,label,icon,badge}], value, onChange')))
 
@@ -707,13 +708,17 @@ add(COMP('BookCover / LibraryDialog', 'components/BookCover.jsx, LibraryDialog.j
 add(ROW(FIG('e-payment', 'Payment portal (demo mode) in checkout', 50), FIG('e-admission-gate', 'Admission token gate', 50)))
 add(COMP('Payment-portal', 'components/Payment-portal.jsx', 'Checkout payment steps: method → details → verify. Demo mode shows a warning; Paystack mode redirects to Paystack.', 'Checkout'))
 add(FIG('s-announcements', 'Announcements: priority filters, pinned and dated groups, read state; staff see their submissions.', 80))
-add(COMP('PostPortal', 'components/PostPortal.jsx', 'Rich post editor (Write / Preview keep the same text), used for Page posts and announcements. ' + c('initial') + ' and ' + c('note') + ' props reopen a submission for editing.', 'Announcement, Page'))
+add(ROW(FIG('s-ann-request', 'A student\'s announcement request (Low/Medium, Everyone/Students)', 55), FIG('s-ann-queue', 'Media → Submissions: marked "Student request"', 45)))
+add(COMP('PostPortal', 'components/PostPortal.jsx', 'Rich post editor (Write / Preview keep the same text), used for Page posts and announcements (the visibility chip is hidden for announcements, which pick their own audience). ' + c('initial') + ' and ' + c('note') + ' props reopen a submission for editing.', 'Announcement, Page'))
 
 add(H(2, 'Sign-in and account'))
 add(ROW(FIG('s-login', 'Login page', 50), FIG('s-forgot', 'ForgotPassword', 50)))
 add(COMP('Login pages + PasswordRecovery', 'pages/Log-in-pages/*, components/PasswordRecovery.jsx', 'Student/teacher/admin sign-in. ForgotPassword sends a reset request; ChooseNewPassword appears after signing in with a temporary password.', 'Login pages', c('role, idLabel, placeholder, onBack')))
 add(ROW(FIG('s-settings', 'Settings', 50), FIG('s-chat', 'Chat (Inbox, Groups, Live Conference, Write Report)', 50)))
 add(COMP('Chat components', 'components/chat/*', 'MessageList, MessageComposer (emoji, attachments, voice notes), MessageTicks (sent/delivered/read), CreateGroupDialog, GroupInviteCard, ReportPanel, AttachmentLightbox.', 'advanced/Chat'))
+add(ROW(FIG('s-conf-create', 'New live conference: type, audience, classes, start now or schedule', 50), FIG('s-conf-list', 'Live now / Coming up, with the host\'s join codes', 50)))
+add(ROW(FIG('s-conf-room', 'Conference room (teacher): people, raised hands, room chat; audio and video coming soon', 62), FIG('s-conf-phone', 'The same room on a phone (student)', 26)))
+add(COMP('LiveConference', 'components/chat/LiveConference.jsx', 'Chat → Live Conference: list of conferences open to me, join with a code, create dialog (teachers and admins), and the full-screen room. Mic and camera show a coming-soon note. Refreshes on ' + c('conferences-changed') + '.', 'advanced/Chat', c('setHideTopbar')))
 
 # 7 ─ Data models
 add(H(1, 'Database (MongoDB) models'))
@@ -768,9 +773,19 @@ add(OL([
 add(H(2, 'Announcements: submission → Media approval → live'))
 add(OL([
     'Media (and Management) publish directly. Anyone else\'s ' + c('POST /api/announcements') + ' answers 202: the notice is saved with ' + c('submission.state = pending') + ' and an Approval for Media.',
+    '<b>Students</b> can send an announcement request (button "Request an announcement"): audience Everyone or Students only, priority Low or Medium, and at most 3 requests waiting at once (429 after that). The submission records ' + c('fromKind') + ', ' + c('studentId') + ' and ' + c('studentClass') + '; Media sees it marked "Student request" with the class and house.',
     'The author sees it under "My submissions" (' + c('GET /api/announcements/mine') + '): edit to resubmit, or withdraw.',
-    'Media → Submissions: approve (publishes now), request changes (note back to the author) or reject (' + c('/api/admin/media/submissions/announcements/:id/review') + ').',
+    'Media → Submissions: approve (publishes now), request changes (note back to the author) or reject (' + c('/api/admin/media/submissions/announcements/:id/review') + '). The author gets a socket ' + c('announcement-review') + ' event and an alert on any page.',
     'When it goes live (now or at its scheduled time), ' + c('utils/announce.js') + ' sends one socket ' + c('announcement') + ' event to the audience; the bell shows an unread count. Pinning is Media-only.',
+]))
+add(H(2, 'Live conferences: create → audience or code → room'))
+add(OL([
+    'Teachers and admins open Chat → Live Conference → <i>New conference</i> (' + c('GET /api/conferences/options') + ' lists the audiences and classes they may pick). Admins reach it from "Live conference" in their side menu; for them Chat shows only that tab.',
+    'Type: group voice call or video call. Audience: Everyone, All students, chosen classes (their students and class teachers), or Invite only. All teachers / All admins only for management, academics and data admins (checked on the server, ' + c('utils/conferences.js') + ').',
+    c('POST /api/conferences') + ' saves it, live now or scheduled (up to 60 days ahead), with a join code like ' + c('K7QM-4XR2') + '. The audience gets ' + c('conferences-changed') + ' and sees it under Live now / Coming up.',
+    'Anyone signed in can type the code (' + c('POST /api/conferences/join') + ', any case); that adds them to the invited list. The host or Management can make a new code, start a scheduled one early, end or cancel (' + c('/:id/code, /:id/start, /:id/end') + ').',
+    'The room: socket ' + c('join-room') + ' checks the same rules (refused → ' + c('signal-error') + '); a scheduled conference goes live when its host joins. Presence, raise hand and room chat work. Ending closes the room for everyone (' + c('conference-ended') + ') and the code stops working.',
+    'Live audio and video are <b>coming soon</b>: a class-sized call needs a media server (an SFU such as LiveKit or mediasoup), not browser-to-browser links. Voice/video call in direct and group chats are also marked coming soon. Live conferences end after 6 h; unstarted ones after 24 h.',
 ]))
 add(H(2, 'Admission: placement → token → application'))
 add(OL([
@@ -798,7 +813,7 @@ add(H(2, 'Chat and realtime'))
 add(UL([
     'Socket connects with the session token (' + c('authSocket') + '); user joins room ' + c('user:<id>') + '.',
     'REST saves the message, then ' + c('emitToUser') + ' pushes events (new-message, messages-read, group-added, exeat-updated, merit-awarded, house-notice…).',
-    'Live conference: WebRTC peer-to-peer; socket relays ' + c('signal') + ' events in conference rooms (join-room, user-joined, leave-room…).',
+    'Live conference rooms: the socket checks access on ' + c('join-room') + ' and relays presence, raised hands and chat; no audio/video yet (see Live conferences).',
     'socket.io keeps state in one process: run ONE backend instance (or add a Redis adapter before scaling out).',
 ]))
 add(H(2, 'Uploads'))
@@ -839,6 +854,9 @@ DBG = [
  ['Admin locked out', 'Forgot password', 'Management resets it. For a Management login: ' + c('npm run create-admin -- --username <name> --reset') + ' in backend/ (new temporary password for that login only).'],
  ['Import: rows "not added"', 'Missing first/last name (or Form for students), an option not in the list, a used ID or email', 'Fix those rows in the spreadsheet and import only them again; the message names the row.'],
  ['Announcement posted but not visible', 'Author is not Media: it is waiting for approval', 'Media → Submissions. The author sees its state under My submissions.'],
+ ['Student: "You already have 3 requests…"', 'Three announcement requests are still waiting for Media', 'Media reviews them, or the student withdraws one under Your requests.'],
+ ['Conference: "not open to you" / cannot see it', 'Not in its audience (class, staff-only) and not invited', 'Ask the host for the join code and enter it on the Live Conference tab.'],
+ ['Conference: join code "not found"', 'Code mistyped, regenerated, or the conference ended', 'Ask the host for the current code (hosts see it on the card).'],
 ]
 add(T(['Symptom', 'Likely cause', 'Fix'], DBG, widths=['27%', '33%', '40%'], cls='small'))
 add(H(2, 'Changing code safely'))
@@ -1003,7 +1021,7 @@ add(H(1, 'Known gaps and clean-up'))
 add(T(['Item', 'Detail', 'Action'], [
     ['SMS / email', 'Demo only; Arkesel/Hubtel/SMTP adapters are stubs', 'Finish when school picks a provider'],
     ['Paystack', 'Code done and tested with a mock; needs live keys', 'School account'],
-    ['Tests', 'Auth, orders, payments, passwords, placements, rate limits, timetables, announcements and approval, account creation', 'Add tests for other admin portals and chat'],
+    ['Tests', 'Auth, orders, payments, passwords, placements, rate limits, timetables, announcements and approval (incl. student requests), live conferences, account creation', 'Add tests for other admin portals and chat'],
     ['Scaling', 'socket.io in one process', 'Redis adapter if >1 instance'],
     ['vercel.json', 'Not in repo (render.yaml covers Render)', 'Add if the frontend goes on Vercel'],
     ['HOD timetable / classes', 'New teachers start with no class or subject until the HOD or Management assigns one', 'Assign after adding staff'],
@@ -1025,6 +1043,8 @@ add(T(['Term', 'Meaning'], [
     ['Outbox', 'Log of SMS/email sent or simulated.'],
     ['Temporary password', 'One-time password shown to an office when an account is added or reset; the first sign-in must replace it.'],
     ['Submission', 'Content from someone outside Media (announcement, gallery item, page post) waiting for Media to approve.'],
+    ['Announcement request', 'An announcement a student sends to Media for approval.'],
+    ['Join code', 'Code like K7QM-4XR2 that lets anyone signed in join a live conference.'],
     ['AuditLog', 'Log of sensitive admin actions.'],
     ['Approval', 'A request routed to an office to approve, reject or forward.'],
     ['Webhook', 'Paystack calling the API to confirm a payment.'],
