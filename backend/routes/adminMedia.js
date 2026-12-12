@@ -46,6 +46,17 @@ const mongoose = require('mongoose')
 const { GalleryItem, PagePost, MapLocation, CampusHighlight, Approval, Reaction, Announcement, SchoolProfile } = require('../schema')
 const { cleanAbout } = require('../utils/aboutProfile')
 const { announceLater } = require('../utils/announce')
+
+// Let a teacher or student who is online know Media has answered their
+// announcement (the Announcements page and the app-wide alert pick it up).
+function tellSender(doc, decision, note) {
+  if (!doc.authorId || !['teacher', 'student'].includes(doc.submission?.fromKind || (doc.submission?.teacherId ? 'teacher' : ''))) return
+  try {
+    require('../socket').emitToRoom(`user:${doc.authorId}`, 'announcement-review', {
+      _id: String(doc._id), title: doc.title, decision, note: note || '',
+    })
+  } catch (err) { console.error('review notice failed:', err.message) }
+}
 const { requireAdminPortal } = require('../middleware/adminAuth')
 
 const router = express.Router()
@@ -167,7 +178,7 @@ router.post('/submissions/:kind/:id/review', validId, async (req, res) => {
     const { decision } = req.body
     const note = String(req.body.note || '').trim()
     if (!['approved', 'rejected'].includes(decision)) return res.status(400).json({ error: 'decision must be "approved" or "rejected"' })
-    if (decision === 'rejected' && !note) return res.status(400).json({ error: 'Tell the teacher what to change' })
+    if (decision === 'rejected' && !note) return res.status(400).json({ error: 'Tell the sender what to change' })
 
     const doc = await Model.findById(req.params.id)
     if (!doc?.submission) return res.status(404).json({ error: 'Submission not found' })
@@ -187,6 +198,7 @@ router.post('/submissions/:kind/:id/review', validId, async (req, res) => {
     }
     await doc.save()
     if (decision === 'approved' && req.params.kind === 'announcements') announceLater(doc)
+    if (req.params.kind === 'announcements') tellSender(doc, decision, note)
 
     if (approvalId) {
       const approval = await Approval.findById(approvalId)

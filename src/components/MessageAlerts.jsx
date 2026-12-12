@@ -112,10 +112,28 @@ export default function MessageAlerts() {
       }
       if (alerted && s.alertSound) playChime()
     }
+    // The Media team answered an announcement this person sent
+    const onReview = (r) => {
+      const { settings: s, path } = stateRef.current
+      if (document.visibilityState === 'hidden' || path.startsWith('/announcement')) return  // the page says so itself
+      const ok = r?.decision === 'approved'
+      clearTimeout(timer.current)
+      setAlert({
+        id: Date.now(),
+        name: ok ? 'Your announcement is published' : 'Changes requested',
+        text: ok ? (r?.title || '') : `${r?.title || 'Your announcement'}${r?.note ? ` — ${r.note}` : ''}`,
+        to: ok && r?._id ? `/announcement#${r._id}` : '/announcement',
+        kind: 'announcement',
+      })
+      timer.current = setTimeout(() => setAlert(null), SHOW_MS * 2)
+      if (s.alertSound) playChime()
+    }
     socket.on('new-message', onMessage)
     socket.on('house-notice', onHouseNotice)
     socket.on('announcement', onAnnouncement)
+    socket.on('announcement-review', onReview)
     return () => {
+      socket.off('announcement-review', onReview)
       socket.off('new-message', onMessage)
       socket.off('house-notice', onHouseNotice)
       socket.off('announcement', onAnnouncement)

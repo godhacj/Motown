@@ -435,7 +435,8 @@ export default function PostPortal({ mode = 'page', title = 'New Post', onClose,
           {/* ── Footer ── */}
           <div className="pp-footer">
             <div className="pp-footer__left">
-              <VisibilityPicker value={visibility} onChange={setVisibility} />
+              {/* Announcements choose who sees them with their Audience field */}
+              {mode !== 'announcement' && <VisibilityPicker value={visibility} onChange={setVisibility} />}
               {mediaFiles.length > 0 && (
                 <span className="pp-footer__media-count">
                   <FiImage size={13} />

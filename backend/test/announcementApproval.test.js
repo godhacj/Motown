@@ -6,10 +6,10 @@ const mongoose = require('mongoose')
 const express  = require('express')
 const { MongoMemoryServer } = require('mongodb-memory-server')
 
-const { AdminUser, Teacher, Approval, Announcement } = require('../schema')
+const { AdminUser, Teacher, Student, Approval, Announcement } = require('../schema')
 const { signToken, authenticate } = require('../middleware/auth')
 
-let mongod, server, base, media, library, teacher, otherTeacher
+let mongod, server, base, media, library, teacher, otherTeacher, student, otherStudent
 
 before(async () => {
   mongod = await MongoMemoryServer.create()
@@ -27,6 +27,8 @@ before(async () => {
   library = signToken('admin', await AdminUser.create({ username: 'lib', password: 'x', portal: 'library', displayName: 'Library' }))
   teacher = signToken('teacher', await Teacher.create({ username: 'T-1', password: 'x', firstName: 'Ama', lastName: 'Owusu' }))
   otherTeacher = signToken('teacher', await Teacher.create({ username: 'T-2', password: 'x', firstName: 'Kofi', lastName: 'Boateng' }))
+  student = signToken('student', await Student.create({ username: 'S-1', password: 'x', firstName: 'Esi', lastName: 'Mensah', classLevel: 'SHS 2', house: 'Aggrey', isProspect: false }))
+  otherStudent = signToken('student', await Student.create({ username: 'S-2', password: 'x', firstName: 'Yaw', lastName: 'Asante', classLevel: 'SHS 1', isProspect: false }))
 })
 
 after(async () => {
@@ -127,4 +129,59 @@ test('once published, only Media can change or remove it', async () => {
   assert.equal((await call('PATCH', `/api/announcements/${body._id}`, { title: 'Changed' }, teacher)).status, 409)
   assert.equal((await call('DELETE', `/api/announcements/${body._id}`, null, teacher)).status, 409)
   assert.equal((await call('PATCH', `/api/announcements/${body._id}/pin`, null, media)).status, 200)
+})
+
+test('a student’s request goes to Media with who sent it, then is published', async () => {
+  const r = await post('Debate club meets Friday', student, { priority: 'low', audience: 'all' })
+  assert.equal(r.status, 202)
+  assert.equal(r.body.isPublished, false)
+  assert.equal(r.body.priority, 'low')
+  assert.equal(r.body.submission.fromKind, 'student')
+  assert.equal(r.body.submission.teacherName, 'Esi Mensah')
+  assert.equal(r.body.submission.studentClass, 'SHS 2 · Aggrey')
+  assert.ok(!r.body.submission.teacherId)
+  assert.ok(!(await publicTitles()).includes('Debate club meets Friday'))
+  assert.equal((await Approval.findById(r.body.submission.approvalId).lean()).requestedBy.userType, 'student')
+
+  assert.ok((await call('GET', '/api/announcements/mine', null, student)).body.some((a) => a.title === 'Debate club meets Friday'))
+  assert.ok(!(await call('GET', '/api/announcements/mine', null, otherStudent)).body.some((a) => a.title === 'Debate club meets Friday'))
+  const queue = await call('GET', '/api/admin/media/submissions?state=pending', null, media)
+  assert.ok(queue.body.items.some((i) => i.title === 'Debate club meets Friday' && i.submission.fromKind === 'student'))
+
+  const ok = await call('POST', `/api/admin/media/submissions/announcements/${r.body._id}/review`, { decision: 'approved' }, media)
+  assert.equal(ok.status, 200)
+  assert.ok((await publicTitles()).includes('Debate club meets Friday'))
+})
+
+test('students can only ask for everyone or students, at low or medium priority', async () => {
+  assert.equal((await post('For teachers', student, { audience: 'teachers' })).status, 400)
+  assert.equal((await post('For parents', student, { audience: 'parents' })).status, 400)
+  const urgent = await post('Very urgent', student, { priority: 'urgent', audience: 'students' })
+  assert.equal(urgent.status, 202)
+  assert.equal(urgent.body.priority, 'medium')
+  // ...and an edit can't sneak past it either
+  await call('POST', `/api/admin/media/submissions/announcements/${urgent.body._id}/review`, { decision: 'rejected', note: 'Shorter please' }, media)
+  assert.equal((await call('PATCH', `/api/announcements/${urgent.body._id}`, { audience: ['teachers'] }, student)).status, 400)
+  const ed = await call('PATCH', `/api/announcements/${urgent.body._id}`, { priority: 'high', content: '<p>Short</p>' }, student)
+  assert.equal(ed.status, 200)
+  assert.equal(ed.body.priority, 'medium')
+  assert.equal(ed.body.submission.state, 'pending')
+  // other students can't touch it; the sender can withdraw it
+  assert.equal((await call('DELETE', `/api/announcements/${urgent.body._id}`, null, otherStudent)).status, 403)
+  assert.equal((await call('DELETE', `/api/announcements/${urgent.body._id}`, null, student)).status, 200)
+})
+
+test('a student can have only a few requests waiting at once', async () => {
+  const ids = []
+  for (let i = 1; i <= 3; i++) {
+    const r = await post(`Request ${i}`, otherStudent)
+    assert.equal(r.status, 202)
+    ids.push(r.body._id)
+  }
+  const fourth = await post('Request 4', otherStudent)
+  assert.equal(fourth.status, 429)
+  assert.match(fourth.body.error, /3 requests/)
+  // Once Media answers one, there's room again
+  await call('POST', `/api/admin/media/submissions/announcements/${ids[0]}/review`, { decision: 'approved' }, media)
+  assert.equal((await post('Request 4', otherStudent)).status, 202)
 })
