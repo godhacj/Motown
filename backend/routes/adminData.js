@@ -18,6 +18,11 @@
  * PATCH /infrastructure/:id — update facility (mode=infrastructure)
  * Lists accept ?q= search and ?page=&limit= (≤100)
  * GET  /records           — approval/record audit log (mode=record)
+ * POST /students, /teachers — add one account: { record, username, temporaryPassword }
+ * POST /students/import, /teachers/import — { rows: [...] } (≤500, from a CSV):
+ *   { created: [{ row, name, username, temporaryPassword }], errors: [{ row, error }] }
+ *   Sign-in ID = student / staff ID (assigned when blank); the temporary
+ *   password is shown once and must be changed at first sign-in.
  * POST /students/:id/reset-password, /teachers/:id/reset-password
  *   — temporary password, shown once; the person picks a new one at sign-in.
  *     Lists take ?resetRequested=1 and report how many requests are waiting.
@@ -29,6 +34,7 @@ const { Student, Teacher, Infrastructure, Approval, AuditLog } = require('../sch
 const { requireAdminPortal, requireAdminAny } = require('../middleware/adminAuth')
 const { decide, DecisionError, DECISIONS } = require('../utils/admission')
 const { resetToTemporary } = require('../utils/password')
+const { createAccount, RowError, MAX_IMPORT } = require('../utils/accounts')
 
 const router = express.Router()
 
@@ -121,6 +127,59 @@ router.patch('/students/:id', requireMode('student'), async (req, res) => {
     res.status(err.name === 'ValidationError' || err.name === 'CastError' ? 400 : 500).json({ error: err.message })
   }
 })
+
+// ── Adding accounts (one, or many from a spreadsheet) ────────────────────────
+
+function audit(req, action, collection, docId, label) {
+  const u = req.adminUser
+  return AuditLog.create({
+    actor: { id: u._id, name: u.displayName || u.username, portal: u.portal },
+    action, collection, docId, label,
+  }).catch((e) => console.error('audit log failed', e.message))
+}
+
+const fullName = (r) => `${r.firstName || ''} ${r.lastName || ''}`.trim()
+
+function addRoutes(path, kind, Model) {
+  const canSetRole = (req) => req.adminUser.portal === 'management'
+
+  router.post(`/${path}`, requireMode(kind), async (req, res) => {
+    try {
+      const r = await createAccount(kind, Model, req.body, { canSetRole: canSetRole(req) })
+      await audit(req, 'create', path, String(r.record._id), fullName(r.record))
+      res.status(201).json(r)
+    } catch (err) {
+      if (err instanceof RowError) return res.status(400).json({ error: err.message })
+      console.error(err)
+      res.status(500).json({ error: 'Server error' })
+    }
+  })
+
+  // Rows are added one by one, so a bad row doesn't stop the rest; each
+  // problem comes back with its row number to fix and import again.
+  router.post(`/${path}/import`, requireMode(kind), async (req, res) => {
+    const rows = req.body?.rows
+    if (!Array.isArray(rows) || !rows.length) return res.status(400).json({ error: 'No rows to import' })
+    if (rows.length > MAX_IMPORT) return res.status(400).json({ error: `Import at most ${MAX_IMPORT} rows at a time` })
+    const created = []
+    const errors = []
+    for (let i = 0; i < rows.length; i++) {
+      const row = Number(rows[i]?._row) || i + 1
+      try {
+        const r = await createAccount(kind, Model, rows[i], { canSetRole: canSetRole(req) })
+        created.push({ row, _id: r.record._id, name: fullName(r.record), username: r.username, temporaryPassword: r.temporaryPassword })
+      } catch (err) {
+        if (!(err instanceof RowError)) console.error(err)
+        errors.push({ row, name: fullName(rows[i] || {}), error: err instanceof RowError ? err.message : 'Server error' })
+      }
+    }
+    if (created.length) await audit(req, 'account_import', path, null, `${created.length} ${path} added from a spreadsheet`)
+    res.json({ created, errors })
+  })
+}
+
+addRoutes('students', 'student', Student)
+addRoutes('teachers', 'teacher', Teacher)
 
 // ── Admissions (online applications) ──────────────────────────────────────────
 

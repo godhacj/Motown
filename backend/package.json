@@ -7,6 +7,7 @@
     "start": "node index.js",
     "dev": "nodemon index.js",
     "schema": "node schema.js",
+    "create-admin": "node createAdmin.js",
     "seed": "node seedAll.js",
     "seed:append": "node seedAll.js --append",
     "seed:student": "node seedStudent.js",

@@ -1655,7 +1655,7 @@ const CampusHighlight = mongoose.models.CampusHighlight || mongoose.model('Campu
 
 const auditLogSchema = new mongoose.Schema({
   actor:      { id: { type: mongoose.Schema.Types.ObjectId, ref: 'AdminUser' }, name: String, portal: String },
-  action:     { type: String, enum: ['create','update','delete','file_upload','file_delete','token_generate','token_reveal','token_collect','token_send','placement_import','password_reset'], required: true },
+  action:     { type: String, enum: ['create','update','delete','file_upload','file_delete','token_generate','token_reveal','token_collect','token_send','placement_import','password_reset','account_import'], required: true },
   collection: { type: String },          // records key, or 'files'
   docId:      { type: String },          // record _id or Cloudinary public_id
   label:      { type: String },          // human-readable name of the record

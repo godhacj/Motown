@@ -30,6 +30,22 @@ The site runs at http://localhost:5173 and the API at http://localhost:5000. Set
 
 The seed scripts in `backend/` (`seedAll.js`, `seedPhase3.js`, `seedAdminPortals.js`, `seedStudents.js`, `seedTeacher.js`, …) create demo accounts with **random passwords**. They are printed when the script runs and saved to `backend/seed-credentials.json`, which git ignores. Re-running a seed leaves existing accounts' passwords alone unless you pass `--reset-passwords`.
 
+### Real accounts (no demo data)
+
+On a fresh database, create the first Management (headmaster) login and nothing else:
+
+```bash
+cd backend && npm run create-admin -- --username headmaster --name "Headmaster"
+```
+
+It prints a temporary password once; the first sign-in asks for a new one (`--reset` gives an existing login a new temporary password). From there:
+
+- **Admins** for every portal: Management portal → *New account*.
+- **Teachers**: Data portal → Staff Data → *Add teacher*, or *Import* a CSV.
+- **Students already at the school**: Data portal → Student Data → *Add student*, or *Import* a CSV. New intakes still come in through Placements and Applications.
+
+Each new teacher or student signs in with their staff / student ID (assigned as `ACH-T-001…` / `ACH-S-0001…` when left blank) and a temporary password shown once to the office, then chooses their own.
+
 ## Checks
 
 ```bash
