@@ -1,10 +1,10 @@
 /**
  * ZesMark — the ZES brand, from the ZES logo design (primary lockup).
  *
- * The mark is a Z made of two bars and an orange slash; the wordmark is
- * "ZES" in Michroma, stored here as shapes so no extra font is loaded.
- * Bars and letters take the surrounding text colour (so they suit every
- * theme); the slash keeps the brand orange.
+ * The site shows the wordmark alone: "ZES" in Michroma, stored here as
+ * shapes so no extra font is loaded, in the surrounding text colour (so it
+ * suits every theme). ZesSymbol (the Z mark with the orange slash) is kept
+ * for other uses.
  *
  * variant:
  *   'splash'    – bottom-centre of the loading screen ("from" + lockup)
@@ -38,7 +38,6 @@ export function ZesWordmark({ className = 'zes-wordmark' }) {
 function Lockup() {
   return (
     <span className="zes-lockup" role="img" aria-label="ZES">
-      <ZesSymbol />
       <ZesWordmark />
     </span>
   )

@@ -467,7 +467,7 @@
   display: flex;
   justify-content: center;
   margin-top: auto;
-  padding: 10px 16px calc(16px + env(safe-area-inset-bottom, 0px));
+  padding: 8px 16px calc(12px + env(safe-area-inset-bottom, 0px));
   flex-shrink: 0;
 }
-.sidebar-footer ~ .sidebar-credit { margin-top: 0; padding-top: 6px; }
+.sidebar-footer ~ .sidebar-credit { margin-top: 0; padding-top: 4px; }
