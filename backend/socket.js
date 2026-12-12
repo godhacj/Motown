@@ -2,6 +2,7 @@ const { Server } = require('socket.io')
 const mongoose = require('mongoose')
 const { Conference, Message, Student, Teacher } = require('./schema')
 const { authSocket } = require('./middleware/auth')
+const Conf = require('./utils/conferences')
 const { clientOrigins } = require('./config/origins')
 
 // Resolve a studentId/staffId/username/ObjectId to { id, role, name } — same
@@ -19,28 +20,6 @@ async function resolveUser(param) {
   const teacher = await Teacher.findOne({ $or: [{ staffId: param }, { username: param }] }).select('firstName lastName').lean()
   if (teacher) return { id: teacher._id, role: 'Teacher', name: `${teacher.firstName} ${teacher.lastName}` }
   return null
-}
-
-// Ad-hoc conference lookup/creation, keyed by a caller-supplied room key
-// (e.g. an AchiClass id) — no separate "schedule a meeting" step required.
-async function findOrCreateConference(roomKey, host) {
-  let conf = await Conference.findOne({ title: roomKey, status: { $in: ['scheduled', 'live'] } })
-  if (!conf) {
-    conf = await Conference.create({
-      title: roomKey,
-      hostId: host.id,
-      hostName: host.name,
-      type: 'class',
-      status: 'live',
-      startedAt: new Date(),
-      participants: [],
-    })
-  } else if (conf.status === 'scheduled') {
-    conf.status = 'live'
-    conf.startedAt = conf.startedAt || new Date()
-    await conf.save()
-  }
-  return conf
 }
 
 // Participant lists for typing relays. Membership changes rarely and a stale
@@ -121,29 +100,37 @@ function attachSignaling(httpServer) {
   const sockets = new Map()
 
   io.on('connection', (socket) => {
-    socket.on('join-room', async ({ conferenceId }) => {
+    // ── Live conference rooms ───────────────────────────────────────────
+    // Presence and in-room text chat. Who may join is decided by
+    // utils/conferences.js (audience, join code, host). Live audio/video is
+    // not built yet, so nothing here relays media.
+    socket.on('join-room', async ({ conferenceId } = {}) => {
       try {
-        if (!socket.data.auth) return socket.emit('signal-error', { message: 'Please sign in first' })
-        const user = await resolveUser(socket.data.auth.id)
-        if (!user) return socket.emit('signal-error', { message: 'User not found' })
-        // Conference.participants.role is lower-case (student / teacher / admin).
-        const role = socket.data.auth.kind
+        const auth = socket.data.auth
+        if (!auth) return socket.emit('signal-error', { message: 'Please sign in first' })
+        if (!mongoose.isValidObjectId(conferenceId)) return socket.emit('signal-error', { message: 'Conference not found' })
+        const me = await Conf.whoIs(auth)
+        const conf = await Conference.findById(conferenceId)
+        if (!conf || !me) return socket.emit('signal-error', { message: 'Conference not found' })
+        const state = Conf.joinState(conf, me)
+        if (!state.ok) return socket.emit('signal-error', { message: state.reason })
 
-        const conf = await findOrCreateConference(conferenceId, user)
+        if (sockets.has(socket.id)) await leaveCurrentRoom()
+        const name = (await Conf.displayName(auth)) || auth.name || 'Participant'
+        if (conf.status === 'scheduled') { conf.status = 'live'; conf.startedAt = new Date() }   // the host walked in early
         const roomId = String(conf._id)
-
         const roster = [...(io.sockets.adapter.rooms.get(roomId) || [])]
-          .map(sid => sockets.get(sid))
+          .map(sid => sockets.get(sid) && { socketId: sid, ...publicInfo(sockets.get(sid)) })
           .filter(Boolean)
 
+        const info = { conferenceId: roomId, userId: String(auth.id), name, role: auth.kind, host: Conf.canManage(conf, me), micOn: false, camOn: false }
         socket.join(roomId)
-        sockets.set(socket.id, { conferenceId: roomId, userId: user.id, name: user.name, role })
-
-        conf.participants.push({ userId: user.id, name: user.name, role, joinedAt: new Date() })
+        sockets.set(socket.id, info)
+        conf.participants.push({ userId: auth.id, name, role: auth.kind, joinedAt: new Date() })
         await conf.save()
 
-        socket.emit('room-joined', { conferenceId: roomId, roster })
-        socket.to(roomId).emit('user-joined', { socketId: socket.id, name: user.name, role })
+        socket.emit('room-joined', { conferenceId: roomId, roster, conference: Conf.view(conf, me) })
+        socket.to(roomId).emit('user-joined', { socketId: socket.id, ...publicInfo(info) })
       } catch (err) {
         console.error('join-room error:', err.message)
         socket.emit('signal-error', { message: 'Failed to join room' })
@@ -191,26 +178,34 @@ function attachSignaling(httpServer) {
       } catch { /* a bad thread id is not worth logging */ }
     })
 
-    // Pure relay of WebRTC SDP/ICE payloads — server never inspects contents.
-    socket.on('signal', ({ to, data }) => {
-      io.to(to).emit('signal', { from: socket.id, data })
+    socket.on('mic-state', ({ micOn } = {}) => {
+      const info = sockets.get(socket.id)
+      if (!info) return
+      info.micOn = !!micOn
+      socket.to(info.conferenceId).emit('peer-mic-state', { socketId: socket.id, micOn: info.micOn })
     })
 
-    socket.on('mic-state', ({ micOn }) => {
+    // Raise / lower a hand to speak
+    socket.on('hand-state', ({ raised } = {}) => {
       const info = sockets.get(socket.id)
-      if (info) socket.to(info.conferenceId).emit('peer-mic-state', { socketId: socket.id, micOn })
+      if (!info) return
+      info.hand = !!raised
+      io.to(info.conferenceId).emit('peer-hand-state', { socketId: socket.id, raised: info.hand })
     })
 
-    socket.on('chat-message', ({ text }) => {
+    socket.on('chat-message', ({ text } = {}) => {
       const info = sockets.get(socket.id)
-      if (!info || !text?.trim()) return
-      io.to(info.conferenceId).emit('chat-message', { from: info.name, text: text.trim(), time: new Date().toISOString() })
+      const body = String(text || '').trim().slice(0, 1000)
+      if (!info || !body) return
+      // Everyone else; the sender shows their own message straight away.
+      socket.to(info.conferenceId).emit('chat-message', { from: info.name, role: info.role, text: body, time: new Date().toISOString() })
     })
 
     const leaveCurrentRoom = async () => {
       const info = sockets.get(socket.id)
       if (!info) return
       sockets.delete(socket.id)
+      socket.leave(info.conferenceId)
       socket.to(info.conferenceId).emit('user-left', { socketId: socket.id })
 
       try {
@@ -222,11 +217,7 @@ function attachSignaling(httpServer) {
           p.duration = Math.round((p.leftAt - p.joinedAt) / 1000)
           conf.markModified('participants')
         }
-        const remaining = (io.sockets.adapter.rooms.get(info.conferenceId) || new Set())
-        if (remaining.size === 0) {
-          conf.status = 'ended'
-          conf.endedAt = new Date()
-        }
+        // An empty room stays open until the host ends it (or it times out).
         await conf.save()
       } catch (err) {
         console.error('leave-room cleanup error:', err.message)
@@ -238,7 +229,21 @@ function attachSignaling(httpServer) {
   })
 
   _io = io
+  _sockets = sockets
   return io
+}
+
+const publicInfo = (i) => ({ name: i.name, role: i.role, host: !!i.host, micOn: !!i.micOn, hand: !!i.hand })
+
+// The host ended it: tell everyone in the room and empty it.
+let _sockets = null
+function closeConference(conferenceId, by) {
+  if (!_io) return
+  _io.to(conferenceId).emit('conference-ended', { conferenceId, by: by || '' })
+  for (const sid of [...(_io.sockets.adapter.rooms.get(conferenceId) || [])]) {
+    _sockets?.delete(sid)
+    _io.sockets.sockets.get(sid)?.leave(conferenceId)
+  }
 }
 
 // Emit an event to a user's personal notification room, if they have any
@@ -263,4 +268,4 @@ function isUserOnline(userId) {
   return (_io.sockets.adapter.rooms.get(`user:${userId}`)?.size || 0) > 0
 }
 
-module.exports = { attachSignaling, emitToUser, emitToRoom, isUserOnline }
+module.exports = { attachSignaling, emitToUser, emitToRoom, isUserOnline, closeConference }

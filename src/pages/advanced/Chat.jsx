@@ -1,12 +1,12 @@
-import React, { useEffect, useState, useRef, useCallback } from 'react'
+import React, { useEffect, useState, useRef, useCallback, useMemo } from 'react'
 import { useOutletContext } from 'react-router-dom'
 import {
   FiInbox, FiUsers, FiRadio,
   FiSend, FiPaperclip, FiSmile, FiMoreVertical,
-  FiPhone, FiVideo, FiMic, FiMicOff, FiVideoOff, FiMonitor,
-  FiUserPlus, FiHash, FiLock, FiChevronDown, FiCheck,
+  FiPhone, FiVideo,
+  FiUserPlus, FiLock, FiChevronDown, FiCheck,
   FiEdit3, FiAlertCircle, FiX, FiPlus,
-  FiSettings, FiArrowLeft,
+  FiArrowLeft,
 } from 'react-icons/fi'
 import { Icons } from '../../assets/icons'
 import '../../styles/advanced/Chat.css'
@@ -17,7 +17,8 @@ import AttachmentLightbox from '../../components/chat/AttachmentLightbox'
 import CreateGroupDialog from '../../components/chat/CreateGroupDialog'
 import ReportPanel from '../../components/chat/ReportPanel'
 import { fmtListTime, previewOf, resolveMediaUrl } from '../../components/chat/format'
-import { io } from 'socket.io-client'
+import LiveConference from '../../components/chat/LiveConference'
+import { profileToken, adminToken } from '../../config/session'
 import { useSocket } from '../../contexts/SocketContext.jsx'
 
 function currentUserId() {
@@ -30,6 +31,13 @@ function currentUserId() {
 /* ─────────────────────────────────────────────
    HELPERS
 ───────────────────────────────────────────── */
+
+// Voice and video calls in a conversation aren't built yet: the Topbar tray
+// shows them and says "Coming soon" when tapped (Live Conference covers group calls).
+const CALL_ACTIONS = [
+  { icon: <FiPhone size={16} />, label: 'Voice call (coming soon)', disabled: true },
+  { icon: <FiVideo size={16} />, label: 'Video call (coming soon)', disabled: true },
+]
 function Avatar({ initials, src, size = 40, online = false, color }) {
   const bg = color || 'var(--color-accent)'
   // A picture that fails to load (deleted, offline) falls back to initials.
@@ -401,8 +409,7 @@ function PartInbox({ setSearchConfig, setConversationActions, onOpenGroup }) {
   useEffect(() => {
     if (!active) { setConversationActions?.(null); return }
     setConversationActions?.([
-      { icon: <FiPhone size={16} />, label: 'Call', disabled: true },
-      { icon: <FiVideo size={16} />, label: 'Video call', disabled: true },
+      ...CALL_ACTIONS,
       { icon: <FiMoreVertical size={16} />, label: 'More options', onClick: () => {} },
     ])
     return () => setConversationActions?.(null)
@@ -695,6 +702,7 @@ function PartGroups({ setSearchConfig, setConversationActions, openGroupId, onOp
   useEffect(() => {
     if (!active) { setConversationActions?.(null); return }
     setConversationActions?.([
+      ...CALL_ACTIONS,
       ...(active.isAdmin ? [{ icon: <FiUserPlus size={16} />, label: 'Add people', onClick: () => setGroupDialog('add') }] : []),
       { icon: <FiMoreVertical size={16} />, label: 'More options', onClick: () => {} },
     ])
@@ -879,516 +887,8 @@ function PartGroups({ setSearchConfig, setConversationActions, openGroupId, onOp
 }
 
 /* ─────────────────────────────────────────────
-   PART 3 — LIVE CONFERENCE
-   Real Socket.io signaling + WebRTC (mesh, STUN-only — see project notes
-   for what remains out of scope: recording, screen-share-to-peers, TURN).
+   PART 3 — LIVE CONFERENCE  (components/chat/LiveConference.jsx)
 ───────────────────────────────────────────── */
-const ICE_SERVERS = [{ urls: 'stun:stun.l.google.com:19302' }]
-
-function PeerTile({ peer, isActive, onSelect, onFocus }) {
-  const videoRef = useRef(null)
-  useEffect(() => {
-    if (videoRef.current) videoRef.current.srcObject = peer.stream || null
-  }, [peer.stream])
-
-  return (
-    <div className={`vcr-tile${isActive ? ' vcr-tile--active' : ''}`} onClick={onSelect}>
-      {peer.stream ? (
-        <video ref={videoRef} autoPlay playsInline className="vcr-video" />
-      ) : (
-        <div className="vcr-tile-avatar">
-          <svg viewBox="0 0 80 80" className="vcr-avatar-svg">
-            <circle cx="40" cy="28" r="16" fill="currentColor" opacity="0.3" />
-            <ellipse cx="40" cy="68" rx="26" ry="18" fill="currentColor" opacity="0.3" />
-          </svg>
-        </div>
-      )}
-      <div className="vcr-tile-footer">
-        <span className="vcr-tile-name">{peer.name}</span>
-        {peer.micOn ? <FiMic size={13} className="vcr-mic-on" /> : <FiMicOff size={13} className="vcr-mic-off" />}
-      </div>
-      <button className="vcr-tile-expand" title="Focus" onClick={e => { e.stopPropagation(); onFocus() }}>
-        <FiMonitor size={12} />
-      </button>
-    </div>
-  )
-}
-
-function currentUserRole() {
-  try {
-    const p = JSON.parse(localStorage.getItem('signedInProfile') || '{}')
-    return p.role || 'Student'
-  } catch { return 'Student' }
-}
-
-function initialsOf(name = '') {
-  return name.split(' ').map(w => w[0]).join('').slice(0, 2).toUpperCase()
-}
-
-function PartConference({ setHideTopbar }) {
-  const userId = currentUserId()
-
-  /* room identity — the user's own class group chat name is the room key */
-  const [roomKey, setRoomKey] = useState(null)
-  const [roomLoading, setRoomLoading] = useState(true)
-  const [history, setHistory] = useState([])
-
-  /* room state */
-  const [inRoom, setInRoom]         = useState(false)
-  const [connecting, setConnecting] = useState(false)
-  const [layout, setLayout]         = useState('grid')
-  const [activeId, setActiveId]     = useState('me')
-  const [micOn, setMicOn]           = useState(true)
-  const [camOn, setCamOn]           = useState(false)
-  const [peers, setPeers]           = useState([])   // [{ socketId, name, role, micOn, stream }]
-
-  /* panel state */
-  const [panel, setPanel]           = useState(null)   // 'invite' | 'chat' | 'settings'
-  const [chatMsg, setChatMsg]       = useState('')
-  const [chatLog, setChatLog]       = useState([])
-
-  const [toast, setToast]           = useState(null)
-
-  const socketRef      = useRef(null)
-  const localStreamRef = useRef(null)
-  const localVideoRef  = useRef(null)
-  const peerConnsRef   = useRef(new Map())   // socketId -> RTCPeerConnection
-  const peersRef       = useRef([])          // mirrors `peers` for use inside socket callbacks
-
-  const today = new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' })
-
-  useEffect(() => { peersRef.current = peers }, [peers])
-
-  /* resolve this user's class room + past conference history */
-  useEffect(() => {
-    if (!userId) { setRoomLoading(false); return }
-    fetch(`${API}/api/messages/groups/${userId}`)
-      .then(r => r.json())
-      .then(groups => {
-        const classGroup = groups.find(g => g.type === 'class')
-        setRoomKey(classGroup?.name || null)
-        setRoomLoading(false)
-      })
-      .catch(() => setRoomLoading(false))
-  }, [userId])
-
-  useEffect(() => {
-    fetch(`${API}/api/conferences/active`)
-      .then(r => r.json())
-      .then(setHistory)
-      .catch(() => {})
-  }, [])
-
-  /* hide topbar while in room, restore on exit */
-  useEffect(() => {
-    setHideTopbar?.(inRoom)
-    return () => setHideTopbar?.(false)
-  }, [inRoom, setHideTopbar])
-
-  const showToast = (msg) => {
-    setToast(msg)
-    setTimeout(() => setToast(null), 2400)
-  }
-
-  const copyLink = () => {
-    if (!roomKey) return
-    navigator.clipboard?.writeText(roomKey).catch(() => {})
-    showToast('Room name copied!')
-  }
-
-  function createPeerConnection(socketId, name, role) {
-    const pc = new RTCPeerConnection({ iceServers: ICE_SERVERS })
-    localStreamRef.current?.getTracks().forEach(track => pc.addTrack(track, localStreamRef.current))
-
-    pc.onicecandidate = (e) => {
-      if (e.candidate) socketRef.current?.emit('signal', { to: socketId, data: { candidate: e.candidate } })
-    }
-    pc.ontrack = (e) => {
-      setPeers(prev => prev.map(p => p.socketId === socketId ? { ...p, stream: e.streams[0] } : p))
-    }
-
-    peerConnsRef.current.set(socketId, pc)
-    setPeers(prev => prev.some(p => p.socketId === socketId)
-      ? prev
-      : [...prev, { socketId, name, role, micOn: true, stream: null }])
-    return pc
-  }
-
-  async function joinRoom() {
-    if (!roomKey || !userId) return
-    setConnecting(true)
-    try {
-      localStreamRef.current = await navigator.mediaDevices.getUserMedia({ video: true, audio: true })
-      if (localVideoRef.current) localVideoRef.current.srcObject = localStreamRef.current
-    } catch {
-      showToast('Camera/microphone permission denied — joining audio/video off')
-    }
-
-    const socket = io(API)
-    socketRef.current = socket
-
-    // Existing room members: we initiate an offer to each of them.
-    socket.on('room-joined', async ({ roster }) => {
-      for (const { socketId, name, role } of roster) {
-        const pc = createPeerConnection(socketId, name, role)
-        const offer = await pc.createOffer()
-        await pc.setLocalDescription(offer)
-        socket.emit('signal', { to: socketId, data: { sdp: offer } })
-      }
-    })
-
-    // A peer who joins after us: they will send us an offer via 'signal',
-    // so here we just track that they exist (tile appears once ontrack fires).
-    socket.on('user-joined', ({ socketId, name, role }) => {
-      createPeerConnection(socketId, name, role)
-    })
-
-    socket.on('signal', async ({ from, data }) => {
-      let pc = peerConnsRef.current.get(from)
-      if (!pc) pc = createPeerConnection(from, 'Participant', 'Student')
-
-      if (data.sdp) {
-        await pc.setRemoteDescription(new RTCSessionDescription(data.sdp))
-        if (data.sdp.type === 'offer') {
-          const answer = await pc.createAnswer()
-          await pc.setLocalDescription(answer)
-          socket.emit('signal', { to: from, data: { sdp: answer } })
-        }
-      } else if (data.candidate) {
-        try { await pc.addIceCandidate(new RTCIceCandidate(data.candidate)) } catch { /* ignore */ }
-      }
-    })
-
-    socket.on('peer-mic-state', ({ socketId, micOn: peerMicOn }) => {
-      setPeers(prev => prev.map(p => p.socketId === socketId ? { ...p, micOn: peerMicOn } : p))
-    })
-
-    socket.on('user-left', ({ socketId }) => {
-      peerConnsRef.current.get(socketId)?.close()
-      peerConnsRef.current.delete(socketId)
-      setPeers(prev => prev.filter(p => p.socketId !== socketId))
-    })
-
-    socket.on('chat-message', ({ from, text, time }) => {
-      setChatLog(prev => [...prev, { id: `${Date.now()}-${Math.random()}`, from, text, time: new Date(time).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }) }])
-    })
-
-    socket.emit('join-room', { conferenceId: roomKey, userId, name: JSON.parse(localStorage.getItem('signedInProfile') || '{}').name, role: currentUserRole() })
-
-    setConnecting(false)
-    setInRoom(true)
-  }
-
-  /* send in-call chat */
-  const sendChat = () => {
-    if (!chatMsg.trim()) return
-    socketRef.current?.emit('chat-message', { text: chatMsg.trim() })
-    setChatLog(prev => [...prev, { id: Date.now(), from: 'You', text: chatMsg.trim(), time: 'Just now' }])
-    setChatMsg('')
-  }
-
-  /* focus a tile */
-  const focusTile = (id) => {
-    setActiveId(id)
-    setLayout('focus')
-  }
-
-  /* mic/cam operate on the real MediaStream tracks */
-  const toggleMic = () => {
-    const next = !micOn
-    localStreamRef.current?.getAudioTracks().forEach(t => { t.enabled = next })
-    setMicOn(next)
-    socketRef.current?.emit('mic-state', { micOn: next })
-  }
-  const toggleCam = () => {
-    const next = !camOn
-    localStreamRef.current?.getVideoTracks().forEach(t => { t.enabled = next })
-    setCamOn(next)
-  }
-
-  /* exit cleans up all peer connections + local media */
-  const exitRoom = () => {
-    socketRef.current?.emit('leave-room')
-    socketRef.current?.disconnect()
-    socketRef.current = null
-
-    peerConnsRef.current.forEach(pc => pc.close())
-    peerConnsRef.current.clear()
-    localStreamRef.current?.getTracks().forEach(t => t.stop())
-    localStreamRef.current = null
-
-    setPeers([])
-    setChatLog([])
-    setPanel(null)
-    setMicOn(true)
-    setCamOn(false)
-    setLayout('grid')
-    setInRoom(false)
-  }
-
-  useEffect(() => () => {
-    // cleanup if the component unmounts while still in a room
-    socketRef.current?.emit('leave-room')
-    socketRef.current?.disconnect()
-    peerConnsRef.current.forEach(pc => pc.close())
-    localStreamRef.current?.getTracks().forEach(t => t.stop())
-  }, [])
-
-  const togglePanel = (name) => setPanel(p => p === name ? null : name)
-
-  /* ── live room ── */
-  if (inRoom) {
-    return (
-      <div className="vcr-shell">
-
-        {/* toast */}
-        {toast && <div className="vcr-toast">{toast}</div>}
-
-        {/* chrome bar */}
-        <div className="vcr-chrome">
-          <span className="vcr-chrome-title">Video Meeting</span>
-          <div className="vcr-chrome-controls">
-            <span className="vcr-chrome-btn" title="Minimise" />
-            <span className="vcr-chrome-btn" title="Maximise" />
-            <span className="vcr-chrome-btn vcr-chrome-btn--close" title="Exit" onClick={exitRoom} />
-          </div>
-        </div>
-
-        {/* header */}
-        <div className="vcr-header">
-          <div className="vcr-header-left">
-            <h2 className="vcr-meeting-title">{roomKey || 'Conference'}</h2>
-            <p className="vcr-meeting-date">{today}</p>
-          </div>
-          <div className="vcr-header-right">
-            <button className={`vcr-layout-btn${layout === 'grid'    ? ' vcr-layout-btn--active' : ''}`} onClick={() => setLayout('grid')}    title="Gallery view"><FiUsers size={15} /></button>
-            <button className={`vcr-layout-btn${layout === 'sidebar' ? ' vcr-layout-btn--active' : ''}`} onClick={() => setLayout('sidebar')} title="Sidebar view"><FiMonitor size={15} /></button>
-            <button className={`vcr-layout-btn${layout === 'focus'   ? ' vcr-layout-btn--active' : ''}`} onClick={() => setLayout('focus')}   title="Focus view"><FiVideo size={15} /></button>
-            <button
-              className={`vcr-layout-btn${panel === 'settings' ? ' vcr-layout-btn--active' : ''}`}
-              onClick={() => togglePanel('settings')}
-              title="Settings"
-            ><FiSettings size={15} /></button>
-          </div>
-        </div>
-
-        {/* body: grid + optional side panel */}
-        <div className="vcr-body">
-
-          {/* video grid */}
-          <div className={`vcr-grid vcr-grid--${layout}`}>
-            {/* local tile */}
-            <div
-              className={`vcr-tile${activeId === 'me' ? ' vcr-tile--active' : ''}`}
-              onClick={() => setActiveId('me')}
-            >
-              {camOn ? (
-                <video ref={localVideoRef} autoPlay muted playsInline className="vcr-video" />
-              ) : (
-                <div className="vcr-tile-avatar">
-                  <svg viewBox="0 0 80 80" className="vcr-avatar-svg">
-                    <circle cx="40" cy="28" r="16" fill="currentColor" opacity="0.3" />
-                    <ellipse cx="40" cy="68" rx="26" ry="18" fill="currentColor" opacity="0.3" />
-                  </svg>
-                </div>
-              )}
-              <div className="vcr-tile-footer">
-                <span className="vcr-tile-name">You</span>
-                {micOn ? <FiMic size={13} className="vcr-mic-on" /> : <FiMicOff size={13} className="vcr-mic-off" />}
-              </div>
-              <button className="vcr-tile-expand" title="Focus" onClick={e => { e.stopPropagation(); focusTile('me') }}>
-                <FiMonitor size={12} />
-              </button>
-            </div>
-
-            {/* remote peer tiles */}
-            {peers.map(p => (
-              <PeerTile
-                key={p.socketId}
-                peer={p}
-                isActive={activeId === p.socketId}
-                onSelect={() => setActiveId(p.socketId)}
-                onFocus={() => focusTile(p.socketId)}
-              />
-            ))}
-          </div>
-
-          {/* side panel */}
-          {panel === 'invite' && (
-            <div className="vcr-panel">
-              <div className="vcr-panel-header">
-                <span>Invite People</span>
-                <button className="vcr-panel-close" onClick={() => setPanel(null)}><FiX size={15} /></button>
-              </div>
-              <div className="vcr-panel-body">
-                <p className="vcr-panel-label">Room</p>
-                <div className="vcr-invite-link">
-                  <span className="vcr-invite-url">{roomKey}</span>
-                  <button className="vcr-invite-copy" onClick={copyLink}><FiCheck size={14} /> Copy</button>
-                </div>
-                <p className="vcr-panel-label" style={{ marginTop: 20 }}>Participants ({peers.length + 1})</p>
-                <div className="vcr-panel-participant">
-                  <div className="vcr-panel-avatar">You</div>
-                  <span>You</span>
-                </div>
-                {peers.map(p => (
-                  <div key={p.socketId} className="vcr-panel-participant">
-                    <div className="vcr-panel-avatar">{initialsOf(p.name)}</div>
-                    <span>{p.name}</span>
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
-
-          {panel === 'chat' && (
-            <div className="vcr-panel">
-              <div className="vcr-panel-header">
-                <span>In-call Chat</span>
-                <button className="vcr-panel-close" onClick={() => setPanel(null)}><FiX size={15} /></button>
-              </div>
-              <div className="vcr-panel-body vcr-panel-body--chat">
-                <div className="vcr-chat-log">
-                  {chatLog.map(m => (
-                    <div key={m.id} className={`vcr-chat-msg${m.from === 'You' ? ' vcr-chat-msg--me' : ''}`}>
-                      <span className="vcr-chat-from">{m.from}</span>
-                      <span className="vcr-chat-text">{m.text}</span>
-                      <span className="vcr-chat-time">{m.time}</span>
-                    </div>
-                  ))}
-                </div>
-                <div className="vcr-chat-input-row">
-                  <input
-                    className="vcr-chat-input"
-                    placeholder="Message…"
-                    value={chatMsg}
-                    onChange={e => setChatMsg(e.target.value)}
-                    onKeyDown={e => e.key === 'Enter' && sendChat()}
-                  />
-                  <button className="vcr-chat-send" onClick={sendChat}><FiSend size={15} /></button>
-                </div>
-              </div>
-            </div>
-          )}
-
-          {panel === 'settings' && (
-            <div className="vcr-panel">
-              <div className="vcr-panel-header">
-                <span>Settings</span>
-                <button className="vcr-panel-close" onClick={() => setPanel(null)}><FiX size={15} /></button>
-              </div>
-              <div className="vcr-panel-body">
-                <p className="vcr-panel-label">Layout</p>
-                {['grid', 'sidebar', 'focus'].map(l => (
-                  <button
-                    key={l}
-                    className={`vcr-setting-opt${layout === l ? ' vcr-setting-opt--active' : ''}`}
-                    onClick={() => setLayout(l)}
-                  >
-                    {l === 'grid' ? <FiUsers size={14} /> : l === 'sidebar' ? <FiMonitor size={14} /> : <FiVideo size={14} />}
-                    {l.charAt(0).toUpperCase() + l.slice(1)} view
-                  </button>
-                ))}
-                <p className="vcr-panel-label" style={{ marginTop: 18 }}>Audio &amp; Video</p>
-                <button className={`vcr-setting-opt${micOn ? ' vcr-setting-opt--on' : ''}`} onClick={toggleMic}>
-                  {micOn ? <FiMic size={14} /> : <FiMicOff size={14} />} Microphone {micOn ? 'On' : 'Off'}
-                </button>
-                <button className={`vcr-setting-opt${camOn ? ' vcr-setting-opt--on' : ''}`} onClick={toggleCam}>
-                  {camOn ? <FiVideo size={14} /> : <FiVideoOff size={14} />} Camera {camOn ? 'On' : 'Off'}
-                </button>
-              </div>
-            </div>
-          )}
-        </div>
-
-        {/* toolbar */}
-        <div className="vcr-toolbar">
-          <div className="vcr-toolbar-actions">
-
-            <button className={`vcr-tool-btn${panel === 'invite' ? ' vcr-tool-btn--active' : ''}`} onClick={() => togglePanel('invite')} title="Invite people">
-              <span className="vcr-tool-icon"><FiUserPlus size={19} /></span>
-              <span className="vcr-tool-label">Invite</span>
-            </button>
-
-            <button className={`vcr-tool-btn${panel === 'chat' ? ' vcr-tool-btn--active' : ''}`} onClick={() => togglePanel('chat')} title="In-call chat">
-              <span className="vcr-tool-icon"><FiHash size={19} /></span>
-              <span className="vcr-tool-label">Chat</span>
-            </button>
-
-            <button className="vcr-tool-btn vcr-tool-btn--leave" onClick={exitRoom} title="Leave meeting">
-              <span className="vcr-tool-icon"><FiX size={19} /></span>
-              <span className="vcr-tool-label">Exit Meeting</span>
-            </button>
-
-          </div>
-
-          {/* mic + cam quick toggles */}
-          <div className="vcr-toolbar-quick">
-            <button
-              className={`vcr-quick-btn${!micOn ? ' vcr-quick-btn--off' : ''}`}
-              onClick={toggleMic}
-              title={micOn ? 'Mute' : 'Unmute'}
-            >
-              {micOn ? <FiMic size={16} /> : <FiMicOff size={16} />}
-            </button>
-            <button
-              className={`vcr-quick-btn${!camOn ? ' vcr-quick-btn--off' : ''}`}
-              onClick={toggleCam}
-              title={camOn ? 'Stop camera' : 'Start camera'}
-            >
-              {camOn ? <FiVideo size={16} /> : <FiVideoOff size={16} />}
-            </button>
-          </div>
-        </div>
-      </div>
-    )
-  }
-
-  /* ── default landing ── */
-  return (
-    <div className="vcr-landing">
-      <div className="vcr-empty">
-        <div className="vcr-empty-icon"><FiVideo size={36} /></div>
-        {roomLoading ? (
-          <h2 className="vcr-empty-title">Loading your class room…</h2>
-        ) : !roomKey ? (
-          <>
-            <h2 className="vcr-empty-title">No Class Room Found</h2>
-            <p className="vcr-empty-sub">You need to be part of a class group chat to join a video conference.</p>
-          </>
-        ) : (
-          <>
-            <h2 className="vcr-empty-title">{roomKey}</h2>
-            <p className="vcr-empty-sub">Join your class's video conference — everyone in {roomKey} lands in the same room.</p>
-            <button className="vcr-create-btn" onClick={joinRoom} disabled={connecting}>
-              <FiPlus size={16} /> {connecting ? 'Joining…' : 'Join Conference'}
-            </button>
-          </>
-        )}
-      </div>
-
-      {history.length > 0 && (
-        <div className="vcr-history">
-          <h3 className="vcr-history-title">Currently Live</h3>
-          <div className="vcr-history-list">
-            {history.map(h => (
-              <div key={h._id} className="vcr-history-item">
-                <div className="vcr-history-icon"><FiVideo size={18} /></div>
-                <div className="vcr-history-info">
-                  <span className="vcr-history-name">{h.title}</span>
-                  <span className="vcr-history-meta">Hosted by {h.hostName}</span>
-                </div>
-                <div className="vcr-history-right">
-                  <span className="vcr-history-count"><FiUsers size={11} /> {h.participants?.filter(p => !p.leftAt).length ?? 0}</span>
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
-    </div>
-  )
-}
 
 /* ─────────────────────────────────────────────
    PART 4 — WRITE REPORT
@@ -1404,10 +904,15 @@ const PARTS = [
   { value: 'report',     label: 'Write Report',     icon: <FiEdit3 size={15} /> },
 ]
 
+// Admins have no inbox or groups here, only Live Conference.
+const adminOnly = () => !profileToken() && !!adminToken()
+
 export default function Chat() {
   const { setSideMenu, setSearchConfig, setConversationActions, setNotchText, applyNotchTabs, setNotchActiveTab, setHideTopbar } = useOutletContext()
   const { unreadCount } = useSocket() || {}
-  const [part, setPart] = useState('inbox')
+  const [isAdminOnly] = useState(adminOnly)
+  const parts = useMemo(() => (isAdminOnly ? PARTS.filter((p) => p.value === 'conference') : PARTS), [isAdminOnly])
+  const [part, setPart] = useState(isAdminOnly ? 'conference' : 'inbox')
   const [openGroupId, setOpenGroupId] = useState(null)
   const openGroup = useCallback(groupId => {
     setOpenGroupId(groupId)
@@ -1449,11 +954,11 @@ export default function Chat() {
   useEffect(() => {
     // Defer one tick so Layout's pathname-change effect (which clears tabs) fires first
     const t = setTimeout(() => {
-      applyNotchTabs(PARTS.map(p => ({ label: p.label, value: p.value, icon: p.icon })))
+      applyNotchTabs(parts.map(p => ({ label: p.label, value: p.value, icon: p.icon })))
       setNotchActiveTab(partRef.current)
     }, 0)
     return () => clearTimeout(t)
-  }, [applyNotchTabs, setNotchActiveTab])
+  }, [applyNotchTabs, setNotchActiveTab, parts])
   useEffect(() => { setNotchActiveTab(part) }, [part, setNotchActiveTab])
 
   useEffect(() => {
@@ -1475,7 +980,7 @@ export default function Chat() {
       <div className="ch-body">
         {part === 'inbox'      && <PartInbox setSearchConfig={setSearchConfig} setConversationActions={setConversationActions} onOpenGroup={openGroup} />}
         {part === 'groups'     && <PartGroups setSearchConfig={setSearchConfig} setConversationActions={setConversationActions} openGroupId={openGroupId} onOpenedGroup={clearOpenGroup} />}
-        {part === 'conference' && <PartConference setHideTopbar={setHideTopbar} />}
+        {part === 'conference' && <LiveConference setHideTopbar={setHideTopbar} />}
         {part === 'report'     && <ReportPanel />}
       </div>
     </div>

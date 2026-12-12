@@ -1084,11 +1084,29 @@ const SchoolProfile = mongoose.models.SchoolProfile || mongoose.model('SchoolPro
 // 22. CONFERENCE SESSIONS
 // ─────────────────────────────────────────────────────────────────────────────
 
+// Live conferences (routes/conferences.js, socket.js). Teachers and admins
+// create them for an audience; anyone given the join code may also join.
 const conferenceSchema = new mongoose.Schema({
   title:    { type: String, required: true },
+  description: { type: String },
   hostId:   { type: mongoose.Schema.Types.ObjectId },
   hostName: { type: String },
+  hostKind: { type: String, enum: ['teacher','admin'] },
   type:     { type: String, enum: ['class','staff','parents','general'], default: 'class' },
+  // Group voice call or video call
+  mode:     { type: String, enum: ['audio','video'], default: 'video' },
+  // Who it is for. 'invite' = only people with the join code.
+  audience: {
+    type:       { type: String, enum: ['everyone','students','classes','teachers','admins','invite'], default: 'invite' },
+    classIds:   [{ type: mongoose.Schema.Types.ObjectId, ref: 'AchiClass' }],
+    classNames: [{ type: String }],
+  },
+  // Join code for anyone invited (unset once it ends)
+  joinCode: { type: String },
+  // People who joined with the code, so it stays in their list
+  invited:  [{ type: mongoose.Schema.Types.ObjectId }],
+  startsAt: { type: Date },      // when it is planned to start (scheduled ones)
+  endedBy:  { type: String },
 
   participants: [{
     userId:   { type: mongoose.Schema.Types.ObjectId },
@@ -1109,6 +1127,7 @@ const conferenceSchema = new mongoose.Schema({
 }, { timestamps: true })
 
 conferenceSchema.index({ status: 1, startedAt: -1 })
+conferenceSchema.index({ joinCode: 1 }, { unique: true, sparse: true })
 
 const Conference = mongoose.models.Conference || mongoose.model('Conference', conferenceSchema)
 

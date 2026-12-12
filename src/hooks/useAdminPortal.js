@@ -10,6 +10,7 @@ const ADMIN_SIDE_MENU = [
   { title: 'Map',      to: '/map',      icon: Icons.map },
   { title: 'Page',     to: '/page',     icon: Icons.page },
   { title: 'About',    to: '/about',    icon: Icons.about },
+  { title: 'Live conference', to: '/chat', icon: Icons.chat },
   { title: 'Settings', to: '/settings', icon: Icons.settings },
 ]
 
