@@ -1,35 +1,25 @@
-/* ZES brand signature — see components/ZesMark.jsx. Quiet by design: muted
-   colour, small size, the accent only on the diamond. */
+/* ZES brand — see components/ZesMark.jsx. Quiet by design: small, muted,
+   only the slash in the Z keeps the brand orange. Sizes follow font-size:
+   the mark is 1.25em tall, the letters 0.72em. */
 .zes {
   display: inline-flex;
   align-items: center;
-  gap: 0.45em;
-  color: var(--color-text-tertiary, var(--color-text-secondary));
-  font-family: inherit;
+  gap: 0.5em;
+  color: var(--color-text-secondary);
   line-height: 1;
   -webkit-user-select: none;
   user-select: none;
   text-decoration: none;
 }
 
-.zes-word {
+.zes-lockup {
   display: inline-flex;
   align-items: center;
-  gap: 0.42em;
-  font-weight: 800;
-  letter-spacing: 0.32em;
-  /* letter-spacing adds space after the last letter too; pull it back so the
-     word stays optically centred. */
-  margin-right: -0.32em;
-  color: var(--color-text-secondary);
+  gap: 0.5em;
+  color: var(--color-text-primary);
 }
-
-.zes-diamond {
-  width: 0.55em;
-  height: 0.55em;
-  flex: none;
-  fill: var(--color-accent);
-}
+.zes-symbol { height: 1.25em; width: auto; flex: none; display: block; }
+.zes-wordmark { height: 0.72em; width: auto; flex: none; display: block; }
 
 /* Loading screen: bottom centre, fades in with the screen. */
 .zes--splash {
@@ -38,34 +28,36 @@
   bottom: calc(28px + env(safe-area-inset-bottom, 0px));
   transform: translateX(-50%);
   flex-direction: column;
-  gap: 6px;
-  font-size: 0.95rem;
+  gap: 8px;
+  font-size: 18px;
   opacity: 0;
   transition: opacity 0.3s ease 0.12s;
 }
 .load-screen--hold .zes--splash,
 .load-screen--exit .zes--splash { opacity: 1; }
+.zes--splash .zes-lockup { opacity: 0.88; }
 .zes--splash .zes-from {
-  font-size: 0.62rem;
+  font-size: 10px;
   font-weight: 600;
-  letter-spacing: 0.12em;
+  letter-spacing: 0.14em;
   text-transform: lowercase;
   opacity: 0.8;
 }
 @media (max-height: 480px) and (orientation: landscape) {
-  .zes--splash { bottom: 12px; font-size: 0.8rem; }
+  .zes--splash { bottom: 12px; font-size: 14px; }
 }
 
 /* One-line credit. */
 .zes--signature {
-  font-size: 0.66rem;
+  font-size: 0.68rem;
   font-weight: 600;
   letter-spacing: 0.04em;
-  opacity: 0.75;
+  gap: 0.6em;
+  opacity: 0.8;
   transition: opacity 0.15s ease;
 }
-.zes--signature .zes-word { font-size: 0.68rem; letter-spacing: 0.26em; margin-right: -0.26em; }
+.zes--signature .zes-lockup { gap: 0.42em; }
 a.zes--signature:hover,
 a.zes--signature:focus-visible { opacity: 1; }
 
-.zes--mark { font-size: 0.8rem; }
+.zes--mark { font-size: 0.85rem; }
