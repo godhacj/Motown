@@ -3,7 +3,7 @@ import { useOutletContext } from 'react-router-dom'
 import {
   FiBookOpen, FiHeart, FiGrid, FiTablet, FiClock, FiExternalLink, FiX,
   FiInfo, FiCheckCircle, FiAlertCircle, FiUploadCloud, FiFileText, FiLogIn, FiSearch,
-  FiImage, FiLink, FiChevronDown, FiStar,
+  FiImage, FiLink, FiChevronDown, FiStar, FiList,
 } from 'react-icons/fi'
 import { Icons } from '../assets/icons'
 import API from '../config/api'
@@ -19,6 +19,7 @@ import '../styles/Library.css'
 const CATEGORIES = ['Textbook', 'Fiction', 'Non-Fiction', 'Reference', 'Journal', 'Digital', 'Past Papers']
 const UPLOAD_CATEGORIES = ['Study Notes', 'Past Paper', 'Reference', 'Research', 'Essay', 'Textbook', 'Other']
 const FAVORITES_KEY = 'motown-library-favorites'
+const VIEW_KEY = 'motown-library-view'
 const DAY_MS = 24 * 60 * 60 * 1000
 const MAX_LOAN_DAYS = 30
 const OPEN_STATUSES = ['pending', 'approved', 'issued']
@@ -91,6 +92,16 @@ const docKind = (url = '') => {
   if (/\.pdf($|\?)/i.test(url) || url.includes('/raw/upload/')) return { Icon: FiFileText, label: 'PDF' }
   if (/\.(png|jpe?g|gif|webp)($|\?)/i.test(url)) return { Icon: FiImage, label: 'Image' }
   return { Icon: FiLink, label: 'Link' }
+}
+
+// Grid of covers, or a compact list (the default on phones, where covers
+// two-across fill the screen). The choice is remembered on this device.
+function readView() {
+  try {
+    const saved = localStorage.getItem(VIEW_KEY)
+    if (saved === 'grid' || saved === 'list') return saved
+  } catch { /* storage unavailable */ }
+  return typeof window !== 'undefined' && window.innerWidth < 600 ? 'list' : 'grid'
 }
 
 function readFavorites(key) {
@@ -168,7 +179,12 @@ function StatusPill({ request }) {
   return <span className={`library-status is-${request.status}`}>{REQUEST_LABEL[request.status] || request.status}</span>
 }
 
-function BookCard({ book, saved, openRequest, onToggleSave, onOpen, onBorrow }) {
+function availabilityText(book) {
+  if (book.isDigital) return 'Read online'
+  return (book.availableCopies ?? 0) > 0 ? `${book.availableCopies} available` : 'All copies out'
+}
+
+function BookCard({ book, saved, openRequest, onToggleSave, onOpen, onBorrow, layout = 'grid' }) {
   const out = !book.isDigital && (book.availableCopies ?? 0) <= 0
 
   let primary
@@ -182,6 +198,40 @@ function BookCard({ book, saved, openRequest, onToggleSave, onOpen, onBorrow }) 
     primary = <button type="button" className="library-btn" onClick={() => onBorrow(book)} disabled={out}>{out ? 'Unavailable' : 'Borrow'}</button>
   }
 
+  const saveButton = (
+    <button
+      type="button"
+      className={`library-save${saved ? ' is-saved' : ''}`}
+      onClick={() => onToggleSave(book._id)}
+      aria-pressed={saved}
+      aria-label={saved ? `Remove ${book.title} from saved` : `Save ${book.title}`}
+      title={saved ? 'Remove from saved' : 'Save'}
+    >
+      <FiHeart fill={saved ? 'currentColor' : 'none'} />
+    </button>
+  )
+
+  if (layout === 'list') {
+    const tone = book.isDigital ? 'is-digital' : out ? 'is-out' : 'is-available'
+    return (
+      <article className="library-book-row">
+        <button type="button" className="library-book-row__open" onClick={() => onOpen(book)} aria-label={`View details for ${book.title}`}>
+          <BookCover book={book} />
+          <span className="library-book-row__text">
+            <span className="library-book-card__category">{book.subject || book.category || 'General'}</span>
+            <strong>{book.title}</strong>
+            <span className="library-book-row__by">{book.author || 'Unknown author'}{book.yearPublished ? ` · ${book.yearPublished}` : ''}</span>
+            <span className={`library-avail ${tone}`}>{book.isDigital && <FiTablet aria-hidden="true" />}{availabilityText(book)}</span>
+          </span>
+        </button>
+        <div className="library-book-row__actions">
+          {saveButton}
+          {primary}
+        </div>
+      </article>
+    )
+  }
+
   return (
     <article className="library-book-card">
       <div style={{ position: 'relative' }}>
@@ -189,19 +239,10 @@ function BookCard({ book, saved, openRequest, onToggleSave, onOpen, onBorrow }) 
           <BookCover book={book}>
             {book.isDigital
               ? <span className="library-badge is-digital"><FiTablet /> Read online</span>
-              : <span className={`library-badge ${out ? 'is-out' : 'is-available'}`}>{out ? 'All copies out' : `${book.availableCopies} available`}</span>}
+              : <span className={`library-badge ${out ? 'is-out' : 'is-available'}`}>{availabilityText(book)}</span>}
           </BookCover>
         </button>
-        <button
-          type="button"
-          className={`library-save${saved ? ' is-saved' : ''}`}
-          onClick={() => onToggleSave(book._id)}
-          aria-pressed={saved}
-          aria-label={saved ? `Remove ${book.title} from saved` : `Save ${book.title}`}
-          title={saved ? 'Remove from saved' : 'Save'}
-        >
-          <FiHeart fill={saved ? 'currentColor' : 'none'} />
-        </button>
+        {saveButton}
       </div>
       <div className="library-book-card__body">
         <span className="library-book-card__category">{book.subject || book.category || 'General'}</span>
@@ -311,14 +352,17 @@ function BookSheet({ book, session, openRequest, saved, related, onToggleSave, o
 
   return (
     <div className="library-modal-backdrop" onClick={onClose}>
-      <div className="library-modal" role="dialog" aria-modal="true" aria-labelledby="library-sheet-title" onClick={(e) => e.stopPropagation()}>
+      <div className="library-modal library-modal--sheet" role="dialog" aria-modal="true" aria-labelledby="library-sheet-title" onClick={(e) => e.stopPropagation()}>
         <button type="button" className="library-modal__close" onClick={onClose} aria-label="Close"><FiX /></button>
         <div className="library-modal__cover"><BookCover book={book} /></div>
         <div className="library-modal__body">
-          <div>
+          <div className="library-modal__head">
             <span className="library-eyebrow">{book.isDigital ? <><FiTablet /> Digital</> : <><FiBookOpen /> On the shelf</>}</span>
             <h2 id="library-sheet-title">{book.title}</h2>
             <p className="library-modal__author">{book.author || 'Unknown author'}{book.edition && !/sample/i.test(book.edition) ? ` · ${book.edition}` : ''}</p>
+            {!book.isDigital && (
+              <span className={`library-avail ${out ? 'is-out' : 'is-available'}`}>{availabilityText(book)}</span>
+            )}
           </div>
           {book.description && <p className="library-modal__desc">{book.description}</p>}
           {facts.length > 0 && (
@@ -500,7 +544,11 @@ export default function Library() {
   const [category, setCategory] = useState('')
   const [availableOnly, setAvailableOnly] = useState(settings.libraryAvailableOnly)
   const [sortBy, setSortBy] = useState(settings.librarySort)
-  const [searchQuery, setSearchQuery] = useState('')
+  const [subject, setSubject] = useState('')
+  const [view, setViewState] = useState(readView)
+  const [searchText, setSearchText] = useState('')
+  const searchQuery = searchText.trim().toLowerCase()
+  const searchRef = React.useRef(null)
   const [selectedBook, setSelectedBook] = useState(null)
   const [gateAction, setGateAction] = useState(null)
   const [notice, setNotice] = useState(null)
@@ -520,7 +568,7 @@ export default function Library() {
       visible: true,
       placeholder: 'Search title, author, subject…',
       Icon: Icons.search,
-      handler: (q) => setSearchQuery(q.trim().toLowerCase()),
+      handler: (q) => setSearchText(q),
     })
     setSideMenu?.(PUBLIC_SIDE_MENU)
 
@@ -533,6 +581,24 @@ export default function Library() {
       applyNotchTabs?.([])
     }
   }, [setSideMenu, setNotchText, setSearchConfig, applyNotchTabs, setNotchActiveTab])
+
+  // "/" jumps to the search box (unless you are already typing somewhere)
+  useEffect(() => {
+    const onKey = (e) => {
+      if (e.key !== '/' || e.ctrlKey || e.metaKey || e.altKey) return
+      const t = e.target
+      if (t.closest?.('input, textarea, select, [contenteditable="true"]')) return
+      e.preventDefault()
+      searchRef.current?.focus()
+    }
+    document.addEventListener('keydown', onKey)
+    return () => document.removeEventListener('keydown', onKey)
+  }, [])
+
+  const setView = (next) => {
+    setViewState(next)
+    try { localStorage.setItem(VIEW_KEY, next) } catch { /* storage unavailable */ }
+  }
 
   const goToTab = useCallback((value) => {
     setActiveTab(value)
@@ -595,21 +661,31 @@ export default function Library() {
         .filter(Boolean).join(' ').toLowerCase().includes(searchQuery))
   }, [catalogue, searchQuery])
 
+  const subjects = useMemo(() => {
+    const counts = {}
+    // "All subjects" style values are not a subject to filter by
+    for (const book of catalogue) if (book.subject && !/^all\b/i.test(book.subject)) counts[book.subject] = (counts[book.subject] || 0) + 1
+    return Object.entries(counts).sort((a, b) => a[0].localeCompare(b[0]))
+  }, [catalogue])
+
+  const bySubject = useMemo(() => searched.filter((book) => !subject || book.subject === subject), [searched, subject])
+
   const categoryCounts = useMemo(() => {
     const counts = {}
-    for (const book of searched) counts[book.category] = (counts[book.category] || 0) + 1
+    for (const book of bySubject) counts[book.category] = (counts[book.category] || 0) + 1
     return counts
-  }, [searched])
+  }, [bySubject])
 
-  const browseList = useMemo(() => searched
+  const browseList = useMemo(() => bySubject
     .filter((book) => !category || book.category === category)
     .filter((book) => !availableOnly || book.isDigital || book.availableCopies > 0)
-    .sort(SORTS[sortBy].fn), [searched, category, availableOnly, sortBy])
+    .sort(SORTS[sortBy].fn), [bySubject, category, availableOnly, sortBy])
 
   // Start from the first page whenever the filters change
-  useEffect(() => { setVisibleCount(PAGE_SIZE) }, [searchQuery, category, availableOnly, sortBy])
+  useEffect(() => { setVisibleCount(PAGE_SIZE) }, [searchQuery, category, subject, availableOnly, sortBy])
 
-  const isFiltered = Boolean(searchQuery || category || availableOnly)
+  const isFiltered = Boolean(searchQuery || category || subject || availableOnly)
+  const clearFilters = () => { setSearchText(''); setCategory(''); setSubject(''); setAvailableOnly(false) }
   const newArrivals = useMemo(() => [...catalogue]
     .sort(SORTS.newest.fn)
     .slice(0, 8), [catalogue])
@@ -705,6 +781,20 @@ export default function Library() {
     onBorrow: startBorrow,
   })
 
+  const bookList = (books, empty) => (
+    <div className={view === 'list' ? 'library-book-list' : 'library-book-grid'}>
+      {books.map((book) => <BookCard key={book._id} layout={view} {...cardProps(book)} />)}
+      {books.length === 0 && empty}
+    </div>
+  )
+
+  const viewToggle = (
+    <div className="library-viewtoggle" role="group" aria-label="Show books as">
+      <button type="button" className={view === 'grid' ? 'is-active' : ''} aria-pressed={view === 'grid'} onClick={() => setView('grid')} title="Covers"><FiGrid aria-hidden="true" /><span className="ak-sr-only">Covers</span></button>
+      <button type="button" className={view === 'list' ? 'is-active' : ''} aria-pressed={view === 'list'} onClick={() => setView('list')} title="List"><FiList aria-hidden="true" /><span className="ak-sr-only">List</span></button>
+    </div>
+  )
+
   const signInAction = (action) => (
     <button type="button" className="library-btn" onClick={() => setGateAction(action)}><FiLogIn /> Sign in</button>
   )
@@ -716,7 +806,7 @@ export default function Library() {
       <div className="library-toolbar">
         <div className="library-chips" role="group" aria-label="Filter by category">
           <button type="button" className={`library-chip${!category ? ' is-active' : ''}`} onClick={() => setCategory('')}>
-            All <small>{searched.length}</small>
+            All <small>{bySubject.length}</small>
           </button>
           {CATEGORIES.filter((c) => categoryCounts[c]).map((c) => (
             <button key={c} type="button" className={`library-chip${category === c ? ' is-active' : ''}`} onClick={() => setCategory(category === c ? '' : c)}>
@@ -725,6 +815,12 @@ export default function Library() {
           ))}
         </div>
         <div className="library-view-options">
+          {subjects.length > 1 && (
+            <select className={`library-select${subject ? ' is-set' : ''}`} value={subject} onChange={(e) => setSubject(e.target.value)} aria-label="Filter by subject">
+              <option value="">All subjects</option>
+              {subjects.map(([name, n]) => <option key={name} value={name}>{name} ({n})</option>)}
+            </select>
+          )}
           <label className="library-toggle">
             <input type="checkbox" checked={availableOnly} onChange={(e) => setAvailableOnly(e.target.checked)} />
             Available now
@@ -732,6 +828,7 @@ export default function Library() {
           <select className="library-select" value={sortBy} onChange={(e) => setSortBy(e.target.value)} aria-label="Sort books">
             {Object.entries(SORTS).map(([key, s]) => <option key={key} value={key}>{s.label}</option>)}
           </select>
+          {viewToggle}
         </div>
       </div>
 
@@ -757,27 +854,23 @@ export default function Library() {
       <div className="library-section__heading">
         <div>
           <span className="library-eyebrow">Catalogue</span>
-          <h2>{searchQuery ? `Results for “${searchQuery}”` : category || 'Everything on the shelves'}</h2>
+          <h2>{searchQuery ? `Results for “${searchText.trim()}”` : [subject, category].filter(Boolean).join(' · ') || 'Everything on the shelves'}</h2>
         </div>
         <p>
           {browseList.length > visibleCount ? `Showing ${visibleCount} of ` : ''}
           {browseList.length} {browseList.length === 1 ? 'title' : 'titles'}
+          {isFiltered && <button type="button" className="library-linkbtn" onClick={clearFilters}>Clear filters</button>}
         </p>
       </div>
 
-      <div className="library-book-grid">
-        {browseList.slice(0, visibleCount).map((book) => <BookCard key={book._id} {...cardProps(book)} />)}
-        {browseList.length === 0 && (
-          <EmptyState
-            icon={FiSearch}
-            title="No books match"
-            text={searchQuery ? 'Try a different title, author or subject.' : 'Try another category or turn off “Available now”.'}
-            action={(category || availableOnly) && (
-              <button type="button" className="library-btn is-ghost" onClick={() => { setCategory(''); setAvailableOnly(false) }}>Clear filters</button>
-            )}
-          />
-        )}
-      </div>
+      {bookList(browseList.slice(0, visibleCount), (
+        <EmptyState
+          icon={FiSearch}
+          title="No books match"
+          text={searchQuery ? 'Try a different title, author or subject.' : 'Try another subject or category, or turn off “Available now”.'}
+          action={isFiltered && <button type="button" className="library-btn is-ghost" onClick={clearFilters}>Clear filters</button>}
+        />
+      ))}
       {browseList.length > visibleCount && (
         <button type="button" className="library-btn is-ghost library-more" onClick={() => setVisibleCount((n) => n + PAGE_SIZE)}>
           Show more <FiChevronDown />
@@ -792,12 +885,9 @@ export default function Library() {
         <section className="library-section" aria-label="Digital books">
           <div className="library-section__heading">
             <div><span className="library-eyebrow"><FiTablet /> Read online</span><h2>Digital books</h2></div>
-            <p>{digitalBooks.length} {digitalBooks.length === 1 ? 'title' : 'titles'}</p>
+            <div className="library-section__side"><p>{digitalBooks.length} {digitalBooks.length === 1 ? 'title' : 'titles'}</p>{viewToggle}</div>
           </div>
-          <div className="library-book-grid">
-            {digitalBooks.map((book) => <BookCard key={book._id} {...cardProps(book)} />)}
-            {digitalBooks.length === 0 && <EmptyState icon={FiTablet} title="No digital books yet" text="Digital editions added by the librarian will appear here." />}
-          </div>
+          {bookList(digitalBooks, <EmptyState icon={FiTablet} title={searchQuery ? 'No digital books match' : 'No digital books yet'} text={searchQuery ? 'Try a different title or author.' : 'Digital editions added by the librarian will appear here.'} />)}
         </section>
 
         <section className="library-panel" aria-label="Shared by students">
@@ -846,20 +936,18 @@ export default function Library() {
     <section className="library-section" aria-label="Saved books">
       <div className="library-section__heading">
         <div><span className="library-eyebrow"><FiHeart /> Your list</span><h2>Saved books</h2></div>
-        {session && <p>{savedBooks.length} saved</p>}
+        {session && <div className="library-section__side"><p>{savedBooks.length} saved</p>{savedBooks.length > 0 && viewToggle}</div>}
       </div>
-      <div className="library-book-grid">
-        {!session ? (
-          <EmptyState icon={FiHeart} title="Keep a reading list" text="Sign in to save books and find them here later." action={signInAction('save')} />
-        ) : savedBooks.length === 0 ? (
-          <EmptyState
-            icon={FiHeart}
-            title="Nothing saved yet"
-            text="Tap the heart on any book to keep it here."
-            action={<button type="button" className="library-btn is-ghost" onClick={() => goToTab('browse')}>Browse the catalogue</button>}
-          />
-        ) : savedBooks.map((book) => <BookCard key={book._id} {...cardProps(book)} />)}
-      </div>
+      {!session ? (
+        <div className="library-book-grid"><EmptyState icon={FiHeart} title="Keep a reading list" text="Sign in to save books and find them here later." action={signInAction('save')} /></div>
+      ) : bookList(savedBooks, (
+        <EmptyState
+          icon={FiHeart}
+          title="Nothing saved yet"
+          text="Tap the heart on any book to keep it here."
+          action={<button type="button" className="library-btn is-ghost" onClick={() => goToTab('browse')}>Browse the catalogue</button>}
+        />
+      ))}
     </section>
   )
 
@@ -952,20 +1040,40 @@ export default function Library() {
   return (
     <div className="page-container">
       <h1 className="ak-sr-only">Library</h1>
-      <header className="library-overview">
-        <div className="library-overview__stats" aria-label="Library summary">
-          <button type="button" onClick={() => { setCategory(''); setAvailableOnly(false); goToTab('browse') }}>
-            <strong>{physicalCount}</strong><span>On shelves</span>
+      <header className="library-hero">
+        <div className="library-search">
+          <FiSearch aria-hidden="true" />
+          <input
+            ref={searchRef}
+            type="search"
+            value={searchText}
+            onChange={(e) => setSearchText(e.target.value)}
+            onKeyDown={(e) => { if (e.key === 'Escape') { setSearchText(''); e.currentTarget.blur() } }}
+            placeholder="Search title, author, subject or ISBN"
+            aria-label="Search the library"
+            enterKeyHint="search"
+          />
+          {searchText
+            ? <button type="button" className="library-search__clear" onClick={() => { setSearchText(''); searchRef.current?.focus() }} aria-label="Clear search"><FiX /></button>
+            : <kbd aria-hidden="true">/</kbd>}
+        </div>
+        <div className="library-stats" aria-label="Library summary">
+          <button type="button" onClick={() => { clearFilters(); goToTab('browse') }}>
+            <strong>{physicalCount}</strong> on the shelves
           </button>
-          <button type="button" onClick={() => { setCategory(''); setAvailableOnly(true); goToTab('browse') }}>
-            <strong>{onShelfCount}</strong><span>Available</span>
+          <button type="button" className={availableOnly && activeTab === 'browse' ? 'is-active' : undefined} onClick={() => { setCategory(''); setAvailableOnly(true); goToTab('browse') }}>
+            <i className="library-dot is-ok" aria-hidden="true" /><strong>{onShelfCount}</strong> available now
           </button>
-          <button type="button" onClick={() => goToTab('digital')}>
-            <strong>{catalogue.length - physicalCount}</strong><span>Digital</span>
+          <button type="button" className={activeTab === 'digital' ? 'is-active' : undefined} onClick={() => goToTab('digital')}>
+            <FiTablet aria-hidden="true" /><strong>{catalogue.length - physicalCount}</strong> to read online
           </button>
           {isStudent && (
-            <button type="button" className={dueSoon.length ? 'is-alert' : undefined} onClick={() => goToTab('loans')}>
-              <strong>{onLoan}</strong><span>Your loans</span>
+            <button type="button" className={`${dueSoon.length ? 'is-alert' : ''}${activeTab === 'loans' ? ' is-active' : ''}`.trim() || undefined} onClick={() => goToTab('loans')}>
+              <FiClock aria-hidden="true" />
+              {currentRequests.length > onLoan
+                ? <><strong>{onLoan}</strong> on loan · <strong>{currentRequests.length - onLoan}</strong> pending</>
+                : <><strong>{onLoan}</strong> {onLoan === 1 ? 'loan' : 'loans'}</>}
+              {dueSoon.length ? ` · ${dueSoon.length} due soon` : ''}
             </button>
           )}
         </div>
