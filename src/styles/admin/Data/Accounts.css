@@ -1,0 +1,51 @@
+/* Adding student / teacher accounts: import window and sign-in list */
+.acc-intro { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 0.6rem; }
+.acc-intro p { margin: 0; flex: 1 1 320px; line-height: 1.45; }
+
+.acc-drop {
+  display: flex; flex-direction: column; align-items: center; gap: 0.3rem;
+  padding: 1.3rem 1rem; margin: 0.9rem 0;
+  border: 2px dashed var(--border-color); border-radius: var(--radius-lg);
+  text-align: center; cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+.acc-drop:hover, .acc-drop:focus-visible { border-color: var(--color-accent); background: color-mix(in srgb, var(--color-accent) 5%, transparent); outline: none; }
+.acc-drop svg { font-size: 1.8rem; color: var(--color-accent); }
+.acc-drop span { font-size: 0.8rem; color: var(--color-text-muted); }
+
+.acc-subhead { margin: 1.1rem 0 0.5rem; font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--color-text-muted); }
+.acc-mapping { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 0.6rem; }
+.acc-preview td, .acc-preview th { white-space: nowrap; font-size: 0.8rem; }
+
+.acc-warn { display: flex; gap: 0.4rem; align-items: flex-start; margin: 0.6rem 0 0; color: var(--color-warning, #d97706); font-size: 0.85rem; line-height: 1.4; }
+.acc-warn svg { flex: none; margin-top: 0.15rem; }
+
+.acc-result { display: grid; gap: 0.8rem; }
+.acc-result__sum { display: flex; flex-wrap: wrap; gap: 0.35rem; align-items: center; margin: 0; font-size: 0.95rem; }
+.acc-result__sum svg { color: var(--color-success, #16a34a); }
+.acc-errors ul { margin: 0.4rem 0 0; padding-left: 1.2rem; max-height: 200px; overflow: auto; font-size: 0.82rem; color: var(--color-text-secondary); line-height: 1.5; }
+
+.acc-signin {
+  display: grid; gap: 0.7rem;
+  padding: 0.9rem 1rem;
+  border: 1px solid var(--border-color); border-radius: var(--radius-md);
+  background: var(--background-surface);
+}
+.acc-signin__warn { display: flex; gap: 0.45rem; align-items: flex-start; margin: 0; font-size: 0.85rem; line-height: 1.45; color: var(--color-text-primary); }
+.acc-signin__warn svg { flex: none; margin-top: 0.15rem; color: var(--color-warning, #d97706); }
+.acc-signin__table { max-height: 320px; overflow: auto; }
+.acc-signin code { font-weight: 700; letter-spacing: 0.04em; user-select: all; }
+
+/* One account added from the form */
+.acc-created { display: grid; gap: 0.8rem; }
+.acc-created__head { display: flex; gap: 0.5rem; align-items: center; margin: 0; font-size: 1rem; }
+.acc-created__head svg { color: var(--color-success, #16a34a); font-size: 1.2rem; }
+.acc-created dl { display: grid; grid-template-columns: max-content 1fr; gap: 0.45rem 1rem; margin: 0; align-items: center; }
+.acc-created dt { color: var(--color-text-muted); font-size: 0.85rem; }
+.acc-created dd { margin: 0; display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; }
+.acc-created dd code {
+  font-size: 1.15rem; font-weight: 700; letter-spacing: 0.06em;
+  padding: 0.3rem 0.65rem; border-radius: var(--radius-md);
+  background: var(--background-hover); color: var(--color-text-primary); user-select: all;
+}
+.acc-created p { margin: 0; line-height: 1.45; }
