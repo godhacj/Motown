@@ -52,7 +52,7 @@ function App() {
             <Route path="signout" element={<SignOut />} />
 
             {/* Top-level aliases */}
-            <Route path="gallery" element={<Gallery />} />
+            <Route path="gallery/:photoId?" element={<Gallery />} />
             <Route path="about" element={<About />} />
             <Route path="map" element={<Map />} />
             <Route path="page" element={<Page />} />
