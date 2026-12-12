@@ -1,0 +1,71 @@
+/* ZES brand signature — see components/ZesMark.jsx. Quiet by design: muted
+   colour, small size, the accent only on the diamond. */
+.zes {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45em;
+  color: var(--color-text-tertiary, var(--color-text-secondary));
+  font-family: inherit;
+  line-height: 1;
+  -webkit-user-select: none;
+  user-select: none;
+  text-decoration: none;
+}
+
+.zes-word {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.42em;
+  font-weight: 800;
+  letter-spacing: 0.32em;
+  /* letter-spacing adds space after the last letter too; pull it back so the
+     word stays optically centred. */
+  margin-right: -0.32em;
+  color: var(--color-text-secondary);
+}
+
+.zes-diamond {
+  width: 0.55em;
+  height: 0.55em;
+  flex: none;
+  fill: var(--color-accent);
+}
+
+/* Loading screen: bottom centre, fades in with the screen. */
+.zes--splash {
+  position: absolute;
+  left: 50%;
+  bottom: calc(28px + env(safe-area-inset-bottom, 0px));
+  transform: translateX(-50%);
+  flex-direction: column;
+  gap: 6px;
+  font-size: 0.95rem;
+  opacity: 0;
+  transition: opacity 0.3s ease 0.12s;
+}
+.load-screen--hold .zes--splash,
+.load-screen--exit .zes--splash { opacity: 1; }
+.zes--splash .zes-from {
+  font-size: 0.62rem;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: lowercase;
+  opacity: 0.8;
+}
+@media (max-height: 480px) and (orientation: landscape) {
+  .zes--splash { bottom: 12px; font-size: 0.8rem; }
+}
+
+/* One-line credit. */
+.zes--signature {
+  font-size: 0.66rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  opacity: 0.75;
+  transition: opacity 0.15s ease;
+}
+.zes--signature .zes-word { font-size: 0.68rem; letter-spacing: 0.26em; margin-right: -0.26em; }
+a.zes--signature:hover,
+a.zes--signature:focus-visible { opacity: 1; }
+
+.zes--mark { font-size: 0.8rem; }

@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from 'react';
 import { useLocation } from 'react-router-dom';
 import { pagePath } from '../config/pagePath';
 import BADGE from '../assets/badge.png';
+import ZesMark from './ZesMark';
 import '../styles/components/LoadScreen.css';
 
 function LoadScreen({ children }) {
@@ -70,6 +71,7 @@ function LoadScreen({ children }) {
           <div className="load-screen__bar-track">
             <div className="load-screen__bar" />
           </div>
+          <ZesMark variant="splash" />
         </div>
       )}
     </>

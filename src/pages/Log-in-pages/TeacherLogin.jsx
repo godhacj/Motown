@@ -10,6 +10,7 @@ import '../../styles/Login.css'
 import API from '../../config/api'
 import { consumeExpiredNotice } from '../../config/session'
 import { ForgotPassword, ChooseNewPassword } from '../../components/PasswordRecovery'
+import ZesMark from '../../components/ZesMark'
 
 
 function Spinner() {
@@ -154,6 +155,7 @@ export default function TeacherLogin() {
   // ── Main login view ───────────────────────────────────────
   return (
     <div className="sl-shell">
+      <ZesMark className="sl-credit" />
       <div className="sl-card">
 
         <div className="sl-icon-wrap sl-icon--teacher">

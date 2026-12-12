@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import { FiChevronDown } from 'react-icons/fi'
 import badgeMini from '../assets/badge-mini.png'
 import '../styles/components/Sidebar.css'
+import ZesMark from './ZesMark'
 
 function Sidebar({ isOpen, setIsOpen, sideMenu = [], activeMenu }) {
   const asideRef = useRef(null)
@@ -150,6 +151,7 @@ function Sidebar({ isOpen, setIsOpen, sideMenu = [], activeMenu }) {
               <NavItem item={settingsItem} />
             </ul>
           )}
+          <div className="sidebar-credit"><ZesMark /></div>
         </nav>
 
       </aside>

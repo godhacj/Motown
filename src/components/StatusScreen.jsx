@@ -1,5 +1,6 @@
 import React from 'react'
 import { FiLock, FiWifiOff, FiAlertTriangle, FiSearch, FiShieldOff, FiLoader } from 'react-icons/fi'
+import ZesMark from './ZesMark'
 import '../styles/components/StatusScreen.css'
 
 const ICONS = { auth: FiLock, forbidden: FiShieldOff, notfound: FiSearch, network: FiWifiOff, server: FiAlertTriangle, loading: FiLoader }
@@ -32,6 +33,7 @@ export default function StatusScreen({ kind = 'server', title, message, actions 
         )}
         {detail && <small className="status-screen__detail">{detail}</small>}
       </div>
+      {!isLoading && <ZesMark variant="mark" className="status-screen__brand" />}
     </div>
   )
 }

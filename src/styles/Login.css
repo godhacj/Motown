@@ -11,6 +11,9 @@
   overflow-y: auto;
   padding: 5rem 16px 2rem;
   box-sizing: border-box;
+  justify-content: safe center;
+  flex-direction: column;
+  gap: 1.5rem;
 }
 
 /* ═══════════════════════════════════════
@@ -654,7 +657,7 @@
 
   .sl-shell {
     padding-top: 4.5rem;
-    align-items: flex-start;
+    justify-content: flex-start;
   }
 }
 
@@ -663,10 +666,10 @@
     /* inset:0 already fills the fixed layer; min-height with dvh makes
        the flex container respect the visible viewport excluding browser chrome */
     min-height: 100dvh;
-    /* Restore centering that the 480px breakpoint overrides to flex-start.
+    /* Restore vertical centring that the 480px breakpoint overrides to flex-start.
        padding-top matches topbar (top:10px + height:4.5em) so the card
        centres in the visible area below the topbar, not behind it. */
-    align-items: center;
+    justify-content: safe center;
     padding-top: calc(10px + 4.5em);
     padding-bottom: calc(10px + 4.5em);
   }
@@ -938,3 +941,6 @@
 }
 .sl-btn--passkey:hover:not(:disabled) { border-color: var(--color-accent); color: var(--color-accent); }
 .sl-btn--passkey svg { fill: currentColor; stroke: none; }
+
+/* ZES credit under the sign-in card (rendered first, shown last). */
+.sl-credit { order: 1; flex-shrink: 0; }

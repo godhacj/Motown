@@ -12,6 +12,7 @@ import { useSettings } from '../contexts/SettingsContext.jsx'
 import { storeRenewedToken } from '../config/session'
 import { playChime } from '../config/chime'
 import '../styles/Settings.css'
+import ZesMark from '../components/ZesMark'
 
 /* Settings page.
  *
@@ -527,6 +528,10 @@ export default function Settings() {
         </div>
 
         <p className="sett-empty" hidden={!query}>No settings match “{query}”.</p>
+
+        <footer className="sett-credit" hidden={!!query}>
+          <ZesMark label="Motown · designed and built by" />
+        </footer>
 
       </div>
     </div>
