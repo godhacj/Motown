@@ -264,7 +264,12 @@ const Admin = mongoose.models.Admin || mongoose.model('Admin', adminSchema)
 // Teacher-submitted content awaiting / after Media review (absent = created by Media).
 const submissionSchema = new mongoose.Schema({
   teacherId:   { type: mongoose.Schema.Types.ObjectId, ref: 'Teacher' },
+  // The sender's name, whoever sent it (kept under this name for older records)
   teacherName: { type: String },
+  // Who sent it: a teacher, a student (announcement requests) or another office
+  fromKind:    { type: String, enum: ['teacher','student','office'] },
+  studentId:   { type: mongoose.Schema.Types.ObjectId, ref: 'Student' },
+  studentClass:{ type: String },   // e.g. "SHS 2 · Aggrey" — helps Media know who's asking
   state:       { type: String, enum: ['pending','approved','rejected'], default: 'pending' },
   submittedAt: { type: Date },
   reviewNote:  { type: String },

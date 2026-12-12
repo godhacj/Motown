@@ -204,12 +204,15 @@ function AnnouncementDetail({ item, onClose }) {
 /* ─────────────────────────────────────────
    MY SUBMISSIONS (staff: what's waiting for the Media team)
 ───────────────────────────────────────── */
-function MySubmissions({ items, onEdit, onWithdraw }) {
+function MySubmissions({ items, onEdit, onWithdraw, student }) {
   if (!items.length) return null
+  const label = student ? 'Your requests' : 'Your submissions'
   return (
-    <section className="ann-mine" aria-label="Your submissions">
-      <h2 className="ann-mine__title"><FiSend size={13} /> Your submissions <span className="ann-section__count">{items.length}</span></h2>
-      <p className="ann-mine__hint">Announcements are checked by the Media team before everyone sees them.</p>
+    <section className="ann-mine" aria-label={label}>
+      <h2 className="ann-mine__title"><FiSend size={13} /> {label} <span className="ann-section__count">{items.length}</span></h2>
+      <p className="ann-mine__hint">{student
+        ? 'The Media team reads every request. Once they approve it, it is published here for everyone it’s meant for.'
+        : 'Announcements are checked by the Media team before everyone sees them.'}</p>
       <ul className="ann-mine__list">
         {items.map(i => {
           const st = i.submission?.state
@@ -242,7 +245,11 @@ function MySubmissions({ items, onEdit, onWithdraw }) {
 /* ─────────────────────────────────────────
    EXTRA FIELDS for PostPortal (announcement-specific)
 ───────────────────────────────────────── */
-function AnnExtraFields({ priority, audience, onChange }) {
+// Students ask for low or medium priority, for everyone or students only
+// (the backend enforces the same; Media can raise the priority later).
+const STUDENT_AUDIENCES = ['all', 'students']
+
+function AnnExtraFields({ priority, audience, onChange, student }) {
   return (
     <>
       <div className="ann-field ann-field--inline">
@@ -250,14 +257,14 @@ function AnnExtraFields({ priority, audience, onChange }) {
         <select className="ann-field__select" value={priority} onChange={e => onChange('priority', e.target.value)}>
           <option value="low">Low</option>
           <option value="medium">Medium</option>
-          <option value="high">High</option>
-          <option value="urgent">Urgent</option>
+          {!student && <option value="high">High</option>}
+          {!student && <option value="urgent">Urgent</option>}
         </select>
       </div>
       <div className="ann-field ann-field--inline">
         <label className="ann-field__label">Audience</label>
         <select className="ann-field__select" value={audience} onChange={e => onChange('audience', e.target.value)}>
-          {AUDIENCES.map(a => <option key={a} value={a}>{AUDIENCE_LABELS[a]}</option>)}
+          {(student ? STUDENT_AUDIENCES : AUDIENCES).map(a => <option key={a} value={a}>{AUDIENCE_LABELS[a]}</option>)}
         </select>
       </div>
     </>
@@ -275,6 +282,8 @@ export default function Announcement() {
   const profile = useMemo(readProfile, [])
   const uid     = profile?.id || null
   const isStaff = STAFF_ROLES.has(profile?.role)
+  const isStudent = !!profile && profile.role === 'student'
+  const canSubmit = isStaff || isStudent   // both go through the Media team
 
   const [items,      setItems]      = useState([])
   const [loading,    setLoading]    = useState(true)
@@ -330,14 +339,14 @@ export default function Announcement() {
     return () => { cancelled = true }
   }, [reloadKey, isStaff])
 
-  // Staff: their own submissions still with the Media team.
+  // Staff and students: their own submissions still with the Media team.
   const loadMine = useCallback(() => {
-    if (!isStaff) return
+    if (!canSubmit) return
     fetch(`${API}/api/announcements/mine`)
       .then(r => (r.ok ? r.json() : []))
       .then(list => setMine((Array.isArray(list) ? list : []).filter(i => ['pending', 'rejected'].includes(i.submission?.state))))
       .catch(() => {})
-  }, [isStaff])
+  }, [canSubmit])
   useEffect(() => { loadMine() }, [loadMine, reloadKey])
 
   // Opening the page clears the sidebar badge; new ones show up live while it's open.
@@ -345,8 +354,18 @@ export default function Announcement() {
   useEffect(() => {
     if (!socket) return
     const onNew = () => setReloadKey(k => k + 1)
+    // Media answered one of ours: refresh, and say what happened
+    const onReview = (r) => {
+      setReloadKey(k => k + 1)
+      setToast({
+        text: r?.decision === 'approved' ? `“${r.title}” was approved and published` : `Changes requested on “${r?.title || 'your announcement'}”`,
+        kind: r?.decision === 'approved' ? 'ok' : 'error',
+        id: Date.now(),
+      })
+    }
     socket.on('announcement', onNew)
-    return () => socket.off('announcement', onNew)
+    socket.on('announcement-review', onReview)
+    return () => { socket.off('announcement', onNew); socket.off('announcement-review', onReview) }
   }, [socket])
 
   const showToast = useCallback((text, kind = 'ok') => {
@@ -424,13 +443,13 @@ export default function Announcement() {
         setDemo(false)
         showToast('Announcement posted')
       } else {
-        showToast(editing ? 'Sent back to the Media team for approval' : 'Sent to the Media team for approval')
+        showToast(editing ? 'Sent back to the Media team for approval' : isStudent ? 'Request sent to the Media team' : 'Sent to the Media team for approval')
         loadMine()
       }
     } catch {
       showToast('You appear to be offline. Nothing was sent.', 'error')
     }
-  }, [annFields, demo, editing, showToast, loadMine])
+  }, [annFields, demo, editing, isStudent, showToast, loadMine])
 
   const startEdit = useCallback((item) => {
     const aud = Array.isArray(item.audience) ? (item.audience.includes('all') || !item.audience.length ? 'all' : item.audience[0]) : (item.audience || 'all')
@@ -438,9 +457,9 @@ export default function Announcement() {
     setComposing(item)
   }, [])
   const startNew = useCallback(() => {
-    setAnnFields({ priority: 'medium', audience: 'all' })
+    setAnnFields({ priority: 'medium', audience: isStudent ? 'students' : 'all' })
     setComposing(true)
-  }, [])
+  }, [isStudent])
 
   const withdraw = useCallback(async (item) => {
     if (!window.confirm(`Withdraw “${item.title}”? The Media team won't see it any more.`)) return
@@ -558,7 +577,7 @@ export default function Announcement() {
 
         {/* ── Content ── */}
         <div className="ann-body">
-          {isStaff && <MySubmissions items={mine} onEdit={startEdit} onWithdraw={withdraw} />}
+          {canSubmit && <MySubmissions items={mine} onEdit={startEdit} onWithdraw={withdraw} student={isStudent} />}
           {loading ? (
             <div className="ann-list" aria-busy="true">
               {[0, 1, 2].map(k => <div key={k} className="ann-skel"><span /><span /><span /></div>)}
@@ -590,11 +609,11 @@ export default function Announcement() {
         </div>
       </div>
 
-      {/* ── Compose (staff) ── */}
-      {isStaff && (
-        <button className="ann-fab" onClick={startNew} aria-label="New announcement">
-          <FiPlus size={20} />
-          <span className="ann-fab__label">New announcement</span>
+      {/* ── Compose (staff), or ask for one (students) ── */}
+      {canSubmit && (
+        <button className="ann-fab" onClick={startNew} aria-label={isStudent ? 'Request an announcement' : 'New announcement'}>
+          {isStudent ? <FiSend size={18} /> : <FiPlus size={20} />}
+          <span className="ann-fab__label">{isStudent ? 'Request an announcement' : 'New announcement'}</span>
         </button>
       )}
 
@@ -602,12 +621,14 @@ export default function Announcement() {
         <PostPortal
           key={editing?._id || 'new'}
           mode="announcement"
-          title={editing ? 'Edit announcement' : 'New Announcement'}
-          submitLabel={editing ? 'Resend for approval' : 'Submit for approval'}
+          title={editing ? (isStudent ? 'Edit your request' : 'Edit announcement') : (isStudent ? 'Request an announcement' : 'New Announcement')}
+          submitLabel={editing ? 'Resend for approval' : isStudent ? 'Send request' : 'Submit for approval'}
           initial={editing ? { title: editing.title, body: contentHtml(editing.content) } : undefined}
           note={
             editing?.submission?.reviewNote ? (
               <p className="ann-compose-note ann-compose-note--warn"><b>Changes requested by {editing.submission.reviewedBy || 'the Media team'}:</b> {editing.submission.reviewNote}</p>
+            ) : isStudent ? (
+              <p className="ann-compose-note"><FiClock size={13} /> Club meetings, events, lost and found, things the school should know. The Media team reads every request and may ask you to change it before it’s published under your name.</p>
             ) : (
               <p className="ann-compose-note"><FiClock size={13} /> The Media team checks every announcement before it goes out.</p>
             )
@@ -619,6 +640,7 @@ export default function Announcement() {
               priority={annFields.priority}
               audience={annFields.audience}
               onChange={handleAnnFieldChange}
+              student={isStudent}
             />
           }
         />

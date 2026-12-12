@@ -27,6 +27,11 @@ const KIND = {
 const kindOf = (s) => KIND[s.kind] || KIND.posts
 const AUDIENCE = { all: 'Everyone', students: 'Students', teachers: 'Teachers', parents: 'Parents', admins: 'Staff offices' }
 
+// Who sent it: "Ama Owusu", "Kofi Mensah · Student · SHS 2 · Aggrey"
+const isStudentSub = (s) => s.submission?.fromKind === 'student'
+const senderOf = (s) => s.submission?.teacherName || (isStudentSub(s) ? 'A student' : 'Teacher')
+const senderLine = (s) => [senderOf(s), isStudentSub(s) && 'Student', s.submission?.studentClass].filter(Boolean).join(' · ')
+
 const imageOf = (s) => mediaUrl(
   s.kind === 'posts' ? s.coverImage
     : s.kind === 'announcements' ? (s.attachments || []).find((a) => a?.type === 'image' && a.url)?.url
@@ -51,7 +56,7 @@ export default function SubmissionsTab({ notify, onPending }) {
   useEffect(load, [load])
 
   const review = async (decision) => {
-    if (decision === 'rejected' && !note.trim()) return notify('error', 'Write a note telling the teacher what to change')
+    if (decision === 'rejected' && !note.trim()) return notify('error', 'Write a note telling the sender what to change')
     setBusy(true)
     try {
       await apiFetch(`/api/admin/media/submissions/${open.kind}/${open._id}/review`, { method: 'POST', body: JSON.stringify({ decision, note }) })
@@ -75,11 +80,11 @@ export default function SubmissionsTab({ notify, onPending }) {
             <article key={s._id} className="ak-card">
               <div className="ak-card__media">
                 {imageOf(s) ? <img src={imageOf(s)} alt="" loading="lazy" /> : null}
-                <Pill tone="accent">{kindOf(s).label}</Pill>
+                <Pill tone="accent">{isStudentSub(s) ? 'Student request' : kindOf(s).label}</Pill>
               </div>
               <div className="ak-card__body">
                 <strong title={s.title}>{s.title}</strong>
-                <span>{s.submission?.teacherName || 'Teacher'} · {formatDate(s.submission?.submittedAt)}</span>
+                <span>{senderLine(s)} · {formatDate(s.submission?.submittedAt)}</span>
                 {s.submission?.reviewNote && <span title={s.submission.reviewNote}>Note: {s.submission.reviewNote}</span>}
               </div>
               <div className="ak-card__actions">
@@ -95,7 +100,7 @@ export default function SubmissionsTab({ notify, onPending }) {
       {open && (
         <Modal
           title={open.title}
-          subtitle={`${kindOf(open).label} from ${open.submission?.teacherName || 'a teacher'} · ${formatDate(open.submission?.submittedAt)}`}
+          subtitle={`${isStudentSub(open) ? 'Announcement request' : kindOf(open).label} from ${senderLine(open)} · ${formatDate(open.submission?.submittedAt)}`}
           width={720}
           onClose={() => !busy && setOpen(null)}
           footer={open.submission?.state === 'pending' ? (

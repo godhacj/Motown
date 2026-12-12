@@ -6,11 +6,14 @@
  *                      returned to that student, or to admins.
  * GET    /mine      — the caller's own submissions and their review state
  * GET    /:id       — one announcement (same visibility rule)
- * POST   /          — teachers and admins; JSON or multipart (title, content,
- *                      priority, audience, media[] images). Only the Media
- *                      portal (and management) publish straight away; anyone
- *                      else's goes to Media for approval first
+ * POST   /          — teachers, students and admins; JSON or multipart (title,
+ *                      content, priority, audience, media[] images). Only the
+ *                      Media portal (and management) publish straight away;
+ *                      anyone else's goes to Media for approval first
  *                      (/api/admin/media/submissions) and is answered 202.
+ *                      Students send requests: for everyone or for students
+ *                      only, low or medium priority, at most
+ *                      STUDENT_OPEN_LIMIT waiting at once.
  * PATCH  /:id       — Media, or the poster while it is still awaiting review
  *                      or has changes requested (an edit sends it back for review)
  * PATCH  /:id/pin   — Media: toggle pinned
@@ -18,7 +21,7 @@
  */
 const express = require('express')
 const mongoose = require('mongoose')
-const { Announcement, AdminUser, Approval } = require('../schema')
+const { Announcement, AdminUser, Approval, Student } = require('../schema')
 const upload = require('../middleware/upload')
 const { requireUser } = require('../middleware/auth')
 const { announceLater } = require('../utils/announce')
@@ -26,6 +29,11 @@ const router  = express.Router()
 
 const PRIORITY_ALIAS = { low: 'low', medium: 'medium', normal: 'medium', high: 'high', urgent: 'high' }
 const AUDIENCES = ['all', 'students', 'teachers', 'admins', 'parents']
+// Students may ask to announce to the whole school or to students, never
+// higher than medium priority (Media can raise it once it's published).
+const STUDENT_AUDIENCES = ['all', 'students']
+const STUDENT_PRIORITIES = ['low', 'medium']
+const STUDENT_OPEN_LIMIT = 3
 const privateOwner = (a) => (a.attachments || []).map((x) => x?.name || '').find((n) => n.startsWith('private:'))?.slice(8)
 
 function visibleTo(req) {
@@ -65,18 +73,20 @@ const requirePublisher = async (req, res, next) => {
   } catch (err) { res.status(500).json({ error: err.message }) }
 }
 
+const USER_TYPE = { teacher: 'teacher', student: 'student', admin: 'adminUser' }
+
 function openApproval(item, req) {
   return Approval.create({
     kind: 'media_post',
     approverPortal: 'media',
     payload: { type: 'announcements', itemId: item._id, title: item.title },
-    requestedBy: { userType: req.auth.kind === 'teacher' ? 'teacher' : 'adminUser', id: req.auth.id, name: req.auth.name },
+    requestedBy: { userType: USER_TYPE[req.auth.kind] || 'adminUser', id: req.auth.id, name: req.auth.name },
     chain: [{ portal: 'media', status: 'pending' }],
   })
 }
 
 // The caller's own submissions (newest first), so they can follow the review.
-router.get('/mine', requireUser('teacher', 'admin'), async (req, res) => {
+router.get('/mine', requireUser('teacher', 'student', 'admin'), async (req, res) => {
   try {
     const items = await Announcement.find({ authorId: req.auth.id, submission: { $exists: true } })
       .sort({ 'submission.submittedAt': -1 }).limit(50).lean()
@@ -99,19 +109,41 @@ const media = (req, res, next) => {
   upload.array('media', 4)(req, res, (err) => (err ? res.status(400).json({ error: err.message }) : next()))
 }
 
-router.post('/', requireUser('teacher', 'admin'), media, async (req, res) => {
+// A student's audience and priority, or an error message.
+function studentChoices(audience, priority) {
+  if (audience.some((a) => !STUDENT_AUDIENCES.includes(a))) return { error: 'Students can only announce to everyone or to students' }
+  return { audience, priority: STUDENT_PRIORITIES.includes(priority) ? priority : 'medium' }
+}
+
+async function studentClassOf(id) {
+  const s = await Student.findById(id).select('classLevel house').lean()
+  return [s?.classLevel, s?.house].filter(Boolean).join(' · ') || undefined
+}
+
+router.post('/', requireUser('teacher', 'student', 'admin'), media, async (req, res) => {
   try {
     const b = req.body || {}
     const title = String(b.title || '').trim().slice(0, 160)
     const content = String(b.content || '').trim().slice(0, 20000)
     if (!title || !content) return res.status(400).json({ error: 'Title and content are required' })
-    const audience = [].concat(b.audience || 'all').flatMap((x) => String(x).split(',')).map((x) => x.trim().toLowerCase()).filter((x) => AUDIENCES.includes(x))
+    let audience = [].concat(b.audience || 'all').flatMap((x) => String(x).split(',')).map((x) => x.trim().toLowerCase()).filter((x) => AUDIENCES.includes(x))
+    let priority = PRIORITY_ALIAS[String(b.priority || '').toLowerCase()] || 'medium'
+    const isStudent = req.auth.kind === 'student'
+    if (isStudent) {
+      const pick = studentChoices(audience, priority)
+      if (pick.error) return res.status(400).json({ error: pick.error })
+      ;({ audience, priority } = pick)
+      const open = await Announcement.countDocuments({ authorId: req.auth.id, 'submission.state': { $in: ['pending', 'rejected'] } })
+      if (open >= STUDENT_OPEN_LIMIT) {
+        return res.status(429).json({ error: `You already have ${open} requests with the Media team. Wait for a reply, or withdraw one, before sending another.` })
+      }
+    }
     const attachments = (req.files || []).map((f) => ({ name: f.originalname, url: f.path, type: 'image' }))
     const direct = await isPublisher(req)
     const now = new Date()
     const item = new Announcement({
       title, content,
-      priority: PRIORITY_ALIAS[String(b.priority || '').toLowerCase()] || 'medium',
+      priority,
       audience: audience.length ? audience : ['all'],
       authorId: req.auth.id,
       authorName: req.auth.name,
@@ -122,6 +154,8 @@ router.post('/', requireUser('teacher', 'admin'), media, async (req, res) => {
         submission: {
           teacherId: req.auth.kind === 'teacher' ? req.auth.id : undefined,
           teacherName: req.auth.name,
+          fromKind: isStudent ? 'student' : req.auth.kind === 'teacher' ? 'teacher' : 'office',
+          ...(isStudent ? { studentId: req.auth.id, studentClass: await studentClassOf(req.auth.id) } : {}),
           state: 'pending',
           submittedAt: now,
         },
@@ -166,7 +200,7 @@ router.patch('/:id/pin', requireUser('admin'), requirePublisher, async (req, res
   } catch (err) { res.status(400).json({ error: err.message }) }
 })
 
-router.patch('/:id', requireUser('teacher', 'admin'), async (req, res) => {
+router.patch('/:id', requireUser('teacher', 'student', 'admin'), async (req, res) => {
   try {
     const own = await ownOrMedia(req, res)
     if (!own) return
@@ -180,6 +214,11 @@ router.patch('/:id', requireUser('teacher', 'admin'), async (req, res) => {
     if (req.body.audience !== undefined) {
       const aud = [].concat(req.body.audience).map((x) => String(x).toLowerCase()).filter((x) => AUDIENCES.includes(x))
       item.audience = aud.length ? aud : ['all']
+    }
+    if (!media && req.auth.kind === 'student') {
+      const pick = studentChoices(item.audience, item.priority)
+      if (pick.error) return res.status(400).json({ error: pick.error })
+      item.priority = pick.priority
     }
     if (!media && (!String(item.title || '').trim() || !String(item.content || '').trim())) {
       return res.status(400).json({ error: 'Title and content are required' })
@@ -196,7 +235,7 @@ router.patch('/:id', requireUser('teacher', 'admin'), async (req, res) => {
   } catch (err) { res.status(400).json({ error: err.message }) }
 })
 
-router.delete('/:id', requireUser('teacher', 'admin'), async (req, res) => {
+router.delete('/:id', requireUser('teacher', 'student', 'admin'), async (req, res) => {
   try {
     const own = await ownOrMedia(req, res)
     if (!own) return
