@@ -3,7 +3,7 @@ import { useOutletContext } from 'react-router-dom'
 import {
   FiBookOpen, FiHeart, FiGrid, FiTablet, FiClock, FiExternalLink, FiX,
   FiInfo, FiCheckCircle, FiAlertCircle, FiUploadCloud, FiFileText, FiLogIn, FiSearch,
-  FiImage, FiLink, FiChevronDown, FiStar, FiList,
+  FiImage, FiLink, FiChevronDown, FiStar, FiList, FiShuffle,
 } from 'react-icons/fi'
 import { Icons } from '../assets/icons'
 import API from '../config/api'
@@ -548,7 +548,7 @@ export default function Library() {
   const [view, setViewState] = useState(readView)
   const [searchText, setSearchText] = useState('')
   const searchQuery = searchText.trim().toLowerCase()
-  const searchRef = React.useRef(null)
+  const clearTopbarSearch = React.useRef(null)
   const [selectedBook, setSelectedBook] = useState(null)
   const [gateAction, setGateAction] = useState(null)
   const [notice, setNotice] = useState(null)
@@ -569,6 +569,7 @@ export default function Library() {
       placeholder: 'Search title, author, subject…',
       Icon: Icons.search,
       handler: (q) => setSearchText(q),
+      clearInputRef: clearTopbarSearch,
     })
     setSideMenu?.(PUBLIC_SIDE_MENU)
 
@@ -581,19 +582,6 @@ export default function Library() {
       applyNotchTabs?.([])
     }
   }, [setSideMenu, setNotchText, setSearchConfig, applyNotchTabs, setNotchActiveTab])
-
-  // "/" jumps to the search box (unless you are already typing somewhere)
-  useEffect(() => {
-    const onKey = (e) => {
-      if (e.key !== '/' || e.ctrlKey || e.metaKey || e.altKey) return
-      const t = e.target
-      if (t.closest?.('input, textarea, select, [contenteditable="true"]')) return
-      e.preventDefault()
-      searchRef.current?.focus()
-    }
-    document.addEventListener('keydown', onKey)
-    return () => document.removeEventListener('keydown', onKey)
-  }, [])
 
   const setView = (next) => {
     setViewState(next)
@@ -685,7 +673,8 @@ export default function Library() {
   useEffect(() => { setVisibleCount(PAGE_SIZE) }, [searchQuery, category, subject, availableOnly, sortBy])
 
   const isFiltered = Boolean(searchQuery || category || subject || availableOnly)
-  const clearFilters = () => { setSearchText(''); setCategory(''); setSubject(''); setAvailableOnly(false) }
+  const clearSearch = () => { setSearchText(''); clearTopbarSearch.current?.() }
+  const clearFilters = () => { clearSearch(); setCategory(''); setSubject(''); setAvailableOnly(false) }
   const newArrivals = useMemo(() => [...catalogue]
     .sort(SORTS.newest.fn)
     .slice(0, 8), [catalogue])
@@ -780,6 +769,30 @@ export default function Library() {
     onOpen: setSelectedBook,
     onBorrow: startBorrow,
   })
+
+  const onLoan = myRequests.filter((r) => ['issued', 'approved'].includes(r.status)).length
+
+  // Hero: a greeting and the one thing worth knowing right now
+  const firstName = (session?.displayName || '').trim().split(/\s+/)[0]
+  const hour = new Date().getHours()
+  const greeting = `${hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening'}${firstName ? `, ${firstName}` : ''}`
+  const titleOf = (r) => `“${r.resourceId?.title || 'A book'}”`
+  const pendingCount = currentRequests.filter((r) => !['issued', 'approved'].includes(r.status)).length
+  const overdue = dueSoon.filter(isOverdue)
+  let heroStatus
+  if (!session) heroStatus = { text: 'Browse the shelves and read digital books freely. Sign in with your student account to borrow.' }
+  else if (overdue.length) heroStatus = { tone: 'danger', text: overdue.length === 1 ? `${titleOf(overdue[0])} is past its return date. Please bring it back.` : `${overdue.length} books are past their return date. Please bring them back.` }
+  else if (dueSoon.length) heroStatus = { tone: 'warning', text: dueSoon.length === 1 ? `${titleOf(dueSoon[0])} is ${loanProgress(dueSoon[0], dueSoonDays).label.toLowerCase()}.` : `${dueSoon.length} books are due back soon.` }
+  else if (isStudent && onLoan) heroStatus = { text: `You have ${onLoan} ${onLoan === 1 ? 'book' : 'books'} out${pendingCount ? ` and ${pendingCount} ${pendingCount === 1 ? 'request' : 'requests'} waiting for the librarian` : ''}.` }
+  else if (isStudent && pendingCount) heroStatus = { text: `${pendingCount === 1 ? 'Your request is' : `${pendingCount} requests are`} waiting for the librarian.` }
+  else heroStatus = { text: `${onShelfCount} ${onShelfCount === 1 ? 'book is' : 'books are'} ready to borrow and ${catalogue.length - physicalCount} free to read online.` }
+
+  // "Pick a book for me": a random book you could take or read right now
+  const pickable = catalogue.filter((b) => b.isDigital || (b.availableCopies ?? 0) > 0)
+  const pickForMe = () => {
+    const pool = pickable.length > 1 && selectedBook ? pickable.filter((b) => b._id !== selectedBook._id) : pickable
+    setSelectedBook(pool[Math.floor(Math.random() * pool.length)])
+  }
 
   const bookList = (books, empty) => (
     <div className={view === 'list' ? 'library-book-list' : 'library-book-grid'}>
@@ -1035,27 +1048,21 @@ export default function Library() {
     )
   }
 
-  const onLoan = myRequests.filter((r) => ['issued', 'approved'].includes(r.status)).length
 
   return (
     <div className="page-container">
       <h1 className="ak-sr-only">Library</h1>
       <header className="library-hero">
-        <div className="library-search">
-          <FiSearch aria-hidden="true" />
-          <input
-            ref={searchRef}
-            type="search"
-            value={searchText}
-            onChange={(e) => setSearchText(e.target.value)}
-            onKeyDown={(e) => { if (e.key === 'Escape') { setSearchText(''); e.currentTarget.blur() } }}
-            placeholder="Search title, author, subject or ISBN"
-            aria-label="Search the library"
-            enterKeyHint="search"
-          />
-          {searchText
-            ? <button type="button" className="library-search__clear" onClick={() => { setSearchText(''); searchRef.current?.focus() }} aria-label="Clear search"><FiX /></button>
-            : <kbd aria-hidden="true">/</kbd>}
+        <div className="library-hero__intro">
+          <div className="library-hero__text">
+            <h2>{greeting}</h2>
+            <p className={`library-hero__status${heroStatus.tone ? ` is-${heroStatus.tone}` : ''}`}>{heroStatus.text}</p>
+          </div>
+          {pickable.length > 0 && (
+            <button type="button" className="library-btn is-ghost library-hero__pick" onClick={pickForMe}>
+              <FiShuffle aria-hidden="true" /> Pick a book for me
+            </button>
+          )}
         </div>
         <div className="library-stats" aria-label="Library summary">
           <button type="button" onClick={() => { clearFilters(); goToTab('browse') }}>
