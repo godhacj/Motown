@@ -460,3 +460,14 @@
   border-top: 1px solid var(--border-color);
   flex-shrink: 0;
 }
+
+/* ZES credit under Settings — quiet, centred. */
+.sidebar-footer { padding-bottom: 6px; }
+.sidebar-credit {
+  display: flex;
+  justify-content: center;
+  margin-top: auto;
+  padding: 8px 16px calc(12px + env(safe-area-inset-bottom, 0px));
+  flex-shrink: 0;
+}
+.sidebar-footer ~ .sidebar-credit { margin-top: 0; padding-top: 4px; }

@@ -90,3 +90,7 @@
   .status-screen__card { animation: none; }
   .status-screen.is-loading .status-screen__icon svg { animation-duration: 3s; }
 }
+
+/* ZES mark below the card. */
+.status-screen { grid-auto-rows: auto; align-content: center; gap: 1.5rem; }
+.status-screen__brand { opacity: 0.6; font-size: 0.8rem; }

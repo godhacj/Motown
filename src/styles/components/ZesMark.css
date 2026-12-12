@@ -1,0 +1,63 @@
+/* ZES brand — see components/ZesMark.jsx. Quiet by design: small, muted,
+   the wordmark only. Sizes follow font-size: the letters are 0.72em tall. */
+.zes {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5em;
+  color: var(--color-text-secondary);
+  line-height: 1;
+  -webkit-user-select: none;
+  user-select: none;
+  text-decoration: none;
+}
+
+.zes-lockup {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5em;
+  color: var(--color-text-primary);
+}
+.zes-symbol { height: 1.25em; width: auto; flex: none; display: block; }
+.zes-wordmark { height: 0.72em; width: auto; flex: none; display: block; }
+
+/* Loading screen: bottom centre, fades in with the screen. */
+.zes--splash {
+  position: absolute;
+  left: 50%;
+  bottom: calc(28px + env(safe-area-inset-bottom, 0px));
+  transform: translateX(-50%);
+  flex-direction: column;
+  gap: 8px;
+  font-size: 18px;
+  opacity: 0;
+  transition: opacity 0.3s ease 0.12s;
+}
+.load-screen--hold .zes--splash,
+.load-screen--exit .zes--splash { opacity: 1; }
+.zes--splash .zes-lockup { opacity: 0.88; }
+.zes--splash .zes-from {
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: lowercase;
+  opacity: 0.8;
+}
+@media (max-height: 480px) and (orientation: landscape) {
+  .zes--splash { bottom: 12px; font-size: 14px; }
+}
+
+/* One-line credit. */
+.zes--signature {
+  font-size: 0.68rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  gap: 0.6em;
+  opacity: 0.8;
+  transition: opacity 0.15s ease;
+}
+.zes--signature .zes-lockup { gap: 0.42em; }
+.zes--signature .zes-wordmark { height: 0.85em; }
+a.zes--signature:hover,
+a.zes--signature:focus-visible { opacity: 1; }
+
+.zes--mark { font-size: 0.85rem; }

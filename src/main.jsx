@@ -10,6 +10,9 @@ import { NotchProvider } from './contexts/NotchContext.jsx'
 import { AdminAuthProvider } from './contexts/AdminAuthContext.jsx'
 import { SocketProvider } from './contexts/SocketContext.jsx'
 import App from './App.jsx'
+
+// ZES signature in the browser console (developers only see this).
+console.log('%cZES%c  Motown — designed and built by ZES', 'font: 800 14px/1.6 sans-serif; letter-spacing: .3em; color: #FF5A1F', 'font: 12px sans-serif; color: #888')
 import AppErrorBoundary from './components/AppErrorBoundary.jsx'
 import { installNewVersionReload } from './config/newVersion'
 import { installAuthFetch } from './config/session'

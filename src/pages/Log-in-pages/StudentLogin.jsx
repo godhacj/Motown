@@ -8,6 +8,7 @@ import { consumeExpiredNotice } from '../../config/session'
 import { MdFingerprint } from 'react-icons/md'
 import { passkeySupport, signInWithPasskey, passkeyMessage } from '../../components/passkey'
 import { ForgotPassword, ChooseNewPassword } from '../../components/PasswordRecovery'
+import ZesMark from '../../components/ZesMark'
 
 const ID_REGEX = /^[A-Za-z0-9][A-Za-z0-9_-]{2,29}$/
 
@@ -156,6 +157,7 @@ export default function StudentLogin() {
 
   return (
     <div className="sl-shell">
+      <ZesMark className="sl-credit" />
       <div className="sl-card">
 
         {/* Header */}

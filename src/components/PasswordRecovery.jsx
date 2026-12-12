@@ -1,6 +1,7 @@
 import React, { useState } from 'react'
 import { FiLock, FiArrowLeft, FiAlertCircle, FiUser, FiLoader, FiCheckCircle, FiEye, FiEyeOff } from 'react-icons/fi'
 import API from '../config/api'
+import ZesMark from './ZesMark'
 
 const MIN = 8
 
@@ -41,6 +42,7 @@ export function ForgotPassword({ role, idLabel, placeholder, iconClass, buttonCl
 
   return (
     <div className="sl-shell">
+      <ZesMark className="sl-credit" />
       <div className="sl-card">
         <button className="sl-back" onClick={onBack}><FiArrowLeft size={16} /> Back to login</button>
         <div className={`sl-icon-wrap ${iconClass}`}><FiLock size={28} /></div>
@@ -108,6 +110,7 @@ export function ChooseNewPassword({ ticket, username, iconClass, buttonClass = '
 
   return (
     <div className="sl-shell">
+      <ZesMark className="sl-credit" />
       <div className="sl-card">
         <button className="sl-back" onClick={onCancel}><FiArrowLeft size={16} /> Back to login</button>
         <div className={`sl-icon-wrap ${iconClass}`}><FiLock size={28} /></div>

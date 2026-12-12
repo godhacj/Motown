@@ -10,6 +10,7 @@ import { adminHome } from '../../config/adminRoutes'
 import '../../styles/Login.css'
 import { consumeExpiredNotice } from '../../config/session'
 import { ChooseNewPassword } from '../../components/PasswordRecovery'
+import ZesMark from '../../components/ZesMark'
 
 
 function Spinner() {
@@ -111,6 +112,7 @@ export default function AdminLogin() {
 
   return (
     <div className="sl-shell">
+      <ZesMark className="sl-credit" />
       <div className="sl-card">
 
         <div className="sl-icon-wrap sl-icon--admin">
