@@ -8,9 +8,9 @@
  *
  * variant:
  *   'splash'    – bottom-centre of the loading screen ("from" + lockup)
- *   'signature' – tiny one-line credit: "Crafted by" + lockup
+ *   'signature' – tiny credit: the wordmark, with an optional label before it
  *   'mark'      – the lockup alone
- * label: replaces the "Crafted by" text of the signature.
+ * label: optional text before the wordmark in the signature.
  */
 import '../styles/components/ZesMark.css'
 
@@ -43,7 +43,7 @@ function Lockup() {
   )
 }
 
-export default function ZesMark({ variant = 'signature', label = 'Crafted by', className = '' }) {
+export default function ZesMark({ variant = 'signature', label = '', className = '' }) {
   if (variant === 'splash') {
     return (
       <div className={`zes zes--splash ${className}`}>
